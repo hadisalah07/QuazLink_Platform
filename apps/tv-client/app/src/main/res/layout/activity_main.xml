@@ -574,6 +574,22 @@
                         android:nextFocusDown="@+id/rvDashboardDevices"
                         android:focusable="true" />
 
+                    <!-- Action 2.5: Subtitle Test Overlay (GTA 6 / PS5 Translation) -->
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnTestSubtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_platform_button_cyan"
+                        android:backgroundTint="@null"
+                        android:text="🎮 تجربة شريط الترجمة"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="14dp"
+                        android:layout_marginEnd="8dp"
+                        android:nextFocusDown="@+id/rvDashboardDevices"
+                        android:focusable="true" />
+
                     <!-- Action 3: Settings (Remote Key & Server) -->
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/btnDashboardSettings"

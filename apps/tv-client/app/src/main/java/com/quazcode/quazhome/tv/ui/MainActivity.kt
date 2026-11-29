@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDashboardStatus: TextView
     private lateinit var btnDashboardRefresh: Button
     private lateinit var btnDashboardOverlay: Button
+    private lateinit var btnTestSubtitle: Button
     private lateinit var btnDashboardSettings: Button
     private lateinit var rvDashboardDevices: RecyclerView
     private lateinit var dashboardAdapter: DeviceAdapter
@@ -168,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         tvDashboardStatus = findViewById(R.id.tvDashboardStatus)
         btnDashboardRefresh = findViewById(R.id.btnDashboardRefresh)
         btnDashboardOverlay = findViewById(R.id.btnDashboardOverlay)
+        btnTestSubtitle = findViewById(R.id.btnTestSubtitle)
         btnDashboardSettings = findViewById(R.id.btnDashboardSettings)
         rvDashboardDevices = findViewById(R.id.rvDashboardDevices)
 
@@ -239,6 +241,7 @@ class MainActivity : AppCompatActivity() {
             btnBackToDashboard,
             btnDashboardRefresh,
             btnDashboardOverlay,
+            btnTestSubtitle,
             btnDashboardSettings
         ).forEach { it.backgroundTintList = null }
 
@@ -283,6 +286,7 @@ class MainActivity : AppCompatActivity() {
             btnBackToDashboard,
             btnDashboardRefresh,
             btnDashboardOverlay,
+            btnTestSubtitle,
             btnDashboardSettings
         )
     }
@@ -321,6 +325,17 @@ class MainActivity : AppCompatActivity() {
 
         btnDashboardOverlay.setOnClickListener {
             checkOverlayPermissionAndShow()
+        }
+
+        btnTestSubtitle.setOnClickListener {
+            com.quazcode.quazhome.tv.overlay.SubtitleOverlayManager.show(
+                this,
+                "مرحباً بك مجدداً في فايس سيتي. احترس وراقب ظهرك جيداً.",
+                "Welcome back to Vice City. Watch your back.",
+                6000L,
+                "🎮 GTA VI • ترجمة فورية"
+            )
+            Toast.makeText(this, "📺 تم إظهار شريط الترجمة الفورية!", Toast.LENGTH_SHORT).show()
         }
 
         btnDashboardSettings.setOnClickListener {

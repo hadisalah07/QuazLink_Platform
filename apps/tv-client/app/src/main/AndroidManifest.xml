@@ -69,6 +69,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- Live Game Subtitle Broadcast Receiver -->
+        <receiver
+            android:name=".service.SubtitleReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.quazcode.quazhome.tv.ACTION_SHOW_SUBTITLE" />
+            </intent-filter>
+        </receiver>
+
         <!-- FileProvider for In-App OTA Auto-Update APK Installation -->
         <provider
             android:name="androidx.core.content.FileProvider"
