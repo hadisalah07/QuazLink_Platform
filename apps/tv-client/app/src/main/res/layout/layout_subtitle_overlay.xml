@@ -4,72 +4,70 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_gravity="bottom|center_horizontal"
-    android:layout_marginBottom="42dp"
     android:orientation="vertical"
     android:gravity="center"
-    android:paddingHorizontal="24dp"
-    android:paddingVertical="12dp"
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="3dp"
     android:background="@drawable/bg_subtitle_cinematic"
-    android:elevation="12dp">
+    android:elevation="6dp">
 
-    <!-- Top Badge Header: Game / Status indicator -->
+    <!-- Optional Speaker / Tag (Subtle yellow/cyan inline-style badge) -->
     <LinearLayout
         android:id="@+id/layoutSubHeader"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="4dp">
+        android:visibility="gone"
+        android:layout_marginBottom="2dp">
 
         <TextView
             android:id="@+id/tvSubtitleTag"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🎮 GTA VI • ترجمة كواز الذكية"
-            android:textColor="#38BDF8"
-            android:textSize="11sp"
+            android:textColor="#FBBF24"
+            android:textSize="12sp"
             android:textStyle="bold"
-            android:background="@drawable/bg_platform_pill"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp" />
+            android:shadowColor="#000000"
+            android:shadowRadius="4"
+            android:shadowDx="0"
+            android:shadowDy="1" />
     </LinearLayout>
 
-    <!-- Original English Text (Small & subtle) -->
+    <!-- Optional English Subtitle (Hidden by default to save screen space) -->
     <TextView
         android:id="@+id/tvSubtitleEn"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:maxWidth="1100dp"
-        android:text="Welcome back to Vice City. Watch your back."
-        android:textColor="#94A3B8"
-        android:textSize="14sp"
+        android:maxWidth="950dp"
+        android:textColor="#CBD5E1"
+        android:textSize="13sp"
         android:gravity="center"
         android:textAlignment="center"
         android:shadowColor="#000000"
         android:shadowRadius="4"
-        android:shadowDx="1"
+        android:shadowDx="0"
         android:shadowDy="1"
-        android:layout_marginBottom="4dp"
-        android:visibility="visible" />
+        android:layout_marginBottom="2dp"
+        android:visibility="gone" />
 
-    <!-- Main Translated Arabic Subtitle (Large, High-Contrast Bold) -->
+    <!-- Main Game-Style Arabic Subtitle (Clean White, Deep Shadow, Compact 15sp) -->
     <TextView
         android:id="@+id/tvSubtitleAr"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:maxWidth="1200dp"
-        android:text="مرحباً بك مجدداً في فايس سيتي. احترس وراقب ظهرك جيداً."
+        android:maxWidth="950dp"
         android:textColor="#FFFFFF"
-        android:textSize="25sp"
+        android:textSize="15sp"
         android:textStyle="bold"
         android:gravity="center"
         android:textAlignment="center"
         android:textDirection="anyRtl"
         android:shadowColor="#000000"
-        android:shadowRadius="8"
-        android:shadowDx="2"
+        android:shadowRadius="6"
+        android:shadowDx="0"
         android:shadowDy="2"
         android:includeFontPadding="false"
-        android:lineSpacingExtra="4dp" />
+        android:lineSpacingExtra="2dp" />
 
 </LinearLayout>

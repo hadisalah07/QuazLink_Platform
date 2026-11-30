@@ -19,10 +19,12 @@ object SubtitleOverlayManager {
 
     private const val TAG = "SubtitleOverlayManager"
     private const val DEFAULT_DURATION_MS = 4000L
+    private const val DEFAULT_BOTTOM_MARGIN_DP = 85
 
     private var windowManager: WindowManager? = null
     private var subtitleView: View? = null
     private var isShowing = false
+    private var currentBottomMarginDp = DEFAULT_BOTTOM_MARGIN_DP
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val hideRunnable = Runnable {
@@ -33,14 +35,16 @@ object SubtitleOverlayManager {
 
     /**
      * Show or update live game subtitle overlay on TV.
-     * Can be invoked from AccessibilityService, Background Service, or Activity.
+     * Floats directly above the game's native subtitle (default 85dp above bottom edge).
      */
     fun show(
         context: Context,
         textAr: String,
         textEn: String? = null,
         durationMs: Long = DEFAULT_DURATION_MS,
-        tag: String? = "🎮 GTA VI • ترجمة فورية"
+        tag: String? = null,
+        bottomMarginDp: Int = DEFAULT_BOTTOM_MARGIN_DP,
+        fontSizeSp: Float = 0f
     ) {
         mainHandler.post {
             try {
@@ -53,6 +57,9 @@ object SubtitleOverlayManager {
                 if (windowManager == null) {
                     windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 }
+
+                val density = context.resources.displayMetrics.density
+                val targetY = (bottomMarginDp * density).toInt()
 
                 if (subtitleView == null) {
                     val inflater = LayoutInflater.from(context)
@@ -67,7 +74,6 @@ object SubtitleOverlayManager {
                         WindowManager.LayoutParams.TYPE_PHONE
                     }
 
-                    val density = context.resources.displayMetrics.density
                     val params = WindowManager.LayoutParams(
                         WindowManager.LayoutParams.WRAP_CONTENT,
                         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -80,12 +86,21 @@ object SubtitleOverlayManager {
                         PixelFormat.TRANSLUCENT
                     ).apply {
                         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                        y = (36 * density).toInt() // Margin from bottom edge
+                        y = targetY
                     }
 
+                    currentBottomMarginDp = bottomMarginDp
                     subtitleView?.alpha = 0f
                     windowManager?.addView(subtitleView, params)
                     isShowing = true
+                } else if (currentBottomMarginDp != bottomMarginDp) {
+                    // Update position if bottom margin changed
+                    val params = subtitleView?.layoutParams as? WindowManager.LayoutParams
+                    if (params != null) {
+                        params.y = targetY
+                        windowManager?.updateViewLayout(subtitleView, params)
+                        currentBottomMarginDp = bottomMarginDp
+                    }
                 }
 
                 // Update text content
@@ -93,8 +108,12 @@ object SubtitleOverlayManager {
                 val tvAr = view.findViewById<TextView>(R.id.tvSubtitleAr)
                 val tvEn = view.findViewById<TextView>(R.id.tvSubtitleEn)
                 val tvTag = view.findViewById<TextView>(R.id.tvSubtitleTag)
+                val layoutHeader = view.findViewById<View>(R.id.layoutSubHeader)
 
                 tvAr.text = textAr
+                if (fontSizeSp > 0f) {
+                    tvAr.textSize = fontSizeSp
+                }
 
                 if (!textEn.isNullOrEmpty()) {
                     tvEn.visibility = View.VISIBLE
@@ -104,24 +123,24 @@ object SubtitleOverlayManager {
                 }
 
                 if (!tag.isNullOrEmpty()) {
-                    tvTag.visibility = View.VISIBLE
-                    tvTag.text = tag
+                    layoutHeader?.visibility = View.VISIBLE
+                    tvTag?.text = tag
                 } else {
-                    tvTag.visibility = View.GONE
+                    layoutHeader?.visibility = View.GONE
                 }
 
                 // Animate smoothly in
                 view.animate()
                     .alpha(1f)
                     .translationY(0f)
-                    .setDuration(150)
+                    .setDuration(120)
                     .start()
 
                 // Reset auto-hide timer
                 mainHandler.removeCallbacks(hideRunnable)
                 mainHandler.postDelayed(hideRunnable, durationMs)
 
-                Log.d(TAG, "📺 Displaying subtitle: [AR: $textAr] | [EN: $textEn]")
+                Log.d(TAG, "📺 Displaying game subtitle: [AR: $textAr]")
             } catch (e: Throwable) {
                 Log.e(TAG, "Error displaying subtitle overlay: ${e.message}", e)
             }
@@ -135,8 +154,8 @@ object SubtitleOverlayManager {
                 val view = subtitleView ?: return@post
                 view.animate()
                     .alpha(0f)
-                    .translationY(20f)
-                    .setDuration(200)
+                    .translationY(15f)
+                    .setDuration(150)
                     .withEndAction {
                         try {
                             if (view.isAttachedToWindow) {

@@ -83,10 +83,20 @@ object LocalSubtitleServer {
                         val textAr = json.optString("ar", "")
                         val textEn = json.optString("en", "")
                         val duration = json.optLong("duration", 4000L)
-                        val tag = json.optString("tag", "🎮 GTA VI • ترجمة فورية")
+                        val tag = json.optString("tag", "")
+                        val bottomMargin = json.optInt("bottom_margin", 85)
+                        val fontSize = json.optDouble("font_size", 0.0).toFloat()
 
                         if (textAr.isNotEmpty()) {
-                            SubtitleOverlayManager.show(context, textAr, textEn.ifEmpty { null }, duration, tag)
+                            SubtitleOverlayManager.show(
+                                context,
+                                textAr,
+                                textEn.ifEmpty { null },
+                                duration,
+                                tag.ifEmpty { null },
+                                bottomMargin,
+                                fontSize
+                            )
                         }
 
                         val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}"
