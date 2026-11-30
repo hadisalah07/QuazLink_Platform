@@ -1949,3 +1949,28 @@
 - [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
 - [Start_Live_Translator.bat](file:///C:/Users/Mohamed/Desktop/Chiaki/Start_Live_Translator.bat)
 - [live_game_translator.py (Scratch)](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
+
+
+---
+
+## [2026-12-01] المرحلة السابعة عشرة: نظام الصندوق الأسود والمراقبة اللحظية (Live Flight Recorder & Inspection Logger)
+
+### 1. الهدف:
+- تمكين المستخدم والمطور من مراقبة كل حدث ترجمة يقع أثناء جلسة اللعب الفعلية بدقة الملي ثانية.
+- تسجيل النص الملتقط من الـ OCR، وسرعة الاستجابة، والمحرك المستخدم، والنص المترجم، ومدة البقاء على الشاشة، ولحظة الاختفاء، للوصول إلى أعلى درجات الثبات والكمال.
+
+### 2. البنية التقنية للمسجل (Flight Recorder Architecture):
+- تم إنشاء ملف لوجز لحظي دائم:
+  - [translator_session.log](file:///C:/Users/Mohamed/Desktop/Chiaki/translator_session.log)
+- الأحداث المسجلة بدقة التوقيت الزمني (`HH:MM:SS.mmm`):
+  1. `SPEECH_DETECTED`: النص الإنجليزي الملتقط وسرعة الـ OCR.
+  2. `TRANSLATED_DLG`: المحرك المستخدم، زمن الترجمة، الترجمة العربية، وعدد الأسطر المكدسة.
+  3. `TV_DISPLAY_DLG`: النص النهائي المرسل للتلفزيون والمهلة المحددة للبقاء.
+  4. `TV_DISMISSED_DLG`: مدة البقاء الفعلية بالثانية قبل الإخفاء.
+  5. `PHONE_DETECTED / TV_DISPLAY_PHONE`: أحداث رسائل الموبايل.
+  6. `QUOTA_FAILOVER`: التبديل التلقائي بين مفاتيح الـ API.
+
+### 3. الملفات المحدثة:
+- [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
+- [live_game_translator.py (Scratch)](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
+- [translator_session.log](file:///C:/Users/Mohamed/Desktop/Chiaki/translator_session.log)
