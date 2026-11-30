@@ -84,22 +84,43 @@ object LocalSubtitleServer {
                         val textEn = json.optString("en", "")
                         val duration = json.optLong("duration", 4000L)
                         val tag = json.optString("tag", "")
-                        val bottomMargin = json.optInt("bottom_margin", 85)
+                        val position = json.optString("position", "bottom_center")
+                        val slot = json.optString("slot", if (position == "bottom_right") "phone" else "dialogue")
+                        val bottomMargin = json.optInt("bottom_margin", if (position == "bottom_right") 130 else 20)
+                        val marginRight = json.optInt("margin_right", 35)
                         val fontSize = json.optDouble("font_size", 0.0).toFloat()
 
-                        if (textAr.isNotEmpty()) {
+                        if (textAr.trim().isNotEmpty()) {
                             SubtitleOverlayManager.show(
-                                context,
-                                textAr,
-                                textEn.ifEmpty { null },
-                                duration,
-                                tag.ifEmpty { null },
-                                bottomMargin,
-                                fontSize
+                                context = context,
+                                textAr = textAr,
+                                textEn = textEn.ifEmpty { null },
+                                durationMs = duration,
+                                tag = tag.ifEmpty { null },
+                                bottomMarginDp = bottomMargin,
+                                marginRightDp = marginRight,
+                                position = position,
+                                slotId = slot,
+                                fontSizeSp = fontSize
                             )
+                        } else {
+                            // Blank or empty text -> immediately dismiss slot
+                            SubtitleOverlayManager.dismiss(slot)
                         }
 
                         val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}"
+                        out.write(response.toByteArray())
+                    } catch (e: Exception) {
+                        val errResponse = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n{\"error\":\"invalid json\"}"
+                        out.write(errResponse.toByteArray())
+                    }
+                } else if (requestLine.startsWith("POST /dismiss")) {
+                    try {
+                        val slot = if (body.isNotEmpty()) {
+                            try { JSONObject(body).optString("slot", "dialogue") } catch (e: Exception) { "dialogue" }
+                        } else "dialogue"
+                        SubtitleOverlayManager.dismiss(slot)
+                        val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"ok\",\"dismissed\":true}"
                         out.write(response.toByteArray())
                     } catch (e: Exception) {
                         val errResponse = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n{\"error\":\"invalid json\"}"

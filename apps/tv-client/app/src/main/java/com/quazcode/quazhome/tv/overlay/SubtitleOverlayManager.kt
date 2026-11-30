@@ -19,23 +19,30 @@ object SubtitleOverlayManager {
 
     private const val TAG = "SubtitleOverlayManager"
     private const val DEFAULT_DURATION_MS = 4000L
-    private const val DEFAULT_BOTTOM_MARGIN_DP = 85
+    private const val DEFAULT_BOTTOM_MARGIN_DP = 20
 
     private var windowManager: WindowManager? = null
-    private var subtitleView: View? = null
-    private var isShowing = false
-    private var currentBottomMarginDp = DEFAULT_BOTTOM_MARGIN_DP
 
+    class OverlaySlot(
+        val slotId: String,
+        var view: View? = null,
+        var isShowing: Boolean = false,
+        var currentBottomMargin: Int = -1,
+        var currentMarginRight: Int = -1,
+        var currentPosition: String = "",
+        var hideRunnable: Runnable? = null
+    )
+
+    private val slots = mutableMapOf<String, OverlaySlot>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val hideRunnable = Runnable {
-        dismiss()
-    }
 
-    fun isShowing(): Boolean = isShowing
+    fun isShowing(slotId: String = "dialogue"): Boolean = slots[slotId]?.isShowing ?: false
 
     /**
      * Show or update live game subtitle overlay on TV.
-     * Floats directly above the game's native subtitle (default 85dp above bottom edge).
+     * Supports multiple independent slots:
+     * - "dialogue": Spoken dialogue at bottom center (margin 20dp under English subtitles)
+     * - "phone": Mobile SMS / notifications at bottom right (margin 130dp up, 35dp right)
      */
     fun show(
         context: Context,
@@ -44,6 +51,9 @@ object SubtitleOverlayManager {
         durationMs: Long = DEFAULT_DURATION_MS,
         tag: String? = null,
         bottomMarginDp: Int = DEFAULT_BOTTOM_MARGIN_DP,
+        marginRightDp: Int = 30,
+        position: String = "bottom_center",
+        slotId: String = if (position == "bottom_right") "phone" else "dialogue",
         fontSizeSp: Float = 0f
     ) {
         mainHandler.post {
@@ -60,10 +70,13 @@ object SubtitleOverlayManager {
 
                 val density = context.resources.displayMetrics.density
                 val targetY = (bottomMarginDp * density).toInt()
+                val targetX = (marginRightDp * density).toInt()
 
-                if (subtitleView == null) {
+                val slot = slots.getOrPut(slotId) { OverlaySlot(slotId) }
+
+                if (slot.view == null) {
                     val inflater = LayoutInflater.from(context)
-                    subtitleView = inflater.inflate(R.layout.layout_subtitle_overlay, null)
+                    val inflatedView = inflater.inflate(R.layout.layout_subtitle_overlay, null)
 
                     val layoutType = if (isAccessibility) {
                         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -85,26 +98,44 @@ object SubtitleOverlayManager {
                                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                         PixelFormat.TRANSLUCENT
                     ).apply {
-                        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                        if (position == "bottom_right") {
+                            gravity = Gravity.BOTTOM or Gravity.END
+                            x = targetX
+                        } else {
+                            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                            x = 0
+                        }
                         y = targetY
                     }
 
-                    currentBottomMarginDp = bottomMarginDp
-                    subtitleView?.alpha = 0f
-                    windowManager?.addView(subtitleView, params)
-                    isShowing = true
-                } else if (currentBottomMarginDp != bottomMarginDp) {
-                    // Update position if bottom margin changed
-                    val params = subtitleView?.layoutParams as? WindowManager.LayoutParams
+                    slot.currentBottomMargin = bottomMarginDp
+                    slot.currentMarginRight = marginRightDp
+                    slot.currentPosition = position
+                    slot.view = inflatedView
+                    inflatedView.alpha = 0f
+                    windowManager?.addView(inflatedView, params)
+                    slot.isShowing = true
+                } else if (slot.currentBottomMargin != bottomMarginDp || slot.currentMarginRight != marginRightDp || slot.currentPosition != position) {
+                    // Update position if margins or alignment changed
+                    val params = slot.view?.layoutParams as? WindowManager.LayoutParams
                     if (params != null) {
+                        if (position == "bottom_right") {
+                            params.gravity = Gravity.BOTTOM or Gravity.END
+                            params.x = targetX
+                        } else {
+                            params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                            params.x = 0
+                        }
                         params.y = targetY
-                        windowManager?.updateViewLayout(subtitleView, params)
-                        currentBottomMarginDp = bottomMarginDp
+                        windowManager?.updateViewLayout(slot.view, params)
+                        slot.currentBottomMargin = bottomMarginDp
+                        slot.currentMarginRight = marginRightDp
+                        slot.currentPosition = position
                     }
                 }
 
                 // Update text content
-                val view = subtitleView ?: return@post
+                val view = slot.view ?: return@post
                 val tvAr = view.findViewById<TextView>(R.id.tvSubtitleAr)
                 val tvEn = view.findViewById<TextView>(R.id.tvSubtitleEn)
                 val tvTag = view.findViewById<TextView>(R.id.tvSubtitleTag)
@@ -136,22 +167,37 @@ object SubtitleOverlayManager {
                     .setDuration(120)
                     .start()
 
-                // Reset auto-hide timer
-                mainHandler.removeCallbacks(hideRunnable)
-                mainHandler.postDelayed(hideRunnable, durationMs)
+                // Reset auto-hide timer for this specific slot
+                if (slot.hideRunnable != null) {
+                    mainHandler.removeCallbacks(slot.hideRunnable!!)
+                }
+                slot.hideRunnable = Runnable {
+                    dismiss(slotId)
+                }
+                mainHandler.postDelayed(slot.hideRunnable!!, durationMs)
 
-                Log.d(TAG, "📺 Displaying game subtitle: [AR: $textAr]")
+                Log.d(TAG, "📺 Displaying overlay [$slotId]: [AR: $textAr, Pos: $position, Tag: $tag]")
             } catch (e: Throwable) {
-                Log.e(TAG, "Error displaying subtitle overlay: ${e.message}", e)
+                Log.e(TAG, "Error displaying subtitle overlay for slot $slotId: ${e.message}", e)
             }
         }
     }
 
-    fun dismiss() {
+    fun dismiss(slotId: String = "dialogue") {
         mainHandler.post {
             try {
-                mainHandler.removeCallbacks(hideRunnable)
-                val view = subtitleView ?: return@post
+                if (slotId == "all") {
+                    slots.keys.toList().forEach { dismiss(it) }
+                    return@post
+                }
+                val slot = slots[slotId] ?: return@post
+                val view = slot.view ?: return@post
+
+                if (slot.hideRunnable != null) {
+                    mainHandler.removeCallbacks(slot.hideRunnable!!)
+                    slot.hideRunnable = null
+                }
+
                 view.animate()
                     .alpha(0f)
                     .translationY(15f)
@@ -162,14 +208,14 @@ object SubtitleOverlayManager {
                                 windowManager?.removeView(view)
                             }
                         } catch (e: Exception) {
-                            Log.e(TAG, "Error removing subtitle view: ${e.message}")
+                            Log.e(TAG, "Error removing slot $slotId view: ${e.message}")
                         }
-                        subtitleView = null
-                        isShowing = false
+                        slot.view = null
+                        slot.isShowing = false
                     }
                     .start()
             } catch (e: Exception) {
-                Log.e(TAG, "Error dismissing subtitle overlay: ${e.message}")
+                Log.e(TAG, "Error dismissing overlay slot $slotId: ${e.message}")
             }
         }
     }
