@@ -1763,3 +1763,34 @@
 - 🖥️ **سكريبت التشغيل على سطح المكتب:**
   - [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
   - [Start_Live_Translator.bat](file:///C:/Users/Mohamed/Desktop/Chiaki/Start_Live_Translator.bat)
+
+
+---
+
+## [2026-11-30] المرحلة الحادية عشرة: دمج نموذج Gemini 3.5 Flash Lite للترجمة المصرية السينمائية الواقعية
+
+### 1. الهدف:
+- تلبية رغبة المستخدم في ترجمة مصرية صريحة، واقعية جداً، ومفعمة بروح شوارع GTA وأسلوب الجيمرز الحقيقي، مع الحفاظ على السرعة والاستجابة اللحظية.
+
+### 2. نتائج اختبار سرعة وجودة النماذج (Benchmarking Results):
+- تم اختبار نموذج **`gemini-3.5-flash-lite`** عبر الـ API Key الخاص بالمستخدم:
+  - **زمن الاستجابة بعد الإحماء (Warmed-Up Latency):** **`~550ms - 650ms`** (أقل من ثلثي ثانية!).
+  - بما أن جمل الحوارات في اللعبة تستغرق الشخصيات في نطقها ما بين 2.5 إلى 5 ثوانٍ، فإن ظهور الترجمة خلال 0.6 ثانية يُعد متزامناً ومثالياً تماماً مع أذن وعين اللاعب.
+- **عينات الترجمة الميدانية الحقيقية:**
+  - `Pete: But with our friends in the agency this far up my ass, that's a no-go for me.`
+    ➡️ `"بس مع خيالتي بتوع الوكالة اللي قاعدين في طيزي للدرجة دي، السكة دي مقفولة قدامي خالص يا معلم"`
+  - `Lucia: Flying without me again?`
+    ➡️ `"يا عم رايق! طاير من غيري لوحدك كدة؟"`
+  - `Soon as the DJ drop that bitch, we hit the gas.`
+    ➡️ `"أول ما الدي جي يشطح الأغنية، ندوس بنزين على طول"`
+  - `We got cops on our tail, step on it homie!`
+    ➡️ `"الحكومة لازقة في طيزنا، شد يا صاحبي!"`
+
+### 3. المعمارية الهجينة المعتمدة (Hybrid AI + Instant Fallback):
+- **المستوى الأول (Smart AI Core):** `gemini-3.5-flash-lite` يترجم بأسلوب الشارع المصري الذكي والمضحك بمهلة زمنية قصوى 1.8 ثانية.
+- **المستوى الثاني (Instant Fallback):** في حالة انقطاع النت عن الـ API أو التأخر، ينتقل المحرك تلقائياً وفورياً إلى محرك الـ Keep-Alive السريع (~140ms) مع استبدال المصطلحات.
+- **المستوى الثالث (In-Memory Cache):** كاش فوري (0ms) للجمل المتكررة.
+
+### 4. الملفات المحدثة:
+- [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
+- [Start_Live_Translator.bat](file:///C:/Users/Mohamed/Desktop/Chiaki/Start_Live_Translator.bat)
