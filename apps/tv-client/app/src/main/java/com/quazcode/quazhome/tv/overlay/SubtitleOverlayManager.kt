@@ -19,7 +19,7 @@ object SubtitleOverlayManager {
 
     private const val TAG = "SubtitleOverlayManager"
     private const val DEFAULT_DURATION_MS = 4000L
-    private const val DEFAULT_BOTTOM_MARGIN_DP = 20
+    private const val DEFAULT_BOTTOM_MARGIN_DP = 0
 
     private var windowManager: WindowManager? = null
 

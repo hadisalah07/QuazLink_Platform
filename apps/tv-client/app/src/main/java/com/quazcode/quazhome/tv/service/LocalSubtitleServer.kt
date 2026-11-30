@@ -86,7 +86,7 @@ object LocalSubtitleServer {
                         val tag = json.optString("tag", "")
                         val position = json.optString("position", "bottom_center")
                         val slot = json.optString("slot", if (position == "bottom_right") "phone" else "dialogue")
-                        val bottomMargin = json.optInt("bottom_margin", if (position == "bottom_right") 130 else 20)
+                        val bottomMargin = json.optInt("bottom_margin", if (position == "bottom_right") 130 else 0)
                         val marginRight = json.optInt("margin_right", 35)
                         val fontSize = json.optDouble("font_size", 0.0).toFloat()
 
