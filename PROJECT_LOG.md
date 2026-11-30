@@ -1885,3 +1885,26 @@
 - [live_game_translator.py](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
 - [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
 - [Start_Live_Translator.bat](file:///C:/Users/Mohamed/Desktop/Chiaki/Start_Live_Translator.bat)
+
+
+---
+
+## [2026-11-30] المرحلة الخامسة عشرة: ضبط سياق الشخصيات والنوع (Gender & Couple Dynamic Awareness) بين Jason و Lucia
+
+### 1. المشكلة المرصودة من المستخدم:
+- عند ترجمة حوار بين Jason و Lucia (مثل `Jason: Should we just head back to the apartment for now?`)، كان الموديل يستخدم ألقاباً ذكورية مثل `نرجع الشقة دلوقتي يا معلم؟` وكأنه يخاطب صديقاً ذكراً.
+- بينما في GTA 6، Jason و Lucia شريكان وعاشقان (Couple / Partners)، ولوسيا أنثى، فلا يجوز مخاطبتها بـ "يا معلم" أو "يا صاحبي".
+
+### 2. التحديث البرمجي المنفذ:
+- تم إدراج قواعد صارمة للنوع والعلاقة بين الشخصيات في الـ `GEMINI_SYSTEM_PROMPT`:
+  - **لوسيا أنثى (بنت):** عند حديث جيسون معها، يخاطبها بصيغة المؤنث وبأسلوب الشريكة/الحبيبة (`يا روحي`, `يا قلبي`, `يا لوسيا`, `يا قمر`, أو بأسلوب سلس بدون ألقاب ذكورية: `نرجع الشقة دلوقتي وخلاص؟`) مع تأنيث الأفعال والضمائر (`جاهزة`, `شوفي`, `روحي`, `ليكي`).
+  - **جيسون ذكر (راجل):** عند حديث لوسيا معه، تخاطبه كشريكها/حبيبها (`يا جيسون`, `يا حبيبي`, `يا بطل` أو عبارات الموافقة الحماسية `قشطة يلا بينا!`).
+  - **الآخرون / الغرباء:** استخدام مصطلحات الشارع الجيمرز العادية مع أفراد العصابات والشرطة.
+
+### 3. التحقق الميداني:
+- **جيسون:** `Jason: Should we just head back to the apartment for now?` ➔ `نرجع الشقة دلوقتي وخلاص يا روحي؟`
+- **لوسيا:** `Lucia: Ooh. let's do it!` ➔ `أووه. قشطة، يلا بينا!`
+
+### 4. الملفات المحدثة:
+- [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
+- [live_game_translator.py](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
