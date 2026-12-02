@@ -1995,3 +1995,24 @@
 - [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
 - [Start_Live_Translator.bat](file:///C:/Users/Mohamed/Desktop/Chiaki/Start_Live_Translator.bat)
 - [live_game_translator.py (Scratch)](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
+
+
+---
+
+## [2026-12-02] المرحلة التاسعة عشرة: دقة الترجمة (منع التجويد)، أنيميشن الانزلاق السلس (v1.2.9)، والفلتر الذكي لرسائل الموبايل
+
+### 1. منع التجويد والالتزام بالنص (Strict Faithfulness & Temperature 0.15):
+- خفض `temperature` من `0.35` إلى `0.15` وتحديث `GEMINI_SYSTEM_PROMPT` لمنع إضافة أي كلمات أو ألقاب غير موجودة في النص الأصلي، مع الحفاظ على قواعد التذكير والتأنيث بين Jason و Lucia.
+
+### 2. أنيميشن الانزلاق السلس في تطبيق التلفزيون (QuazHome TV v1.2.9):
+- تحديث `SubtitleOverlayManager.kt` لإضافة `ValueAnimator.ofInt(startY, targetY)` بمدة `280ms` مع `DecelerateInterpolator` بحيث تنزلق الجملة القديمة للأعلى بنعومة سينمائية بدل القفز المفاجئ.
+- خفض شفافية الكارت العلوي القديم إلى `0.80f` مع زيادة المسافة الرأسية (`56dp / 38dp`) لمنع تداخل النصوص وإراحة العين.
+
+### 3. الفلتر الذكي لرسائل الموبايل + التكديس المستقل (`phone_1` / `phone_2`):
+- إضافة دالة `is_valid_phone_sms()` لحظر أوامر أزرار البلايستيشن (`ADD MARKER`, `SET DESTINATION`, `BACK`, `NEXT`, `EXIT`, `PRESS`, إلخ) والنصوص المكتوبة بـ ALL CAPS، وقبول رسائل الموبايل الحقيقية فقط.
+- تفعيل نفس نظام الدفع المستقل للأعلى لرسائل الموبايل المتتالية (`phone_1` / `phone_2`).
+
+### 4. الملفات المحدثة:
+- [SubtitleOverlayManager.kt](file:///d:/QuazLink_Platform/apps/tv-client/app/src/main/java/com/quazcode/quazhome/tv/overlay/SubtitleOverlayManager.kt)
+- [build.gradle.kts](file:///d:/QuazLink_Platform/apps/tv-client/app/build.gradle.kts)
+- [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)

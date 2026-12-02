@@ -1,6 +1,7 @@
 package com.quazcode.quazhome.tv.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
@@ -12,6 +13,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import com.quazcode.quazhome.tv.R
 
@@ -30,7 +32,8 @@ object SubtitleOverlayManager {
         var currentBottomMargin: Int = -1,
         var currentMarginRight: Int = -1,
         var currentPosition: String = "",
-        var hideRunnable: Runnable? = null
+        var hideRunnable: Runnable? = null,
+        var yAnimator: ValueAnimator? = null
     )
 
     private val slots = mutableMapOf<String, OverlaySlot>()
@@ -113,12 +116,14 @@ object SubtitleOverlayManager {
                     slot.currentPosition = position
                     slot.view = inflatedView
                     inflatedView.alpha = 0f
+                    inflatedView.translationY = 18f * density
                     windowManager?.addView(inflatedView, params)
                     slot.isShowing = true
                 } else if (slot.currentBottomMargin != bottomMarginDp || slot.currentMarginRight != marginRightDp || slot.currentPosition != position) {
-                    // Update position if margins or alignment changed
-                    val params = slot.view?.layoutParams as? WindowManager.LayoutParams
-                    if (params != null) {
+                    // Smoothly animate position glide when pushed up/repositioned
+                    val existingView = slot.view
+                    val params = existingView?.layoutParams as? WindowManager.LayoutParams
+                    if (params != null && existingView != null) {
                         if (position == "bottom_right") {
                             params.gravity = Gravity.BOTTOM or Gravity.END
                             params.x = targetX
@@ -126,8 +131,25 @@ object SubtitleOverlayManager {
                             params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                             params.x = 0
                         }
-                        params.y = targetY
-                        windowManager?.updateViewLayout(slot.view, params)
+                        val startY = params.y
+                        slot.yAnimator?.cancel()
+                        if (startY != targetY) {
+                            slot.yAnimator = ValueAnimator.ofInt(startY, targetY).apply {
+                                duration = 280L
+                                interpolator = DecelerateInterpolator()
+                                addUpdateListener { anim ->
+                                    if (existingView.isAttachedToWindow) {
+                                        params.y = anim.animatedValue as Int
+                                        try {
+                                            windowManager?.updateViewLayout(existingView, params)
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                                start()
+                            }
+                        } else {
+                            windowManager?.updateViewLayout(existingView, params)
+                        }
                         slot.currentBottomMargin = bottomMarginDp
                         slot.currentMarginRight = marginRightDp
                         slot.currentPosition = position
@@ -160,11 +182,16 @@ object SubtitleOverlayManager {
                     layoutHeader?.visibility = View.GONE
                 }
 
+                // Subtle visual hierarchy: pushed-up older card is slightly softer so eyes track the new line effortlessly
+                val targetAlpha = if ((slotId.startsWith("dlg") && bottomMarginDp > 0) ||
+                    (slotId.startsWith("phone") && bottomMarginDp > 140)) 0.80f else 1.0f
+
                 // Animate smoothly in
                 view.animate()
-                    .alpha(1f)
+                    .alpha(targetAlpha)
                     .translationY(0f)
-                    .setDuration(120)
+                    .setDuration(240L)
+                    .setInterpolator(DecelerateInterpolator())
                     .start()
 
                 // Reset auto-hide timer for this specific slot
@@ -197,6 +224,8 @@ object SubtitleOverlayManager {
                     mainHandler.removeCallbacks(slot.hideRunnable!!)
                     slot.hideRunnable = null
                 }
+                slot.yAnimator?.cancel()
+                slot.yAnimator = null
 
                 view.animate()
                     .alpha(0f)
