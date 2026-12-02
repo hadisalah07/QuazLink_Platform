@@ -1974,3 +1974,24 @@
 - [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
 - [live_game_translator.py (Scratch)](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
 - [translator_session.log](file:///C:/Users/Mohamed/Desktop/Chiaki/translator_session.log)
+
+
+---
+
+## [2026-12-02] المرحلة الثامنة عشرة: الاكتشاف التلقائي للـ TV ونظام الدفع السينمائي المستقل (Auto-Discovery & Independent Push-Up Queue)
+
+### 1. حل مشكلة انقطاع العرض على التلفزيون (DHCP IP Drift):
+- تبين أن الراوتر غيّر عنوان IP الخاص بتلفزيون Xiaomi تلقائياً من `192.168.1.38` إلى `192.168.1.37`.
+- تم إضافة دالة `discover_tv_ip()` لفحص الشبكة المحلية تلقائياً على بورت `8765` عند بدء التشغيل وعند أي فشل في الإرسال، مع إظهار تنبيه واضح في اللوج والكونسول عند تعذر الوصول.
+
+### 2. نظام الدفع السينمائي المستقل (Independent Push-Up Subtitle Queue):
+- استجابةً لفكرة المستخدم: كل جملة تأخذ وقتها الطبيعي المستقل للقراءة (`5.5s - 9.5s`) ثم تختفي بسلاسة.
+- عند نطق جملة ثانية أثناء بقاء الجملة الأولى:
+  - لا يتم مسح الجملة الأولى ولا دمجها في نفس الصندوق.
+  - يتم دفع الجملة الأولى (`dlg_1`) تلقائياً للأعلى مع تصغير خطها قليلاً (`12sp`) والاحتفاظ بالوقت المتبقي من مؤقتها الخاص، بينما تظهر الجملة الجديدة (`dlg_2`) فوراً في الأسفل (`0dp`, `14sp`) بمؤقتها الكامل المستقل.
+  - تختفي الجملة الأولى فور انتهاء وقتها المتبقي بشكل مستقل تماماً عن الجملة الثانية.
+
+### 3. الملفات المحدثة:
+- [live_game_translator.py](file:///C:/Users/Mohamed/Desktop/Chiaki/live_game_translator.py)
+- [Start_Live_Translator.bat](file:///C:/Users/Mohamed/Desktop/Chiaki/Start_Live_Translator.bat)
+- [live_game_translator.py (Scratch)](file:///d:/QuazLink_Platform/scratch/live_game_translator.py)
