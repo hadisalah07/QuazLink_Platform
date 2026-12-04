@@ -13,8 +13,9 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import com.quazcode.quazhome.tv.R
 
 object SubtitleOverlayManager {
@@ -27,17 +28,19 @@ object SubtitleOverlayManager {
 
     class OverlaySlot(
         val slotId: String,
-        var view: View? = null,
+        var container: FrameLayout? = null,
+        var cardView: View? = null,
         var isShowing: Boolean = false,
+        var isDismissing: Boolean = false,
         var currentBottomMargin: Int = -1,
         var currentMarginRight: Int = -1,
         var currentPosition: String = "",
-        var hideRunnable: Runnable? = null,
-        var yAnimator: ValueAnimator? = null
+        var hideRunnable: Runnable? = null
     )
 
     private val slots = mutableMapOf<String, OverlaySlot>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val smoothInterpolator = FastOutSlowInInterpolator()
 
     fun isShowing(slotId: String = "dialogue"): Boolean = slots[slotId]?.isShowing ?: false
 
@@ -77,9 +80,27 @@ object SubtitleOverlayManager {
 
                 val slot = slots.getOrPut(slotId) { OverlaySlot(slotId) }
 
-                if (slot.view == null) {
+                if (slot.container == null || slot.cardView == null) {
                     val inflater = LayoutInflater.from(context)
-                    val inflatedView = inflater.inflate(R.layout.layout_subtitle_overlay, null)
+                    val card = inflater.inflate(R.layout.layout_subtitle_overlay, null)
+                    val container = FrameLayout(context).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        minimumHeight = ((if (position == "bottom_right") 380 else 260) * density).toInt()
+                    }
+                    val cardGravity = if (position == "bottom_right") {
+                        Gravity.BOTTOM or Gravity.END
+                    } else {
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    }
+                    container.addView(
+                        card,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.WRAP_CONTENT,
+                            FrameLayout.LayoutParams.WRAP_CONTENT,
+                            cardGravity
+                        )
+                    )
 
                     val layoutType = if (isAccessibility) {
                         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -108,62 +129,53 @@ object SubtitleOverlayManager {
                             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                             x = 0
                         }
-                        y = targetY
+                        y = 0
                     }
 
                     slot.currentBottomMargin = bottomMarginDp
                     slot.currentMarginRight = marginRightDp
                     slot.currentPosition = position
-                    slot.view = inflatedView
-                    inflatedView.alpha = 0f
-                    inflatedView.translationY = 18f * density
-                    windowManager?.addView(inflatedView, params)
+                    slot.container = container
+                    slot.cardView = card
+                    slot.isDismissing = false
+
+                    card.alpha = 0f
+                    card.translationY = -targetY.toFloat() + (14f * density)
+                    windowManager?.addView(container, params)
                     slot.isShowing = true
-                } else if (slot.currentBottomMargin != bottomMarginDp || slot.currentMarginRight != marginRightDp || slot.currentPosition != position) {
-                    // Smoothly animate position glide when pushed up/repositioned
-                    val existingView = slot.view
-                    val params = existingView?.layoutParams as? WindowManager.LayoutParams
-                    if (params != null && existingView != null) {
-                        if (position == "bottom_right") {
-                            params.gravity = Gravity.BOTTOM or Gravity.END
-                            params.x = targetX
-                        } else {
-                            params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                            params.x = 0
-                        }
-                        val startY = params.y
-                        slot.yAnimator?.cancel()
-                        if (startY != targetY) {
-                            slot.yAnimator = ValueAnimator.ofInt(startY, targetY).apply {
-                                duration = 280L
-                                interpolator = DecelerateInterpolator()
-                                addUpdateListener { anim ->
-                                    if (existingView.isAttachedToWindow) {
-                                        params.y = anim.animatedValue as Int
-                                        try {
-                                            windowManager?.updateViewLayout(existingView, params)
-                                        } catch (_: Exception) {}
-                                    }
-                                }
-                                start()
+                } else {
+                    slot.isDismissing = false
+                    if (slot.currentMarginRight != marginRightDp || slot.currentPosition != position) {
+                        val existingContainer = slot.container
+                        val params = existingContainer?.layoutParams as? WindowManager.LayoutParams
+                        if (params != null && existingContainer != null) {
+                            if (position == "bottom_right") {
+                                params.gravity = Gravity.BOTTOM or Gravity.END
+                                params.x = targetX
+                            } else {
+                                params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                                params.x = 0
                             }
-                        } else {
-                            windowManager?.updateViewLayout(existingView, params)
+                            windowManager?.updateViewLayout(existingContainer, params)
+                            slot.currentMarginRight = marginRightDp
+                            slot.currentPosition = position
                         }
-                        slot.currentBottomMargin = bottomMarginDp
-                        slot.currentMarginRight = marginRightDp
-                        slot.currentPosition = position
                     }
+                    slot.currentBottomMargin = bottomMarginDp
                 }
 
                 // Update text content
-                val view = slot.view ?: return@post
-                val tvAr = view.findViewById<TextView>(R.id.tvSubtitleAr)
-                val tvEn = view.findViewById<TextView>(R.id.tvSubtitleEn)
-                val tvTag = view.findViewById<TextView>(R.id.tvSubtitleTag)
-                val layoutHeader = view.findViewById<View>(R.id.layoutSubHeader)
+                val card = slot.cardView ?: return@post
+                card.animate().cancel()
 
-                tvAr.text = textAr
+                val tvAr = card.findViewById<TextView>(R.id.tvSubtitleAr)
+                val tvEn = card.findViewById<TextView>(R.id.tvSubtitleEn)
+                val tvTag = card.findViewById<TextView>(R.id.tvSubtitleTag)
+                val layoutHeader = card.findViewById<View>(R.id.layoutSubHeader)
+
+                if (tvAr.text?.toString() != textAr) {
+                    tvAr.text = textAr
+                }
                 if (fontSizeSp > 0f) {
                     tvAr.textSize = fontSizeSp
                 }
@@ -184,14 +196,14 @@ object SubtitleOverlayManager {
 
                 // Subtle visual hierarchy: pushed-up older card is slightly softer so eyes track the new line effortlessly
                 val targetAlpha = if ((slotId.startsWith("dlg") && bottomMarginDp > 0) ||
-                    (slotId.startsWith("phone") && bottomMarginDp > 140)) 0.80f else 1.0f
+                    (slotId.startsWith("phone") && bottomMarginDp > 140)) 0.82f else 1.0f
 
-                // Animate smoothly in
-                view.animate()
+                // GPU-only RenderThread animation (zero WindowManager.updateViewLayout jitter!)
+                card.animate()
                     .alpha(targetAlpha)
-                    .translationY(0f)
-                    .setDuration(240L)
-                    .setInterpolator(DecelerateInterpolator())
+                    .translationY(-targetY.toFloat())
+                    .setDuration(260L)
+                    .setInterpolator(smoothInterpolator)
                     .start()
 
                 // Reset auto-hide timer for this specific slot
@@ -218,29 +230,35 @@ object SubtitleOverlayManager {
                     return@post
                 }
                 val slot = slots[slotId] ?: return@post
-                val view = slot.view ?: return@post
+                val container = slot.container ?: return@post
+                val card = slot.cardView ?: return@post
 
                 if (slot.hideRunnable != null) {
                     mainHandler.removeCallbacks(slot.hideRunnable!!)
                     slot.hideRunnable = null
                 }
-                slot.yAnimator?.cancel()
-                slot.yAnimator = null
+                slot.isDismissing = true
+                card.animate().cancel()
 
-                view.animate()
+                val density = container.resources.displayMetrics.density
+                card.animate()
                     .alpha(0f)
-                    .translationY(15f)
-                    .setDuration(150)
+                    .translationY(card.translationY + (10f * density))
+                    .setDuration(180L)
+                    .setInterpolator(smoothInterpolator)
                     .withEndAction {
+                        if (!slot.isDismissing) return@withEndAction
                         try {
-                            if (view.isAttachedToWindow) {
-                                windowManager?.removeView(view)
+                            if (container.isAttachedToWindow) {
+                                windowManager?.removeView(container)
                             }
                         } catch (e: Exception) {
                             Log.e(TAG, "Error removing slot $slotId view: ${e.message}")
                         }
-                        slot.view = null
+                        slot.container = null
+                        slot.cardView = null
                         slot.isShowing = false
+                        slot.isDismissing = false
                     }
                     .start()
             } catch (e: Exception) {

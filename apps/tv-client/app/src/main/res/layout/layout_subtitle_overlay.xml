@@ -6,10 +6,9 @@
     android:layout_gravity="bottom|center_horizontal"
     android:orientation="vertical"
     android:gravity="center"
-    android:paddingHorizontal="10dp"
-    android:paddingVertical="3dp"
-    android:background="@drawable/bg_subtitle_cinematic"
-    android:elevation="6dp">
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="7dp"
+    android:background="@drawable/bg_subtitle_cinematic">
 
     <!-- Optional Speaker / Tag (Subtle yellow/cyan inline-style badge) -->
     <LinearLayout
