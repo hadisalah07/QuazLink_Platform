@@ -126,8 +126,22 @@ object LocalSubtitleServer {
                         val errResponse = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n{\"error\":\"invalid json\"}"
                         out.write(errResponse.toByteArray())
                     }
+                } else if (requestLine.startsWith("POST /speak")) {
+                    try {
+                        val json = JSONObject(body)
+                        val audioB64 = json.optString("audio_b64", "")
+                        val interrupt = json.optBoolean("interrupt", true)
+                        if (audioB64.isNotEmpty()) {
+                            TvAudioPlayer.playBase64Mp3(context, audioB64, interrupt)
+                        }
+                        val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"ok\",\"spoke\":true}"
+                        out.write(response.toByteArray())
+                    } catch (e: Exception) {
+                        val errResponse = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n{\"error\":\"invalid audio payload\"}"
+                        out.write(errResponse.toByteArray())
+                    }
                 } else if (requestLine.startsWith("GET /ping")) {
-                    val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"online\",\"service\":\"QuazHome Subtitles\"}"
+                    val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"online\",\"service\":\"QuazHome Subtitles\",\"speak\":true}"
                     out.write(response.toByteArray())
                 } else {
                     val notFound = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"
