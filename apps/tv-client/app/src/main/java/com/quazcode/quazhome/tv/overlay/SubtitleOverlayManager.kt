@@ -194,9 +194,9 @@ object SubtitleOverlayManager {
                     layoutHeader?.visibility = View.GONE
                 }
 
-                // Subtle visual hierarchy: pushed-up older card is slightly softer so eyes track the new line effortlessly
-                val targetAlpha = if ((slotId.startsWith("dlg") && bottomMarginDp > 0) ||
-                    (slotId.startsWith("phone") && bottomMarginDp > 140)) 0.82f else 1.0f
+                // Keep cards opaque enough (0.95f) so underlying English subtitles never bleed through
+                val targetAlpha = if ((slotId.startsWith("dlg") && bottomMarginDp > 20) ||
+                    (slotId.startsWith("phone") && bottomMarginDp > 140)) 0.95f else 1.0f
 
                 // GPU-only RenderThread animation (zero WindowManager.updateViewLayout jitter!)
                 card.animate()

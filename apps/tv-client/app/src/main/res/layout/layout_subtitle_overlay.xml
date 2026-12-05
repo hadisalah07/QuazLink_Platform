@@ -6,8 +6,8 @@
     android:layout_gravity="bottom|center_horizontal"
     android:orientation="vertical"
     android:gravity="center"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="7dp"
+    android:paddingHorizontal="20dp"
+    android:paddingVertical="9dp"
     android:background="@drawable/bg_subtitle_cinematic">
 
     <!-- Optional Speaker / Tag (Subtle yellow/cyan inline-style badge) -->
@@ -25,7 +25,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="#FBBF24"
-            android:textSize="12sp"
+            android:textSize="14sp"
             android:textStyle="bold"
             android:shadowColor="#000000"
             android:shadowRadius="4"
@@ -57,7 +57,7 @@
         android:layout_height="wrap_content"
         android:maxWidth="950dp"
         android:textColor="#FFFFFF"
-        android:textSize="15sp"
+        android:textSize="18sp"
         android:textStyle="bold"
         android:gravity="center"
         android:textAlignment="center"
