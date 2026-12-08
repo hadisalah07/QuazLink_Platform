@@ -160,15 +160,15 @@ object OverlayManager {
             dismiss()
         }
 
-        // Setup RecyclerView with zero clipping
+        // Clip RecyclerView children strictly inside its viewport above the footer divider
         val rvDevices = view.findViewById<RecyclerView>(R.id.rvDevices)
         rvDevices.layoutManager = LinearLayoutManager(context)
         rvDevices.itemAnimator = null
         rvDevices.preserveFocusAfterLayout = true
-        rvDevices.clipChildren = false
-        rvDevices.clipToPadding = false
-        (view as? ViewGroup)?.clipChildren = false
-        (view as? ViewGroup)?.clipToPadding = false
+        rvDevices.clipChildren = true
+        rvDevices.clipToPadding = true
+        (view as? ViewGroup)?.clipChildren = true
+        (view as? ViewGroup)?.clipToPadding = true
 
         adapter = DeviceAdapter(
             onDeviceToggle = { device ->
