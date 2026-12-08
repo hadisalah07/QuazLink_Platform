@@ -604,7 +604,7 @@
   <div class="header">
     <div class="brand">
       <img src="../assets/icon.png" class="brand-logo" alt="QuazLink Logo" />
-      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.16</span></div>
+      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.17</span></div>
     </div>
     <div class="header-actions">
       <button class="update-check-btn" id="checkUpdateBtn" title="Check for Updates">
@@ -714,10 +714,10 @@
     <div class="toggle-card">
       <div class="toggle-info">
         <div class="toggle-title">Launch on Windows Startup</div>
-        <div class="toggle-desc">Starts automatically in background on PC boot</div>
+        <div class="toggle-desc" id="autoLaunchDesc">Starts automatically in background on PC boot</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="autoLaunchToggle">
+        <input type="checkbox" id="autoLaunchToggle" checked>
         <span class="slider"></span>
       </label>
     </div>
@@ -758,6 +758,7 @@
     const keepAwakeToggle = document.getElementById('keepAwakeToggle');
     const showBrowserToggle = document.getElementById('showBrowserToggle');
     const autoLaunchToggle = document.getElementById('autoLaunchToggle');
+    const autoLaunchDesc = document.getElementById('autoLaunchDesc');
     const closeBtn = document.getElementById('closeBtn');
     const logsBox = document.getElementById('logsBox');
     const openWebBtn = document.getElementById('openWebBtn');
@@ -820,7 +821,7 @@
       }
     });
 
-    q.onStatusUpdated(({ status, info, config, version }) => {
+    q.onStatusUpdated(({ status, info, config, version, autoLaunchStatus }) => {
       if (version) {
         const badge = document.querySelector('.version-badge');
         if (badge) badge.textContent = `v${version}`;
@@ -866,6 +867,19 @@
 
       if (config?.autoLaunch !== undefined) {
         autoLaunchToggle.checked = !!config.autoLaunch;
+      }
+
+      if (autoLaunchDesc && autoLaunchStatus) {
+        if (autoLaunchStatus.disabledByTaskManager) {
+          autoLaunchDesc.textContent = '⚠️ Disabled in Windows Task Manager (Startup Apps)';
+          autoLaunchDesc.style.color = '#fbbf24';
+        } else if (config?.autoLaunch && autoLaunchStatus.registeredInOs) {
+          autoLaunchDesc.textContent = '✅ Active in Windows Startup (Silent background boot)';
+          autoLaunchDesc.style.color = '#34d399';
+        } else {
+          autoLaunchDesc.textContent = 'Starts automatically in background on PC boot';
+          autoLaunchDesc.style.color = '';
+        }
       }
 
       if (info?.version || config?.version || window.__appVersion) {

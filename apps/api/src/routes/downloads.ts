@@ -96,13 +96,13 @@ router.get('/info', (_req, res) => {
     },
     runner: {
       name: 'QuazLink Automation Runner',
-      version: '26.10.16',
+      version: '26.10.17',
       description: 'محرك الأتمتة المكتبي الخفيف لتنفيذ فواتير الواتساب ومنشورات السوشيال ميديا',
       recommended: false,
       installer: {
-        filename: 'QuazLink-Runner-Setup-v26.10.16.exe',
-        downloadUrl: '/downloads/QuazLink-Runner-Setup-v26.10.16.exe',
-        apiDownloadUrl: '/api/downloads/file/QuazLink-Runner-Setup-v26.10.16.exe',
+        filename: 'QuazLink-Runner-Setup-v26.10.17.exe',
+        downloadUrl: '/downloads/QuazLink-Runner-Setup-v26.10.17.exe',
+        apiDownloadUrl: '/api/downloads/file/QuazLink-Runner-Setup-v26.10.17.exe',
         ...runnerInfo,
       },
     },
@@ -191,6 +191,7 @@ router.get('/file/:filename', (req, res) => {
     'QuazLink-POS-Legacy-Win7-Portable-v1.2.0.zip',
     'QuazLink-POS-Legacy-Win7-Portable-v1.1.0.zip',
     'QuazLink-Runner-Setup.exe',
+    'QuazLink-Runner-Setup-v26.10.17.exe',
     'QuazLink-Runner-Setup-v26.10.16.exe',
     'QuazLink-Runner-Setup-v26.10.14.exe',
     'QuazLink-Runner-Setup-v26.10.13.exe',
@@ -268,9 +269,10 @@ router.get('/file/:filename', (req, res) => {
       'QuazLink-POS-Legacy-Win7-Portable-v1.2.1.zip': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/pos-v1.2.1/QuazLink-POS-Legacy-Win7-Portable-v1.2.1.zip',
       'QuazLink-POS-Legacy-Win7-Portable-v1.2.0.zip': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/pos-v1.2.0/QuazLink-POS-Legacy-Win7-Portable-v1.2.0.zip',
       'QuazLink-POS-Legacy-Win7-Portable-v1.1.0.zip': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/pos-v1.1.0/QuazLink-POS-Legacy-Win7-Portable.zip',
-      'QuazLink-Runner-Setup.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.16/QuazLink-Runner-Setup.exe',
+      'QuazLink-Runner-Setup.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.17/QuazLink-Runner-Setup.exe',
+      'QuazLink-Runner-Setup-v26.10.17.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.17/QuazLink-Runner-Setup-v26.10.17.exe',
       'QuazLink-Runner-Setup-v26.10.16.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.16/QuazLink-Runner-Setup-v26.10.16.exe',
-      'QuazLink-Runner-Setup-v26.10.14.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.16/QuazLink-Runner-Setup.exe',
+      'QuazLink-Runner-Setup-v26.10.14.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.17/QuazLink-Runner-Setup.exe',
       'QuazLink-Runner-Setup-v26.10.13.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.13/QuazLink-Runner-Setup-v26.10.13.exe',
     };
 

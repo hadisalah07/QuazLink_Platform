@@ -5,6 +5,7 @@ import os from 'os';
 import { RunnerWSClient } from './client/ws-client';
 import { openLoginBrowser } from './executor/login-browser';
 import { AppUpdater } from './updater/app-updater';
+import { applyAutoLaunchSetting, getAutoLaunchStatus, AutoLaunchStatus } from './services/auto-launch-service';
 
 const CONFIG_DIR = path.join(os.homedir(), '.quazlink');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
@@ -85,7 +86,7 @@ function loadConfig(): LocalConfig {
     try {
       const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
       if (cfg.showBrowser === undefined) cfg.showBrowser = false;
-      if (cfg.autoLaunch === undefined) cfg.autoLaunch = false;
+      if (cfg.autoLaunch === undefined) cfg.autoLaunch = true;
       return cfg;
     } catch {}
   }
@@ -93,7 +94,7 @@ function loadConfig(): LocalConfig {
     serverUrl: process.env.CLOUD_GATEWAY_URL || 'wss://api.quazlink.site',
     keepAwake: true,
     showBrowser: false,
-    autoLaunch: false,
+    autoLaunch: true,
   };
 }
 
@@ -110,6 +111,7 @@ let wsClient: RunnerWSClient | null = null;
 let powerBlockerId: number | null = null;
 let appConfig = loadConfig();
 let currentStatus: 'online' | 'offline' | 'pairing' = 'offline';
+let autoLaunchStatus: AutoLaunchStatus = { enabled: !!appConfig.autoLaunch, registeredInOs: false, disabledByTaskManager: false };
 
 function showAppWindow() {
   logToFile(`🪟 [Window] showAppWindow invoked (hasWindow=${!!mainWindow})`);
@@ -230,7 +232,7 @@ function createWindow() {
     frame: true,
     resizable: true,
     alwaysOnTop: false,
-    skipTaskbar: false,
+    skipTaskbar: isHiddenLaunch,
     icon: icon.isEmpty() ? undefined : icon,
     backgroundColor: '#070a10',
     webPreferences: {
@@ -335,6 +337,16 @@ function setupTray() {
         showAppWindow();
       }
     });
+
+    if (isHiddenLaunch && process.platform === 'win32') {
+      try {
+        tray.displayBalloon({
+          title: 'QuazLink Runner Started',
+          content: 'Running silently in background. Click the tray icon anytime to open.',
+          iconType: 'info',
+        });
+      } catch {}
+    }
   } catch (err: any) {
     logToFile(`❌ [Tray] Tray setup failed: ${err?.message || err}`);
   }
@@ -371,7 +383,12 @@ function updateTrayMenu() {
           applyAutoLaunch(item.checked);
           updateTrayMenu();
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('status-updated', { status: currentStatus, config: appConfig, version: app.getVersion() });
+            mainWindow.webContents.send('status-updated', {
+              status: currentStatus,
+              config: appConfig,
+              version: app.getVersion(),
+              autoLaunchStatus,
+            });
           }
         },
       },
@@ -406,36 +423,33 @@ function updateTrayMenu() {
 }
 
 function applyAutoLaunch(enabled: boolean) {
-  try {
-    appConfig.autoLaunch = enabled;
-    saveConfig(appConfig);
-
-    const settings: Electron.Settings = {
-      openAtLogin: enabled,
-      args: ['--hidden'],
-    };
-    if (app.isPackaged) {
-      settings.path = process.execPath;
-    }
-    app.setLoginItemSettings(settings);
-    logToFile(`🚀 [AutoLaunch] OS startup registration set to ${enabled} (args: ['--hidden'])`);
-  } catch (err: any) {
-    logToFile(`❌ [AutoLaunch] Failed to apply login item settings: ${err?.message || err}`);
+  appConfig.autoLaunch = enabled;
+  saveConfig(appConfig);
+  autoLaunchStatus = applyAutoLaunchSetting(enabled, logToFile);
+  if (autoLaunchStatus.disabledByTaskManager) {
+    logToTerminal(
+      '[AUTO-LAUNCH] ⚠️ Startup is disabled in Windows Task Manager (Startup Apps). Enable "QuazLink Runner" there for automatic boot.',
+      'warn'
+    );
   }
 }
 
 function syncAutoLaunch() {
   try {
-    const settings = app.getLoginItemSettings();
-    if (appConfig.autoLaunch !== undefined) {
-      if (settings.openAtLogin !== appConfig.autoLaunch) {
-        applyAutoLaunch(appConfig.autoLaunch);
-      }
-    } else {
-      appConfig.autoLaunch = settings.openAtLogin;
+    const desired = appConfig.autoLaunch !== undefined ? appConfig.autoLaunch : true;
+    if (appConfig.autoLaunch === undefined) {
+      appConfig.autoLaunch = desired;
       saveConfig(appConfig);
     }
-    logToFile(`🚀 [AutoLaunch] Synced with OS settings: openAtLogin=${appConfig.autoLaunch}`);
+    const osStatus = getAutoLaunchStatus(logToFile);
+    if (app.isPackaged && osStatus.registeredInOs !== desired) {
+      autoLaunchStatus = applyAutoLaunchSetting(desired, logToFile);
+    } else {
+      autoLaunchStatus = osStatus;
+    }
+    logToFile(
+      `🚀 [AutoLaunch] Synced on startup: desired=${desired} | registeredInOs=${autoLaunchStatus.registeredInOs} | disabledByTaskManager=${autoLaunchStatus.disabledByTaskManager}`
+    );
   } catch (err: any) {
     logToFile(`❌ [AutoLaunch] Sync error: ${err?.message || err}`);
   }
@@ -532,7 +546,12 @@ if (gotTheLock) {
 
     // IPC handlers for mini UI
     ipcMain.on('get-state', (event) => {
-      event.reply('status-updated', { status: currentStatus, config: appConfig, version: app.getVersion() });
+      event.reply('status-updated', {
+        status: currentStatus,
+        config: appConfig,
+        version: app.getVersion(),
+        autoLaunchStatus,
+      });
     });
 
     ipcMain.on('pair-device', (_, pairingCode) => {
@@ -564,7 +583,12 @@ if (gotTheLock) {
       applyAutoLaunch(enabled);
       updateTrayMenu();
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('status-updated', { status: currentStatus, config: appConfig, version: app.getVersion() });
+        mainWindow.webContents.send('status-updated', {
+          status: currentStatus,
+          config: appConfig,
+          version: app.getVersion(),
+          autoLaunchStatus,
+        });
       }
     });
 

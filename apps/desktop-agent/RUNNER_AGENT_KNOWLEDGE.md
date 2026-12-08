@@ -66,3 +66,10 @@
 ## درس مستفاد - نوفمبر 2026: مزامنة منافذ تحميل الرانر المكتبي (Desktop Runner Outlets)
 1. **أحدث إصدار للرانر:** الإصدار المعتمد والمنشور رسمياً هو `v26.10.16` بحجم 76.61 MB.
 2. **علاج روابط التحميل القديمة:** كانت بعض الصفحات تشير لـ `v26.10.14`، وتم توحيد كافة المنافذ (`/download`, `/settings`, `TopNav`, والـ API) لتقديم `QuazLink-Runner-Setup.exe` و `QuazLink-Runner-Setup-v26.10.16.exe` مباشرة من السيرفر بسرعة قصوى مع الـ Fallback المباشر لـ GitHub Release `v26.10.16`.
+
+### الدرس #4: استقرار التشغيل التلقائي مع الويندوز (`v26.10.17` — Windows Auto-Launch & Silent Boot)
+- **المشكلة**: كانت خاصية `autoLaunch` معطلة افتراضياً (`false`)، كما أن استدعاء `app.getLoginItemSettings()` بدون تمرير `{ path: process.execPath, args: ['--hidden'] }` على الويندوز يعيد `openAtLogin: false` دائماً عند وجود معاملات تشغيل، مما يمنع التحقق الدقيق من التسجيل أو كشف تعطيل التطبيق من Task Manager.
+- **الحل الجذري المتبع**:
+  1. إنشاء وحدة مستقلة `src/services/auto-launch-service.ts` تتولى التسجيل عبر `app.setLoginItemSettings` مع تحقق ومزامنة مباشرة لمفتاح Electron الأصلي `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\electron.app.quazlink-desktop-runner` وتنظيف أي مفاتيح قديمة مكررة، وكشف `disabledByTaskManager` بدقة عبر `executableWillLaunchAtLogin`.
+  2. جعل `autoLaunch: true` هو الإعداد الافتراضي للتثبيت الجديد والحالي (عند عدم ضبطه مسبقاً)، مع إخفاء أيقونة شريط المهام (`skipTaskbar: isHiddenLaunch`) وإظهار إشعار System Tray عند الإقلاع الصامت `--hidden`.
+  3. تسجيل المفتاح مباشرة في `installer.nsh` داخل `customInstall` وإزالته بنظافة داخل `customUnInstall` حتى يعمل الإقلاع التلقائي فور التثبيت دون ترك مخلفات بعد الإزالة.

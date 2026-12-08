@@ -321,7 +321,7 @@ export default function LandingPage() {
                       </div>
                     </div>
                     <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-xs font-bold shrink-0">
-                      v26.10.16 Live
+                      v26.10.17 Live
                     </span>
                   </div>
 
@@ -374,7 +374,7 @@ export default function LandingPage() {
                   href="/download"
                   className="w-full flex items-center justify-between p-3.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 font-bold text-sm transition-colors group/btn"
                 >
-                  <span>Download Desktop Runner v26.10.16</span>
+                  <span>Download Desktop Runner v26.10.17</span>
                   <ArrowRight className={`w-4 h-4 transition-transform group-hover/btn:translate-x-1 ${isAr ? "rotate-180 group-hover/btn:-translate-x-1" : ""}`} />
                 </Link>
               </div>
