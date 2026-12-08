@@ -3,6 +3,7 @@ package com.quazcode.quazhome.tv.data.api
 import com.quazcode.quazhome.tv.data.model.ClimateSetTempRequest
 import com.quazcode.quazhome.tv.data.model.HeartbeatRequest
 import com.quazcode.quazhome.tv.data.model.HeartbeatResponse
+import com.quazcode.quazhome.tv.data.model.LayoutVersionResponse
 import com.quazcode.quazhome.tv.data.model.PairInitResponse
 import com.quazcode.quazhome.tv.data.model.PairStatusResponse
 import com.quazcode.quazhome.tv.data.model.QuickMenuResponse
@@ -43,6 +44,11 @@ interface QuazHomeApi {
     ): Response<HeartbeatResponse>
 
     // --- Smart Home Devices (Home Assistant Gateway) ---
+    @GET("/api/tv/layout-version")
+    suspend fun getLayoutVersion(
+        @Header("x-device-token") deviceToken: String
+    ): Response<LayoutVersionResponse>
+
     @GET("/api/tv/quick-menu")
     suspend fun getTvQuickMenu(
         @Header("x-device-token") deviceToken: String

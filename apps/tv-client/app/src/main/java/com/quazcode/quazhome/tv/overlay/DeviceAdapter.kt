@@ -33,6 +33,8 @@ class DeviceAdapter(
     }
 
     private val items = mutableListOf<MenuItem>()
+    var showEntityId: Boolean = false
+    var showMusicMode: Boolean = true
 
     fun submitData(menuItems: List<MenuItem>) {
         items.clear()
@@ -139,6 +141,7 @@ class DeviceAdapter(
         fun bind(light: DeviceItem) {
             tvLightName.text = light.name
             tvLightEntityId.text = light.entityId
+            tvLightEntityId.visibility = if (showEntityId) View.VISIBLE else View.GONE
 
             val brightness = light.brightnessPercent ?: if (light.isOn) 100 else 0
             tvBrightnessPercent.text = if (light.isOn) "$brightness%" else "OFF"
@@ -174,7 +177,7 @@ class DeviceAdapter(
 
             // Sub-buttons (Music Mode + 3 Reacts: Bass, Mids, Treble)
             val subs = light.subButtons
-            if (subs != null && (subs.musicMode != null || subs.reactBass != null || subs.reactMids != null || subs.reactTreble != null)) {
+            if (showMusicMode && subs != null && (subs.musicMode != null || subs.reactBass != null || subs.reactMids != null || subs.reactTreble != null)) {
                 layoutSubButtonsRow.visibility = View.VISIBLE
 
                 // 1. Music Mode
@@ -357,6 +360,7 @@ class DeviceAdapter(
                     val current = device.currentTemp?.toInt() ?: 24
                     val target = device.targetTemp?.toInt() ?: 22
                     tvStatus.text = "التحكم: [◄ ${target}°C ►] • الحالية: ${current}°C"
+                    tvStatus.visibility = View.VISIBLE
                     tvBadge.text = "${target}°C"
                     tvBadge.setTextColor(Color.parseColor("#38BDF8"))
                     tvBadge.setBackgroundResource(R.drawable.bg_pill_cyan_active)
@@ -371,6 +375,7 @@ class DeviceAdapter(
                     ivPowerIcon.visibility = View.GONE
                     tvIcon.setBackgroundResource(R.drawable.bg_pill_purple_active)
                     tvStatus.text = device.entityId.ifEmpty { "scene.living_room" }
+                    tvStatus.visibility = if (showEntityId) View.VISIBLE else View.GONE
                 }
                 else -> {
                     tvIcon.text = if (device.isOn) "⚡" else "🔌"
@@ -390,6 +395,7 @@ class DeviceAdapter(
                         tvIcon.setBackgroundResource(R.drawable.bg_platform_pill)
                     }
                     tvStatus.text = device.entityId.ifEmpty { "switch.device" }
+                    tvStatus.visibility = if (showEntityId) View.VISIBLE else View.GONE
                 }
             }
 

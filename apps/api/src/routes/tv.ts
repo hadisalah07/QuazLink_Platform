@@ -6,16 +6,121 @@ import { encrypt, decrypt } from '../lib/crypto';
 
 const router = Router();
 
-export const TV_LATEST_VERSION = '1.2.4';
+export const TV_LATEST_VERSION = '1.2.13';
 export const TV_MIN_REQUIRED_VERSION = '1.0.0';
-export const TV_RELEASE_DATE = '2026-11-18';
-export const TV_RELEASE_NOTES = `• لوحة تحكم ذكية متكاملة بتنسيق Bubble Card للإضاءة (Slider 0-100% + Music Mode + Bass/Mids/Treble).
-• إزالة كافة الأجهزة الافتراضية التجريبية وعرض الأجهزة الحقيقية من Home Assistant فقط.
-• تنظيم الأجهزة في فئات مطابقة لداشبورد Home Assistant الخاص بك مع هوية QuazHome الفضائية.`;
+export const TV_RELEASE_DATE = '2026-12-08';
+export const TV_RELEASE_NOTES = `• مرآة حية للتلفزيون داخل لوحة التحكم (TV Mirror Studio) مع تعديل وترتيب وتسمية الأجهزة ومزامنة فورية مع الشاشة خلال ثانيتين.
+• إصلاح تداخل شريط الإغلاق التلقائي أسفل القائمة العائمة (QuickBar) وتحسين وضوح الأسماء وعداد الإغلاق التلقائي.
+• لوحة تحكم ذكية متكاملة بتنسيق Bubble Card للإضاءة (Slider 0-100% + Music Mode + Bass/Mids/Treble).`;
 
 // Storage paths for persistent TV device configs
 const STORAGE_DIR = process.env.DATA_DIR || path.join(__dirname, '../../../data');
 const CONFIG_FILE = path.join(STORAGE_DIR, 'tv_devices.json');
+
+export interface TvLayoutConfig {
+  quickbarSide: 'right' | 'left';
+  quickbarWidthDp: number;
+  quickbarOpacity: number;
+  autoCloseSeconds: number;
+  showEntityId: boolean;
+  showMusicMode: boolean;
+  showGroupHeaders: boolean;
+  groupOrder: string[];
+  mainGridColumns: 1 | 2;
+  lightSpanFullWidth: boolean;
+}
+
+const DEFAULT_GROUP_ORDER = ['lights', 'triggers', 'switches', 'climate', 'curtains', 'media'];
+
+export const DEFAULT_TV_LAYOUT_CONFIG: TvLayoutConfig = {
+  quickbarSide: 'right',
+  quickbarWidthDp: 440,
+  quickbarOpacity: 94,
+  autoCloseSeconds: 15,
+  showEntityId: false,
+  showMusicMode: true,
+  showGroupHeaders: true,
+  groupOrder: [...DEFAULT_GROUP_ORDER],
+  mainGridColumns: 2,
+  lightSpanFullWidth: true,
+};
+
+function resolveLayoutConfig(partial?: Partial<TvLayoutConfig>): TvLayoutConfig {
+  const src = partial || {};
+  const widthRaw = Number(src.quickbarWidthDp ?? DEFAULT_TV_LAYOUT_CONFIG.quickbarWidthDp);
+  const opacityRaw = Number(src.quickbarOpacity ?? DEFAULT_TV_LAYOUT_CONFIG.quickbarOpacity);
+  const autoCloseRaw = Number(src.autoCloseSeconds ?? DEFAULT_TV_LAYOUT_CONFIG.autoCloseSeconds);
+  const colsRaw = Number(src.mainGridColumns ?? DEFAULT_TV_LAYOUT_CONFIG.mainGridColumns);
+
+  const validGroupSet = new Set(DEFAULT_GROUP_ORDER);
+  const incomingOrder = Array.isArray(src.groupOrder) ? src.groupOrder.filter((g) => validGroupSet.has(g)) : [];
+  const mergedGroupOrder = [
+    ...incomingOrder,
+    ...DEFAULT_GROUP_ORDER.filter((g) => !incomingOrder.includes(g)),
+  ];
+
+  return {
+    quickbarSide: src.quickbarSide === 'left' ? 'left' : 'right',
+    quickbarWidthDp: Number.isFinite(widthRaw) ? Math.max(360, Math.min(540, Math.round(widthRaw))) : 440,
+    quickbarOpacity: Number.isFinite(opacityRaw) ? Math.max(75, Math.min(100, Math.round(opacityRaw))) : 94,
+    autoCloseSeconds: Number.isFinite(autoCloseRaw) ? Math.max(0, Math.min(120, Math.round(autoCloseRaw))) : 15,
+    showEntityId: src.showEntityId !== undefined ? Boolean(src.showEntityId) : DEFAULT_TV_LAYOUT_CONFIG.showEntityId,
+    showMusicMode: src.showMusicMode !== undefined ? Boolean(src.showMusicMode) : DEFAULT_TV_LAYOUT_CONFIG.showMusicMode,
+    showGroupHeaders: src.showGroupHeaders !== undefined ? Boolean(src.showGroupHeaders) : DEFAULT_TV_LAYOUT_CONFIG.showGroupHeaders,
+    groupOrder: mergedGroupOrder,
+    mainGridColumns: colsRaw === 1 ? 1 : 2,
+    lightSpanFullWidth: src.lightSpanFullWidth !== undefined ? Boolean(src.lightSpanFullWidth) : DEFAULT_TV_LAYOUT_CONFIG.lightSpanFullWidth,
+  };
+}
+
+function findCompanionSubButtons(lightEntityId: string, switchesMap: Map<string, any>, consumedSwitchIds?: Set<string>) {
+  const match = lightEntityId.match(/(\d+)$/);
+  const num = match ? match[1] : '';
+  if (!num) return null;
+
+  let musicMode: any = null;
+  let reactBass: any = null;
+  let reactMids: any = null;
+  let reactTreble: any = null;
+
+  for (const [sId, sItem] of switchesMap.entries()) {
+    const matchesNum = sId.includes(`dimmer_hub_${num}_`) || sId.includes(`hub_${num}_`) || sId.includes(`_${num}_`);
+    if (matchesNum) {
+      if (sId.includes('music_mode')) {
+        musicMode = sItem;
+        consumedSwitchIds?.add(sId);
+      } else if (sId.includes('react_to_bass')) {
+        reactBass = sItem;
+        consumedSwitchIds?.add(sId);
+      } else if (sId.includes('react_to_mids')) {
+        reactMids = sItem;
+        consumedSwitchIds?.add(sId);
+      } else if (sId.includes('react_to_treble')) {
+        reactTreble = sItem;
+        consumedSwitchIds?.add(sId);
+      }
+    }
+  }
+
+  if (!musicMode && !reactBass && !reactMids && !reactTreble) return null;
+
+  return {
+    musicMode: musicMode ? { entityId: musicMode.entity_id, name: 'Music Mode', state: musicMode.state, isOn: musicMode.state === 'on' } : null,
+    reactBass: reactBass ? { entityId: reactBass.entity_id, name: 'Bass', state: reactBass.state, isOn: reactBass.state === 'on' } : null,
+    reactMids: reactMids ? { entityId: reactMids.entity_id, name: 'Mids', state: reactMids.state, isOn: reactMids.state === 'on' } : null,
+    reactTreble: reactTreble ? { entityId: reactTreble.entity_id, name: 'Treble', state: reactTreble.state, isOn: reactTreble.state === 'on' } : null,
+  };
+}
+
+function isCompanionDimmerSwitch(entityId: string): boolean {
+  return (
+    entityId.startsWith('switch.') &&
+    (entityId.includes('music_mode') ||
+      entityId.includes('react_to_bass') ||
+      entityId.includes('react_to_mids') ||
+      entityId.includes('react_to_treble'))
+  );
+}
 
 interface TvDeviceConfig {
   deviceToken: string;
@@ -27,6 +132,10 @@ interface TvDeviceConfig {
   ipAddress?: string;
   appVersion?: string;
   selectedEntities?: string[]; // IDs of entities selected to display on TV
+  entityOrder?: string[];      // Explicit card order configured in TV Mirror Studio
+  customNames?: Record<string, string>; // Per-entity custom display labels
+  layoutConfig?: Partial<TvLayoutConfig>;
+  layoutVersion?: number;
 }
 
 interface PairingSession {
@@ -350,6 +459,8 @@ router.get('/devices', (req, res) => {
       ipAddress: d.ipAddress,
       appVersion: d.appVersion,
       selectedCount: (d.selectedEntities || []).length,
+      layoutVersion: d.layoutVersion || 1,
+      layoutConfig: resolveLayoutConfig(d.layoutConfig),
     }));
     res.json({ success: true, devices: list });
   } catch (err: any) {
@@ -387,34 +498,75 @@ router.get('/devices/:token/entities', async (req, res) => {
 
     const rawStates: any[] = await statesRes.json();
     const selectedList = ha.device.selectedEntities || [];
+    const customNames = ha.device.customNames || {};
+    const entityOrder = ha.device.entityOrder || [];
+    const layoutConfig = resolveLayoutConfig(ha.device.layoutConfig);
+
+    const switchesMap = new Map<string, any>();
+    for (const item of rawStates) {
+      const eId: string = item.entity_id || '';
+      if (eId.startsWith('switch.')) {
+        switchesMap.set(eId, item);
+      }
+    }
 
     const entities: any[] = [];
     for (const item of rawStates) {
       const entityId: string = item.entity_id || '';
+      if (isCompanionDimmerSwitch(entityId)) continue;
+
       const friendlyName = item.attributes?.friendly_name || entityId;
+      const customName = typeof customNames[entityId] === 'string' && customNames[entityId].trim() ? customNames[entityId].trim() : undefined;
       const state = String(item.state || '').toLowerCase();
       const isOn = state === 'on';
 
       let type: string | null = null;
       let category = 'other';
       let icon = 'power';
+      let extra: Record<string, any> = {};
 
       if (entityId.startsWith('light.')) {
         type = 'light';
         category = 'lights';
         icon = 'lamp';
+        const rawBrightness = item.attributes?.brightness;
+        const brightnessPercent = rawBrightness != null ? Math.round((Number(rawBrightness) / 255) * 100) : (isOn ? 100 : 0);
+        extra = {
+          brightness: rawBrightness || null,
+          brightnessPercent,
+          subButtons: findCompanionSubButtons(entityId, switchesMap),
+        };
       } else if (entityId.startsWith('switch.')) {
+        const isTrigger = entityId.includes('room_motion') || entityId.includes('my_room') || entityId.includes('arm');
         type = 'switch';
-        category = 'switches';
-        icon = 'switch';
+        category = isTrigger ? 'triggers' : 'switches';
+        icon = isTrigger ? 'trigger' : 'switch';
       } else if (entityId.startsWith('climate.')) {
         type = 'climate';
         category = 'climate';
         icon = 'ac';
+        extra = {
+          state: item.attributes?.hvac_action || state,
+          isOn: state !== 'off',
+          currentTemp: item.attributes?.current_temperature ?? 24.0,
+          targetTemp: item.attributes?.temperature ?? 22.0,
+          minTemp: item.attributes?.min_temp ?? 16.0,
+          maxTemp: item.attributes?.max_temp ?? 30.0,
+        };
       } else if (entityId.startsWith('scene.')) {
         type = 'scene';
-        category = 'scenes';
+        category = 'triggers';
         icon = 'film';
+      } else if (entityId.startsWith('cover.')) {
+        type = 'cover';
+        category = 'curtains';
+        icon = 'curtain';
+        extra = { isOn: state === 'open' };
+      } else if (entityId.startsWith('media_player.')) {
+        type = 'media_player';
+        category = 'media';
+        icon = 'media';
+        extra = { isOn: state === 'playing' || state === 'on' };
       }
 
       // Filter only actionable entities for TV
@@ -422,15 +574,26 @@ router.get('/devices/:token/entities', async (req, res) => {
         entities.push({
           entityId,
           name: friendlyName,
+          customName: customName || null,
           type,
           category,
           icon,
           state,
           isOn,
-          selected: selectedList.includes(entityId),
+          selected: selectedList.length === 0 ? true : selectedList.includes(entityId),
           attributes: item.attributes || {},
+          ...extra,
         });
       }
+    }
+
+    if (entityOrder.length > 0) {
+      const orderMap = new Map(entityOrder.map((id, idx) => [id, idx]));
+      entities.sort((a, b) => {
+        const ia = orderMap.has(a.entityId) ? orderMap.get(a.entityId)! : 999999;
+        const ib = orderMap.has(b.entityId) ? orderMap.get(b.entityId)! : 999999;
+        return ia - ib;
+      });
     }
 
     res.json({
@@ -438,6 +601,10 @@ router.get('/devices/:token/entities', async (req, res) => {
       tvName: ha.device.name,
       haUrl: ha.haUrl,
       selectedEntities: selectedList,
+      entityOrder,
+      customNames,
+      layoutConfig,
+      layoutVersion: ha.device.layoutVersion || 1,
       totalCount: entities.length,
       selectedCount: selectedList.length,
       entities,
@@ -454,7 +621,7 @@ router.get('/devices/:token/entities', async (req, res) => {
 router.post('/devices/:token/customize', (req, res) => {
   try {
     const { token } = req.params;
-    const { selectedEntities, name } = req.body;
+    const { selectedEntities, entityOrder, customNames, layoutConfig, name } = req.body;
 
     const device = findDeviceByToken(token);
     if (!device) {
@@ -462,18 +629,69 @@ router.post('/devices/:token/customize', (req, res) => {
     }
 
     if (Array.isArray(selectedEntities)) {
-      device.selectedEntities = selectedEntities;
+      device.selectedEntities = selectedEntities.filter((id: unknown) => typeof id === 'string');
+    }
+    if (Array.isArray(entityOrder)) {
+      device.entityOrder = entityOrder.filter((id: unknown) => typeof id === 'string');
+    }
+    if (customNames && typeof customNames === 'object' && !Array.isArray(customNames)) {
+      const cleaned: Record<string, string> = {};
+      for (const [k, v] of Object.entries(customNames)) {
+        if (typeof k === 'string' && typeof v === 'string' && v.trim()) {
+          cleaned[k] = v.trim();
+        }
+      }
+      device.customNames = cleaned;
+    }
+    if (layoutConfig && typeof layoutConfig === 'object') {
+      device.layoutConfig = resolveLayoutConfig({
+        ...(device.layoutConfig || {}),
+        ...layoutConfig,
+      });
     }
     if (typeof name === 'string' && name.trim()) {
       device.name = name.trim();
     }
 
+    device.layoutVersion = Date.now();
     saveDevice(device);
 
     res.json({
       success: true,
-      message: 'تم حفظ تخصيص أزرار وأجهزة التلفزيون بنجاح! ✨',
+      message: 'تم حفظ ومزامنة تصميم التلفزيون بنجاح! ✨',
       selectedCount: (device.selectedEntities || []).length,
+      layoutVersion: device.layoutVersion,
+      layoutConfig: resolveLayoutConfig(device.layoutConfig),
+      customNames: device.customNames || {},
+      entityOrder: device.entityOrder || [],
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * 9b. GET /api/tv/layout-version
+ * Ultra-fast local JSON check (no Home Assistant roundtrip) for real-time 2s TV mirror sync
+ */
+router.get('/layout-version', (req, res) => {
+  try {
+    const deviceToken = String(req.headers['x-device-token'] || req.query.token || '');
+    const device = findDeviceByToken(deviceToken);
+    if (!device) {
+      return res.json({
+        success: true,
+        layoutVersion: 1,
+        layoutConfig: DEFAULT_TV_LAYOUT_CONFIG,
+        timestamp: Date.now(),
+      });
+    }
+
+    res.json({
+      success: true,
+      layoutVersion: device.layoutVersion || 1,
+      layoutConfig: resolveLayoutConfig(device.layoutConfig),
+      timestamp: Date.now(),
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -517,6 +735,9 @@ router.get('/quick-menu', async (req, res) => {
 
     const rawStates: any[] = await statesRes.json();
     const selectedList = ha.device.selectedEntities || [];
+    const customNames = ha.device.customNames || {};
+    const entityOrder = ha.device.entityOrder || [];
+    const layoutConfig = resolveLayoutConfig(ha.device.layoutConfig);
     const hasCustomSelection = selectedList.length > 0;
 
     // Index all switches for companion lookup
@@ -536,79 +757,22 @@ router.get('/quick-menu', async (req, res) => {
     const curtainsGroup: any[] = [];
     const mediaGroup: any[] = [];
 
-    // Helper to find companion sub-buttons for light dimmers (Music Mode + 3 Reacts)
-    const findSubButtons = (lightEntityId: string) => {
-      const match = lightEntityId.match(/(\d+)$/);
-      const num = match ? match[1] : '';
-      if (!num) return null;
-
-      let musicMode: any = null;
-      let reactBass: any = null;
-      let reactMids: any = null;
-      let reactTreble: any = null;
-
-      for (const [sId, sItem] of switchesMap.entries()) {
-        const matchesNum = sId.includes(`dimmer_hub_${num}_`) || sId.includes(`hub_${num}_`) || sId.includes(`_${num}_`);
-        if (matchesNum) {
-          if (sId.includes('music_mode')) {
-            musicMode = sItem;
-            consumedSwitchIds.add(sId);
-          } else if (sId.includes('react_to_bass')) {
-            reactBass = sItem;
-            consumedSwitchIds.add(sId);
-          } else if (sId.includes('react_to_mids')) {
-            reactMids = sItem;
-            consumedSwitchIds.add(sId);
-          } else if (sId.includes('react_to_treble')) {
-            reactTreble = sItem;
-            consumedSwitchIds.add(sId);
-          }
-        }
-      }
-
-      if (!musicMode && !reactBass && !reactMids && !reactTreble) return null;
-
-      return {
-        musicMode: musicMode ? {
-          entityId: musicMode.entity_id,
-          name: 'Music Mode',
-          state: musicMode.state,
-          isOn: musicMode.state === 'on',
-        } : null,
-        reactBass: reactBass ? {
-          entityId: reactBass.entity_id,
-          name: 'Bass',
-          state: reactBass.state,
-          isOn: reactBass.state === 'on',
-        } : null,
-        reactMids: reactMids ? {
-          entityId: reactMids.entity_id,
-          name: 'Mids',
-          state: reactMids.state,
-          isOn: reactMids.state === 'on',
-        } : null,
-        reactTreble: reactTreble ? {
-          entityId: reactTreble.entity_id,
-          name: 'Treble',
-          state: reactTreble.state,
-          isOn: reactTreble.state === 'on',
-        } : null,
-      };
-    };
+    const resolveName = (entityId: string, fallback: string) =>
+      typeof customNames[entityId] === 'string' && customNames[entityId].trim() ? customNames[entityId].trim() : fallback;
 
     // First pass: Process Lights and link companion switches
     for (const item of rawStates) {
       const entityId: string = item.entity_id || '';
       if (hasCustomSelection && !selectedList.includes(entityId)) continue;
 
-      const friendlyName = item.attributes?.friendly_name || entityId;
+      const friendlyName = resolveName(entityId, item.attributes?.friendly_name || entityId);
       const state = String(item.state || '').toLowerCase();
       const isOn = state === 'on';
 
       if (entityId.startsWith('light.')) {
         const rawBrightness = item.attributes?.brightness;
         const brightnessPercent = rawBrightness != null ? Math.round((Number(rawBrightness) / 255) * 100) : (isOn ? 100 : 0);
-        const subButtons = findSubButtons(entityId);
+        const subButtons = findCompanionSubButtons(entityId, switchesMap, consumedSwitchIds);
 
         lightsGroup.push({
           entityId,
@@ -629,7 +793,7 @@ router.get('/quick-menu', async (req, res) => {
       const entityId: string = item.entity_id || '';
       if (hasCustomSelection && !selectedList.includes(entityId)) continue;
 
-      const friendlyName = item.attributes?.friendly_name || entityId;
+      const friendlyName = resolveName(entityId, item.attributes?.friendly_name || entityId);
       const state = String(item.state || '').toLowerCase();
       const isOn = state === 'on';
 
@@ -697,31 +861,55 @@ router.get('/quick-menu', async (req, res) => {
       }
     }
 
-    // Build categories matching User's Home Assistant Dashboard (Image 2)
-    const groups: any[] = [];
+    // Apply explicit entityOrder (falling back to selectedEntities order)
+    const activeOrderList = entityOrder.length > 0 ? entityOrder : selectedList;
+    if (activeOrderList.length > 0) {
+      const orderIndex = new Map(activeOrderList.map((id, idx) => [id, idx]));
+      const sortGroup = (arr: any[]) =>
+        arr.sort((a, b) => {
+          const ia = orderIndex.has(a.entityId) ? orderIndex.get(a.entityId)! : 999999;
+          const ib = orderIndex.has(b.entityId) ? orderIndex.get(b.entityId)! : 999999;
+          return ia - ib;
+        });
+      sortGroup(lightsGroup);
+      sortGroup(triggersGroup);
+      sortGroup(switchesGroup);
+      sortGroup(climateGroup);
+      sortGroup(curtainsGroup);
+      sortGroup(mediaGroup);
+    }
+
+    // Build categories and sort by layoutConfig.groupOrder
+    const groupMap: Record<string, any> = {};
     if (lightsGroup.length > 0) {
-      groups.push({ id: 'lights', name: 'الإضاءة والتحكم بالسطوع (Lights & Dimmers)', icon: 'lamp', entities: lightsGroup });
+      groupMap.lights = { id: 'lights', name: 'الإضاءة والتحكم بالسطوع (Lights & Dimmers)', icon: 'lamp', entities: lightsGroup };
     }
     if (triggersGroup.length > 0) {
-      groups.push({ id: 'triggers', name: 'المحفزات والسيناريوهات (Triggers)', icon: 'trigger', entities: triggersGroup });
+      groupMap.triggers = { id: 'triggers', name: 'المحفزات والسيناريوهات (Triggers)', icon: 'trigger', entities: triggersGroup };
     }
     if (switchesGroup.length > 0) {
-      groups.push({ id: 'switches', name: 'الأجهزة والمقابس الذكية (Connected Devices)', icon: 'switch', entities: switchesGroup });
+      groupMap.switches = { id: 'switches', name: 'الأجهزة والمقابس الذكية (Connected Devices)', icon: 'switch', entities: switchesGroup };
     }
     if (climateGroup.length > 0) {
-      groups.push({ id: 'climate', name: 'التكييف والمناخ (AC-Power Control)', icon: 'ac', entities: climateGroup });
+      groupMap.climate = { id: 'climate', name: 'التكييف والمناخ (AC-Power Control)', icon: 'ac', entities: climateGroup };
     }
     if (curtainsGroup.length > 0) {
-      groups.push({ id: 'curtains', name: 'الستائر الذكية (Smart Curtain)', icon: 'curtain', entities: curtainsGroup });
+      groupMap.curtains = { id: 'curtains', name: 'الستائر الذكية (Smart Curtain)', icon: 'curtain', entities: curtainsGroup };
     }
     if (mediaGroup.length > 0) {
-      groups.push({ id: 'media', name: 'أجهزة الترفيه والصوتيات (Media Control)', icon: 'media', entities: mediaGroup });
+      groupMap.media = { id: 'media', name: 'أجهزة الترفيه والصوتيات (Media Control)', icon: 'media', entities: mediaGroup };
     }
+
+    const groups: any[] = layoutConfig.groupOrder
+      .map((gid) => groupMap[gid])
+      .filter(Boolean);
 
     res.json({
       success: true,
       timestamp: Date.now(),
       title: ha.device.name || 'QuazHome Smart TV',
+      layoutVersion: ha.device.layoutVersion || 1,
+      layoutConfig,
       groups,
     });
   } catch (err: any) {

@@ -2,10 +2,32 @@ package com.quazcode.quazhome.tv.data.model
 
 import com.google.gson.annotations.SerializedName
 
+data class TvLayoutConfig(
+    @SerializedName("quickbarSide") val quickbarSide: String? = "right",
+    @SerializedName("quickbarWidthDp") val quickbarWidthDp: Int? = 440,
+    @SerializedName("quickbarOpacity") val quickbarOpacity: Int? = 94,
+    @SerializedName("autoCloseSeconds") val autoCloseSeconds: Int? = 15,
+    @SerializedName("showEntityId") val showEntityId: Boolean? = false,
+    @SerializedName("showMusicMode") val showMusicMode: Boolean? = true,
+    @SerializedName("showGroupHeaders") val showGroupHeaders: Boolean? = true,
+    @SerializedName("groupOrder") val groupOrder: List<String>? = null,
+    @SerializedName("mainGridColumns") val mainGridColumns: Int? = 2,
+    @SerializedName("lightSpanFullWidth") val lightSpanFullWidth: Boolean? = true
+)
+
+data class LayoutVersionResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("layoutVersion") val layoutVersion: Long = 1L,
+    @SerializedName("layoutConfig") val layoutConfig: TvLayoutConfig? = null,
+    @SerializedName("timestamp") val timestamp: Long = 0L
+)
+
 data class QuickMenuResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("timestamp") val timestamp: Long,
     @SerializedName("title") val title: String,
+    @SerializedName("layoutVersion") val layoutVersion: Long? = null,
+    @SerializedName("layoutConfig") val layoutConfig: TvLayoutConfig? = null,
     @SerializedName("groups") val groups: List<DeviceGroup>
 )
 

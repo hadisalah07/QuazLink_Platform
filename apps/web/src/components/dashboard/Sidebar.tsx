@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Users, Zap, Settings, Workflow, PenSquare, ShoppingBag, LogOut, ChevronLeft, ChevronRight, Receipt, Download, Store, ShieldCheck, Activity, Smartphone, Headphones, MessageSquare } from "lucide-react";
+import { LayoutDashboard, Users, Zap, Settings, Workflow, PenSquare, ShoppingBag, LogOut, ChevronLeft, ChevronRight, Receipt, Download, Store, ShieldCheck, Activity, Smartphone, Headphones, MessageSquare, Tv } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { logout, type AuthUser } from "@/lib/api";
@@ -68,6 +68,14 @@ export function Sidebar({ user }: { user: AuthUser }) {
         href: "/admin/contacts",
         icon: MessageSquare,
         badge: "INBOX",
+      },
+      {
+        key: "tv-studio",
+        enName: "TV Mirror Studio",
+        arName: "مرآة وتحكم التلفزيون",
+        href: "/tv-studio",
+        icon: Tv,
+        badge: "LIVE",
       }
     );
     return items;

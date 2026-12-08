@@ -3,6 +3,7 @@ package com.quazcode.quazhome.tv.data.repository
 import com.quazcode.quazhome.tv.QuazHomeApp
 import com.quazcode.quazhome.tv.data.api.QuazHomeApi
 import com.quazcode.quazhome.tv.data.model.ClimateSetTempRequest
+import com.quazcode.quazhome.tv.data.model.LayoutVersionResponse
 import com.quazcode.quazhome.tv.data.model.PairInitResponse
 import com.quazcode.quazhome.tv.data.model.PairStatusResponse
 import com.quazcode.quazhome.tv.data.model.QuickMenuResponse
@@ -78,6 +79,35 @@ class DeviceRepository {
                 Result.success(response.body()!!)
             } else {
                 Result.failure(Exception("Update check failed: ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun getQuietApi(): QuazHomeApi {
+        val baseUrl = QuazHomeApp.instance.gatewayUrl.trim().let {
+            if (it.endsWith("/")) it else "$it/"
+        }
+        val client = OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(QuazHomeApi::class.java)
+    }
+
+    suspend fun getLayoutVersion(): Result<LayoutVersionResponse> = withContext(Dispatchers.IO) {
+        try {
+            val response = getQuietApi().getLayoutVersion(deviceToken)
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(Exception("Layout version check failed: ${response.code()}"))
             }
         } catch (e: Exception) {
             Result.failure(e)

@@ -30,6 +30,7 @@ import com.quazcode.quazhome.tv.QuazHomeApp
 import com.quazcode.quazhome.tv.R
 import com.quazcode.quazhome.tv.data.model.DeviceItem
 import com.quazcode.quazhome.tv.data.model.SubButton
+import com.quazcode.quazhome.tv.data.model.TvLayoutConfig
 import com.quazcode.quazhome.tv.data.model.UpdateCheckResponse
 import com.quazcode.quazhome.tv.data.repository.DeviceRepository
 import com.quazcode.quazhome.tv.overlay.DeviceAdapter
@@ -67,7 +68,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTestSubtitle: Button
     private lateinit var btnDashboardSettings: Button
     private lateinit var rvDashboardDevices: RecyclerView
+    private lateinit var gridLayout: GridLayoutManager
     private lateinit var dashboardAdapter: DeviceAdapter
+    private var activeLayoutConfig = TvLayoutConfig()
+    private var lastLayoutVersion: Long = 0L
+    private var layoutPollJob: Job? = null
 
     // Remote Button Customization UI elements
     private lateinit var tvCurrentRemoteKey: TextView
@@ -118,6 +123,42 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateAccessibilityStatus()
+        startLayoutPolling()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        layoutPollJob?.cancel()
+        layoutPollJob = null
+    }
+
+    private fun startLayoutPolling() {
+        layoutPollJob?.cancel()
+        if (!QuazHomeApp.instance.isPaired) return
+        layoutPollJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(2500L)
+                if (containerDashboard.visibility != View.VISIBLE) continue
+                repository.getLayoutVersion().onSuccess { res ->
+                    if (res.layoutVersion > 0L && res.layoutVersion != lastLayoutVersion) {
+                        Log.i("MainActivity", "⚡ Mirror Studio layout updated (${lastLayoutVersion} -> ${res.layoutVersion})")
+                        lastLayoutVersion = res.layoutVersion
+                        res.layoutConfig?.let { applyDashboardLayoutConfig(it) }
+                        loadDashboardData()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyDashboardLayoutConfig(cfg: TvLayoutConfig) {
+        activeLayoutConfig = cfg
+        val cols = if (cfg.mainGridColumns == 1) 1 else 2
+        if (gridLayout.spanCount != cols) {
+            gridLayout.spanCount = cols
+        }
+        dashboardAdapter.showEntityId = cfg.showEntityId ?: false
+        dashboardAdapter.showMusicMode = cfg.showMusicMode ?: true
     }
 
     private fun updateAccessibilityStatus() {
@@ -189,12 +230,14 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        val gridLayout = GridLayoutManager(this, 2)
+        gridLayout = GridLayoutManager(this, 2)
         gridLayout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
+                val cols = gridLayout.spanCount
+                if (cols <= 1) return 1
                 return when (dashboardAdapter.getItemViewType(position)) {
-                    DeviceAdapter.TYPE_HEADER -> 2
-                    DeviceAdapter.TYPE_LIGHT -> 2 // Dimmer light cards with sliders & sub-buttons span full width
+                    DeviceAdapter.TYPE_HEADER -> cols
+                    DeviceAdapter.TYPE_LIGHT -> if (activeLayoutConfig.lightSpanFullWidth != false) cols else 1
                     else -> 1 // Switches, relays and plugs take 1 column in 2-column grid
                 }
             }
@@ -672,11 +715,17 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = repository.getQuickMenu()
             result.onSuccess { response ->
+                response.layoutVersion?.let { lastLayoutVersion = it }
+                response.layoutConfig?.let { applyDashboardLayoutConfig(it) }
+                val showHeaders = activeLayoutConfig.showGroupHeaders != false
+
                 val menuItems = mutableListOf<MenuItem>()
                 for (group in response.groups) {
                     val filtered = group.entities.filter { it.entityId != "tv.pairing_status" }
                     if (filtered.isNotEmpty()) {
-                        menuItems.add(MenuItem.Header(group.name))
+                        if (showHeaders) {
+                            menuItems.add(MenuItem.Header(group.name))
+                        }
                         for (entity in filtered) {
                             menuItems.add(MenuItem.Device(entity))
                         }
@@ -836,5 +885,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         pairingJob?.cancel()
+        layoutPollJob?.cancel()
     }
 }

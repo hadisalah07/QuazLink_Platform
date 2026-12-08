@@ -25,11 +25,13 @@ import androidx.recyclerview.widget.RecyclerView
 import com.quazcode.quazhome.tv.QuazHomeApp
 import com.quazcode.quazhome.tv.R
 import com.quazcode.quazhome.tv.data.model.DeviceItem
+import com.quazcode.quazhome.tv.data.model.TvLayoutConfig
 import com.quazcode.quazhome.tv.data.repository.DeviceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,7 +40,6 @@ import java.util.Locale
 object OverlayManager {
 
     private const val TAG = "OverlayManager"
-    private const val AFK_TIMEOUT_MS = 10_000L // 10 seconds auto-close AFK
 
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
@@ -49,8 +50,13 @@ object OverlayManager {
     private val handler = Handler(Looper.getMainLooper())
     private val cachedMenuItems = mutableListOf<MenuItem>()
 
+    private var activeLayoutConfig = TvLayoutConfig()
+    private var lastLayoutVersion: Long = 0L
+    private var layoutPollJob: Job? = null
+    private var afkTimeoutMs: Long = 15_000L
+
     private val afkRunnable = Runnable {
-        Log.i(TAG, "⏰ 10 seconds AFK timeout reached -> auto-closing quick menu overlay")
+        Log.i(TAG, "⏰ AFK timeout reached -> auto-closing quick menu overlay")
         dismiss()
     }
 
@@ -60,8 +66,8 @@ object OverlayManager {
 
     fun resetAfkTimer() {
         handler.removeCallbacks(afkRunnable)
-        if (isShowing) {
-            handler.postDelayed(afkRunnable, AFK_TIMEOUT_MS)
+        if (isShowing && afkTimeoutMs > 0L) {
+            handler.postDelayed(afkRunnable, afkTimeoutMs)
         }
     }
 
@@ -100,9 +106,11 @@ object OverlayManager {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        val initialWidthDp = (activeLayoutConfig.quickbarWidthDp ?: 440).coerceIn(360, 540)
+        val initialGravity = if (activeLayoutConfig.quickbarSide == "left") Gravity.START else Gravity.END
+
         val params = WindowManager.LayoutParams(
-            // Width: 420dp in pixels
-            (420 * context.resources.displayMetrics.density).toInt(),
+            (initialWidthDp * context.resources.displayMetrics.density).toInt(),
             WindowManager.LayoutParams.MATCH_PARENT,
             layoutType,
             // FLAG_NOT_TOUCH_MODAL allows outside clicks to dismiss, focusable so remote works
@@ -110,7 +118,7 @@ object OverlayManager {
                     WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.END
+            gravity = initialGravity
             windowAnimations = android.R.style.Animation_Dialog
         }
 
@@ -226,20 +234,77 @@ object OverlayManager {
             view.isFocusableInTouchMode = true
             view.requestFocus()
 
-            // 1. Submit cached real items if available
+            // 1. Apply cached layout config & submit cached real items if available
+            applyLayoutConfig(activeLayoutConfig)
             if (cachedMenuItems.isNotEmpty()) {
                 adapter?.submitData(cachedMenuItems)
                 focusFirstDevice()
             }
 
-            // 2. Start 10 seconds AFK auto-close countdown
+            // 2. Start configured AFK auto-close countdown
             resetAfkTimer()
 
-            // 3. Fetch live devices in background
+            // 3. Fetch live devices in background & start 2s real-time PC Mirror sync poller
             loadData()
+            startLayoutPolling()
         } catch (e: Exception) {
             Log.e(TAG, "Error adding overlay view: ${e.message}", e)
             isShowing = false
+        }
+    }
+
+    private fun startLayoutPolling() {
+        layoutPollJob?.cancel()
+        if (!QuazHomeApp.instance.isPaired) return
+        layoutPollJob = scope.launch {
+            while (isActive && isShowing) {
+                delay(2000L)
+                if (!isShowing) break
+                repository.getLayoutVersion().onSuccess { res ->
+                    if (res.layoutVersion > 0L && res.layoutVersion != lastLayoutVersion) {
+                        Log.i(TAG, "⚡ Detected live layout change from PC Studio (${lastLayoutVersion} -> ${res.layoutVersion})")
+                        lastLayoutVersion = res.layoutVersion
+                        res.layoutConfig?.let { applyLayoutConfig(it) }
+                        loadData()
+                    } else {
+                        res.layoutConfig?.let { applyLayoutConfig(it) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyLayoutConfig(cfg: TvLayoutConfig) {
+        activeLayoutConfig = cfg
+        val secs = (cfg.autoCloseSeconds ?: 15).coerceIn(0, 120)
+        afkTimeoutMs = secs * 1000L
+        resetAfkTimer()
+
+        val view = overlayView ?: return
+        val tvFooter = view.findViewById<TextView>(R.id.tvOverlayFooter)
+        tvFooter?.text = if (secs > 0) {
+            "⏳ إغلاق تلقائي بعد $secs ثانية • [Back] للإغلاق • ◄ ► لحرارة التكييف"
+        } else {
+            "✕ اضغط [Back] للإغلاق • ◄ ► للتحكم في التكييف والسطوع"
+        }
+
+        val opacityPct = (cfg.quickbarOpacity ?: 94).coerceIn(75, 100)
+        view.background?.mutate()?.alpha = (opacityPct * 255) / 100
+
+        adapter?.showEntityId = cfg.showEntityId ?: false
+        adapter?.showMusicMode = cfg.showMusicMode ?: true
+
+        val params = view.layoutParams as? WindowManager.LayoutParams
+        if (params != null && view.isAttachedToWindow) {
+            val targetWidth = ((cfg.quickbarWidthDp ?: 440).coerceIn(360, 540) * view.resources.displayMetrics.density).toInt()
+            val targetGravity = if (cfg.quickbarSide == "left") Gravity.START else Gravity.END
+            if (params.width != targetWidth || params.gravity != targetGravity) {
+                params.width = targetWidth
+                params.gravity = targetGravity
+                try {
+                    windowManager?.updateViewLayout(view, params)
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -247,11 +312,17 @@ object OverlayManager {
         scope.launch {
             val result = repository.getQuickMenu()
             result.onSuccess { response ->
+                response.layoutVersion?.let { lastLayoutVersion = it }
+                response.layoutConfig?.let { applyLayoutConfig(it) }
+                val showHeaders = activeLayoutConfig.showGroupHeaders != false
+
                 val menuItems = mutableListOf<MenuItem>()
                 for (group in response.groups) {
                     val filteredEntities = group.entities.filter { it.entityId != "tv.pairing_status" }
                     if (filteredEntities.isNotEmpty()) {
-                        menuItems.add(MenuItem.Header(group.name))
+                        if (showHeaders) {
+                            menuItems.add(MenuItem.Header(group.name))
+                        }
                         for (entity in filteredEntities) {
                             menuItems.add(MenuItem.Device(entity))
                         }
@@ -336,6 +407,8 @@ object OverlayManager {
 
     fun dismiss() {
         if (!isShowing) return
+        layoutPollJob?.cancel()
+        layoutPollJob = null
         handler.removeCallbacks(afkRunnable)
         overlayView?.let {
             try {
