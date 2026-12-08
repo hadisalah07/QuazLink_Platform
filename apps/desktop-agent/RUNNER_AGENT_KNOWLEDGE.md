@@ -73,3 +73,10 @@
   1. إنشاء وحدة مستقلة `src/services/auto-launch-service.ts` تتولى التسجيل عبر `app.setLoginItemSettings` مع تحقق ومزامنة مباشرة لمفتاح Electron الأصلي `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\electron.app.quazlink-desktop-runner` وتنظيف أي مفاتيح قديمة مكررة، وكشف `disabledByTaskManager` بدقة عبر `executableWillLaunchAtLogin`.
   2. جعل `autoLaunch: true` هو الإعداد الافتراضي للتثبيت الجديد والحالي (عند عدم ضبطه مسبقاً)، مع إخفاء أيقونة شريط المهام (`skipTaskbar: isHiddenLaunch`) وإظهار إشعار System Tray عند الإقلاع الصامت `--hidden`.
   3. تسجيل المفتاح مباشرة في `installer.nsh` داخل `customInstall` وإزالته بنظافة داخل `customUnInstall` حتى يعمل الإقلاع التلقائي فور التثبيت دون ترك مخلفات بعد الإزالة.
+
+### الدرس #5: قاعدة النشر الإلزامية على المنصة الحية فوراً بعد أي تحديث (`Zero-Forget Platform Deploy`)
+- **المشكلة**: تم نشر `v26.10.17` على GitHub Releases فقط دون رفع الـ `.exe` إلى `/data/downloads/` وإعادة بناء حاويات `web` و`api` على سيرفر الإنتاج (`164.68.115.239`)، فظل الموقع الحي `https://app.quazlink.site` يعرض النسخة القديمة `v26.10.16`.
+- **القاعدة الإلزامية الصارمة (مطبّقة في `AGENTS.md` وعلى كافة وكلاء المنظومة):** ممنوع نهائياً إعلان اكتمال أي تحديث قبل:
+  1. رفع النسخة المرقمة والعامة إلى `164.68.115.239:/data/downloads/` عبر SFTP ذرياً.
+  2. مزامنة `/data/quazlink-repo` وإعادة بناء وتشغيل `web` و`api` في `/data/coolify/services/n7serqao6hoykbzgragyiiif`.
+  3. التحقق الحي بـ `curl` من ظهور رقم الإصدار الجديد في `https://app.quazlink.site` واستجابة رابط التحميل بـ `200 OK`.
