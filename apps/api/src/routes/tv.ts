@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response as ExpressResponse } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -182,6 +182,30 @@ function findDeviceByToken(token?: string): TvDeviceConfig | null {
   if (!token) return null;
   const devices = getSavedDevices();
   return devices[token] || null;
+}
+
+const liveLastSeenMap = new Map<string, number>();
+const lastDiskTouchMap = new Map<string, number>();
+
+function touchDevicePresence(deviceToken?: string, ipAddress?: string) {
+  if (!deviceToken) return;
+  const now = Date.now();
+  liveLastSeenMap.set(deviceToken, now);
+
+  const lastDisk = lastDiskTouchMap.get(deviceToken) || 0;
+  if (now - lastDisk >= 60_000) {
+    const device = findDeviceByToken(deviceToken);
+    if (device) {
+      device.lastSeenAt = new Date(now).toISOString();
+      if (ipAddress) device.ipAddress = ipAddress;
+      saveDevice(device);
+      lastDiskTouchMap.set(deviceToken, now);
+    }
+  }
+}
+
+function setNoCache(res: ExpressResponse) {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 }
 
 /**
@@ -415,10 +439,11 @@ router.post('/heartbeat', (req, res) => {
     const deviceToken = String(req.headers['x-device-token'] || req.body.deviceToken || '');
     const { appVersion } = req.body;
 
+    touchDevicePresence(deviceToken, req.ip);
     const device = findDeviceByToken(deviceToken);
-    if (device) {
+    if (device && appVersion && device.appVersion !== appVersion) {
       device.lastSeenAt = new Date().toISOString();
-      if (appVersion) device.appVersion = appVersion;
+      device.appVersion = appVersion;
       device.ipAddress = req.ip;
       saveDevice(device);
     }
@@ -449,20 +474,64 @@ async function getHaClient(deviceToken?: string) {
  */
 router.get('/devices', (req, res) => {
   try {
+    setNoCache(res);
+    const now = Date.now();
     const devices = getSavedDevices();
-    const list = Object.values(devices).map((d) => ({
-      deviceToken: d.deviceToken,
-      name: d.name,
-      haUrl: d.haUrl,
-      pairedAt: d.pairedAt,
-      lastSeenAt: d.lastSeenAt,
-      ipAddress: d.ipAddress,
-      appVersion: d.appVersion,
-      selectedCount: (d.selectedEntities || []).length,
-      layoutVersion: d.layoutVersion || 1,
-      layoutConfig: resolveLayoutConfig(d.layoutConfig),
-    }));
+    const list = Object.values(devices)
+      .map((d) => {
+        const storedMs = Date.parse(d.lastSeenAt || '') || 0;
+        const liveMs = liveLastSeenMap.get(d.deviceToken) || 0;
+        const lastSeenMs = Math.max(storedMs, liveMs);
+        const isOnline = now - lastSeenMs < 20_000;
+        return {
+          deviceToken: d.deviceToken,
+          shortId: d.deviceToken.slice(-6),
+          name: d.name,
+          haUrl: d.haUrl,
+          pairedAt: d.pairedAt,
+          lastSeenAt: lastSeenMs ? new Date(lastSeenMs).toISOString() : d.lastSeenAt,
+          isOnline,
+          ipAddress: d.ipAddress,
+          appVersion: d.appVersion,
+          selectedCount: (d.selectedEntities || []).length,
+          layoutVersion: d.layoutVersion || 1,
+          layoutConfig: resolveLayoutConfig(d.layoutConfig),
+          _lastSeenMs: lastSeenMs,
+          _pairedMs: Date.parse(d.pairedAt || '') || 0,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        if (a._lastSeenMs !== b._lastSeenMs) return b._lastSeenMs - a._lastSeenMs;
+        return b._pairedMs - a._pairedMs;
+      })
+      .map(({ _lastSeenMs, _pairedMs, ...rest }) => rest);
+
     res.json({ success: true, devices: list });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * 7b. DELETE /api/tv/devices/:token
+ * Delete an old / stale duplicate TV pairing
+ */
+router.delete('/devices/:token', (req, res) => {
+  try {
+    const { token } = req.params;
+    const devices = getSavedDevices();
+    if (!devices[token]) {
+      return res.status(404).json({ error: 'شاشة التلفزيون غير موجودة' });
+    }
+    delete devices[token];
+    liveLastSeenMap.delete(token);
+    lastDiskTouchMap.delete(token);
+    if (!fs.existsSync(STORAGE_DIR)) {
+      fs.mkdirSync(STORAGE_DIR, { recursive: true });
+    }
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(devices, null, 2), 'utf-8');
+    res.json({ success: true, deletedToken: token });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -474,6 +543,7 @@ router.get('/devices', (req, res) => {
  */
 router.get('/devices/:token/entities', async (req, res) => {
   try {
+    setNoCache(res);
     const { token } = req.params;
     const ha = await getHaClient(token);
     if (!ha) {
@@ -676,7 +746,9 @@ router.post('/devices/:token/customize', (req, res) => {
  */
 router.get('/layout-version', (req, res) => {
   try {
+    setNoCache(res);
     const deviceToken = String(req.headers['x-device-token'] || req.query.token || '');
+    touchDevicePresence(deviceToken, req.ip);
     const device = findDeviceByToken(deviceToken);
     if (!device) {
       return res.json({
@@ -704,7 +776,9 @@ router.get('/layout-version', (req, res) => {
  */
 router.get('/quick-menu', async (req, res) => {
   try {
+    setNoCache(res);
     const deviceToken = String(req.headers['x-device-token'] || req.query.token || '');
+    touchDevicePresence(deviceToken, req.ip);
     const ha = await getHaClient(deviceToken);
 
     if (!ha) {
@@ -931,6 +1005,7 @@ router.get('/quick-menu', async (req, res) => {
 router.post('/device/light/set-brightness', async (req, res) => {
   try {
     const deviceToken = String(req.headers['x-device-token'] || req.query.token || req.body.token || '');
+    touchDevicePresence(deviceToken, req.ip);
     const { entityId, brightnessPercent } = req.body;
     if (!entityId || brightnessPercent === undefined) {
       return res.status(400).json({ error: 'entityId and brightnessPercent are required' });
@@ -979,6 +1054,7 @@ router.post('/device/light/set-brightness', async (req, res) => {
 router.post('/device/toggle', async (req, res) => {
   try {
     const deviceToken = String(req.headers['x-device-token'] || req.query.token || req.body.token || '');
+    touchDevicePresence(deviceToken, req.ip);
     const { entityId } = req.body;
     if (!entityId) return res.status(400).json({ error: 'entityId is required' });
 
@@ -1013,6 +1089,7 @@ router.post('/device/toggle', async (req, res) => {
 router.post('/device/climate/set-temp', async (req, res) => {
   try {
     const deviceToken = String(req.headers['x-device-token'] || req.query.token || req.body.token || '');
+    touchDevicePresence(deviceToken, req.ip);
     const { entityId, temperature } = req.body;
     if (!entityId || temperature === undefined) {
       return res.status(400).json({ error: 'entityId and temperature are required' });
@@ -1048,6 +1125,7 @@ router.post('/device/climate/set-temp', async (req, res) => {
 router.post('/device/scene/trigger', async (req, res) => {
   try {
     const deviceToken = String(req.headers['x-device-token'] || req.query.token || req.body.token || '');
+    touchDevicePresence(deviceToken, req.ip);
     const { sceneId } = req.body;
     if (!sceneId) return res.status(400).json({ error: 'sceneId is required' });
 

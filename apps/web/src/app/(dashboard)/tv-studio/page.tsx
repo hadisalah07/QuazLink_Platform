@@ -32,6 +32,8 @@ import {
   CheckCircle2,
   Loader2,
   ExternalLink,
+  Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -84,10 +86,12 @@ interface TvLayoutConfig {
 
 interface TvDevice {
   deviceToken: string;
+  shortId?: string;
   name: string;
   haUrl: string;
   pairedAt: string;
   lastSeenAt: string;
+  isOnline?: boolean;
   appVersion?: string;
   selectedCount: number;
   layoutVersion?: number;
@@ -170,27 +174,47 @@ export default function TvMirrorStudioPage() {
   const hasHydratedRef = React.useRef(false);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadDevices = React.useCallback(async () => {
+  const loadDevices = React.useCallback(async (silent = false) => {
     try {
-      setLoadingDevices(true);
-      const res = await fetch(`${API_BASE}/devices`);
+      if (!silent) setLoadingDevices(true);
+      const res = await fetch(`${API_BASE}/devices`, { cache: "no-store" });
       const data = await res.json();
       if (res.ok && data.success && Array.isArray(data.devices)) {
-        setDevices(data.devices);
-        if (data.devices.length > 0 && !selectedToken) {
-          setSelectedToken(data.devices[0].deviceToken);
-        }
+        const list: TvDevice[] = data.devices;
+        setDevices(list);
+        setSelectedToken((prev) => {
+          if (prev && list.some((d) => d.deviceToken === prev)) {
+            return prev;
+          }
+          return list[0]?.deviceToken || "";
+        });
       }
     } catch (err) {
       console.error("Failed to fetch TV devices", err);
     } finally {
-      setLoadingDevices(false);
+      if (!silent) setLoadingDevices(false);
     }
-  }, [selectedToken]);
+  }, []);
 
   React.useEffect(() => {
-    loadDevices();
+    loadDevices(false);
+    const timer = setInterval(() => {
+      loadDevices(true);
+    }, 6000);
+    return () => clearInterval(timer);
   }, [loadDevices]);
+
+  const handleDeletePairing = async (token: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/devices/${token}`, { method: "DELETE" });
+      if (res.ok) {
+        setSelectedToken("");
+        await loadDevices(false);
+      }
+    } catch (err) {
+      console.error("Failed to delete TV pairing", err);
+    }
+  };
 
   const loadEntities = React.useCallback(async (token: string) => {
     if (!token) return;
@@ -491,7 +515,11 @@ export default function TvMirrorStudioPage() {
 
     const controlStrip = (
       <div
-        className="flex items-center gap-1 opacity-85 group-hover/card:opacity-100 transition-opacity shrink-0"
+        className={`${
+          context === "quickbar"
+            ? "hidden group-hover/card:flex"
+            : "flex opacity-85 group-hover/card:opacity-100"
+        } items-center gap-1 transition-opacity shrink-0`}
         onClick={(ev) => ev.stopPropagation()}
       >
         <button
@@ -815,9 +843,26 @@ export default function TvMirrorStudioPage() {
               <h1 className="text-xl sm:text-2xl font-black text-white">
                 {isAr ? "مرآة واستوديو شاشة التلفزيون (Live Mirror)" : "QuazHome TV Mirror & Layout Studio"}
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                {currentTv?.appVersion ? `TV v${currentTv.appVersion}` : "LIVE SYNC"}
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border flex items-center gap-1.5 ${
+                  currentTv?.isOnline
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                    : "bg-slate-500/15 text-slate-300 border-white/15"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    currentTv?.isOnline ? "bg-emerald-400 animate-pulse" : "bg-slate-400"
+                  }`}
+                />
+                {currentTv?.isOnline
+                  ? isAr
+                    ? "🟢 متصل الآن (LIVE ONLINE)"
+                    : "LIVE ONLINE"
+                  : isAr
+                  ? "⚪ غير متصل (OFFLINE)"
+                  : "OFFLINE"}
+                {currentTv?.appVersion ? ` • v${currentTv.appVersion}` : ""}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-gray-400 mt-1">
@@ -837,7 +882,7 @@ export default function TvMirrorStudioPage() {
             >
               {devices.map((d) => (
                 <option key={d.deviceToken} value={d.deviceToken}>
-                  📺 {d.name} ({d.haUrl})
+                  {d.isOnline ? "🟢 LIVE" : "⚪ Offline"} • {d.name} [#{d.shortId || d.deviceToken.slice(-6)}]
                 </option>
               ))}
             </select>
@@ -874,6 +919,41 @@ export default function TvMirrorStudioPage() {
           </button>
         </div>
       </div>
+
+      {/* Offline / Duplicate TV Warning Banner */}
+      {currentTv && !currentTv.isOnline && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-amber-200">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              {isAr
+                ? `هذا الربط [#${currentTv.shortId || currentTv.deviceToken.slice(-6)}] غير متصل حالياً (ربط قديم). لن يظهر التعديل على التلفزيون إلا عند اختيار الربط الأخضر LIVE أو تشغيل التطبيق على الشاشة.`
+                : `Pairing [#${currentTv.shortId || currentTv.deviceToken.slice(-6)}] is currently OFFLINE. Switch to an online LIVE TV or open QuazHome on your TV.`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {devices.find((d) => d.isOnline) && (
+              <button
+                type="button"
+                onClick={() => setSelectedToken(devices.find((d) => d.isOnline)!.deviceToken)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-500 text-black font-bold hover:bg-emerald-400 cursor-pointer"
+              >
+                {isAr ? "التحويل إلى الشاشة المتصلة LIVE" : "Switch to LIVE TV"}
+              </button>
+            )}
+            {devices.length > 1 && (
+              <button
+                type="button"
+                onClick={() => handleDeletePairing(currentTv.deviceToken)}
+                className="px-3 py-1.5 rounded-xl bg-red-500/20 border border-red-400/40 text-red-200 hover:bg-red-500/30 font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isAr ? "حذف الربط القديم" : "Delete Old Pairing"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Sync Banner & View Mode Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3">
