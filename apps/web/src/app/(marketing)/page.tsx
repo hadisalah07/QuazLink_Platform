@@ -371,7 +371,7 @@ export default function LandingPage() {
 
                 {/* Card Action Link */}
                 <Link
-                  href="/download"
+                  href="/download?tab=runner"
                   className="w-full flex items-center justify-between p-3.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 font-bold text-sm transition-colors group/btn"
                 >
                   <span>Download Desktop Runner v26.10.17</span>

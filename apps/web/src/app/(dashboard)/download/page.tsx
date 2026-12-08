@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Download,
   Laptop,
@@ -38,11 +39,27 @@ import { PLATFORM_VERSION } from "@/lib/version";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/lib/translations";
 
-export default function DownloadPage() {
+function DownloadPageContent() {
   const { lang, isAr } = useLanguage();
   const t = translations[lang];
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const [activeTab, setActiveTab] = React.useState<"pos" | "runner">("pos");
+  const tabParam = searchParams.get("tab");
+  const [activeTab, setActiveTab] = React.useState<"pos" | "runner">(
+    tabParam === "runner" ? "runner" : "pos"
+  );
+
+  React.useEffect(() => {
+    if (tabParam === "runner" || tabParam === "pos") {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
+
+  const handleSelectTab = (tab: "pos" | "runner") => {
+    setActiveTab(tab);
+    router.replace(`/download?tab=${tab}`, { scroll: false });
+  };
 
   // Runner pairing state
   const [runnerPairingToken, setRunnerPairingToken] = React.useState<string | null>(null);
@@ -132,7 +149,7 @@ export default function DownloadPage() {
         {/* Tab Switcher */}
         <div className="inline-flex p-1.5 rounded-2xl bg-white/5 border border-white/10 self-start md:self-auto backdrop-blur-md">
           <button
-            onClick={() => setActiveTab("pos")}
+            onClick={() => handleSelectTab("pos")}
             className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer ${
               activeTab === "pos"
                 ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.4)]"
@@ -147,7 +164,7 @@ export default function DownloadPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab("runner")}
+            onClick={() => handleSelectTab("runner")}
             className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer ${
               activeTab === "runner"
                 ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-[0_0_20px_rgba(34,211,238,0.4)]"
@@ -700,5 +717,13 @@ export default function DownloadPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function DownloadPage() {
+  return (
+    <React.Suspense fallback={<div className="max-w-6xl mx-auto p-8 text-center text-gray-400 text-sm">Loading downloads...</div>}>
+      <DownloadPageContent />
+    </React.Suspense>
   );
 }

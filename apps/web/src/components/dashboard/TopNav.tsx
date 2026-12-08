@@ -78,7 +78,7 @@ export function TopNav() {
 
         {/* Quick Download Button */}
         <Link
-          href="/download"
+          href="/download?tab=runner"
           title={isAr ? "تحميل برنامج QuazLink للكمبيوتر لنظام Windows (.exe)" : "Download QuazLink Runner App for Windows (.exe)"}
           className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 text-xs font-semibold transition-all shadow-[0_0_15px_rgba(34,211,238,0.15)] cursor-pointer"
         >
