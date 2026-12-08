@@ -57,7 +57,7 @@ interface StudioEntity {
   entityId: string;
   name: string;
   customName?: string | null;
-  type: "light" | "switch" | "climate" | "scene" | "cover" | "media_player";
+  type: "light" | "switch" | "climate" | "scene" | "automation" | "script" | "cover" | "media_player";
   category: GroupId | string;
   icon: string;
   state: string;
@@ -120,9 +120,9 @@ const GROUP_LABELS: Record<GroupId, { title: string; enShort: string; arShort: s
     arShort: "الإضاءة والسطوع",
   },
   triggers: {
-    title: "المحفزات والسيناريوهات (Triggers)",
-    enShort: "Triggers & Scenes",
-    arShort: "المحفزات والمشاهد",
+    title: "المحفزات والأتمتة (Automations & Triggers)",
+    enShort: "Automations & Triggers",
+    arShort: "الأتمتة والمشاهد",
   },
   switches: {
     title: "الأجهزة والمقابس الذكية (Connected Devices)",
@@ -420,12 +420,19 @@ export default function TvMirrorStudioPage() {
     if (!selectedToken) return;
     setBusyEntity(entity.entityId);
     try {
-      if (entity.type === "scene") {
-        await fetch(`${API_BASE}/device/scene/trigger`, {
+      if (entity.type === "scene" || entity.type === "automation" || entity.type === "script") {
+        const res = await fetch(`${API_BASE}/device/scene/trigger`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-device-token": selectedToken },
           body: JSON.stringify({ sceneId: entity.entityId }),
         });
+        if (res.ok) {
+          setSyncMessage(
+            isAr
+              ? `تم تشغيل ${getDisplayName(entity)} ✨`
+              : `Triggered ${getDisplayName(entity)} ✨`
+          );
+        }
       } else {
         const res = await fetch(`${API_BASE}/device/toggle`, {
           method: "POST",
@@ -758,6 +765,8 @@ export default function TvMirrorStudioPage() {
           >
             {entity.type === "climate" ? (
               <Snowflake className="w-4 h-4" />
+            ) : entity.type === "automation" || entity.type === "script" ? (
+              <Sparkles className="w-4 h-4 text-amber-300" />
             ) : entity.type === "scene" ? (
               <Film className="w-4 h-4 text-purple-300" />
             ) : (
@@ -803,14 +812,24 @@ export default function TvMirrorStudioPage() {
               type="button"
               onClick={() => handleLiveToggle(entity)}
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
-                entity.type === "scene"
+                entity.type === "automation" || entity.type === "script"
+                  ? "bg-amber-500/20 border-amber-400/40 text-amber-200 hover:bg-amber-500/30"
+                  : entity.type === "scene"
                   ? "bg-purple-500/20 border-purple-400/40 text-purple-300"
                   : entity.isOn
                   ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
                   : "bg-white/5 border-white/10 text-gray-400"
               }`}
             >
-              {entity.type === "scene" ? "PLAY" : entity.isOn ? "ON" : "OFF"}
+              {entity.type === "automation" || entity.type === "script"
+                ? isAr
+                  ? "تشغيل"
+                  : "RUN"
+                : entity.type === "scene"
+                ? "PLAY"
+                : entity.isOn
+                ? "ON"
+                : "OFF"}
             </button>
           )}
           {controlStrip}

@@ -623,6 +623,22 @@ router.get('/devices/:token/entities', async (req, res) => {
           minTemp: item.attributes?.min_temp ?? 16.0,
           maxTemp: item.attributes?.max_temp ?? 30.0,
         };
+      } else if (entityId.startsWith('input_boolean.')) {
+        type = 'switch';
+        category = 'switches';
+        icon = 'switch';
+      } else if (entityId.startsWith('automation.')) {
+        type = 'automation';
+        category = 'triggers';
+        icon = 'automation';
+      } else if (entityId.startsWith('script.')) {
+        type = 'script';
+        category = 'triggers';
+        icon = 'script';
+      } else if (entityId.startsWith('button.') || entityId.startsWith('input_button.')) {
+        type = 'script';
+        category = 'triggers';
+        icon = 'trigger';
       } else if (entityId.startsWith('scene.')) {
         type = 'scene';
         category = 'triggers';
@@ -892,6 +908,33 @@ router.get('/quick-menu', async (req, res) => {
         } else {
           switchesGroup.push(switchObj);
         }
+      } else if (entityId.startsWith('input_boolean.')) {
+        switchesGroup.push({
+          entityId,
+          name: friendlyName,
+          type: 'switch',
+          icon: 'switch',
+          state,
+          isOn,
+        });
+      } else if (entityId.startsWith('automation.')) {
+        triggersGroup.push({
+          entityId,
+          name: friendlyName,
+          type: 'scene', // Renders one-tap "تشغيل" action card & executes via /device/scene/trigger
+          icon: 'automation',
+          state,
+          isOn,
+        });
+      } else if (entityId.startsWith('script.') || entityId.startsWith('button.') || entityId.startsWith('input_button.')) {
+        triggersGroup.push({
+          entityId,
+          name: friendlyName,
+          type: 'scene',
+          icon: 'trigger',
+          state: 'off',
+          isOn: false,
+        });
       } else if (entityId.startsWith('scene.')) {
         triggersGroup.push({
           entityId,
@@ -1063,15 +1106,46 @@ router.post('/device/toggle', async (req, res) => {
       return res.json({ success: true, entityId, newState: 'toggled_demo' });
     }
 
-    const domain = entityId.split('.')[0] || 'light';
-    const haRes = await fetch(`${ha.haUrl}/api/services/${domain}/toggle`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${ha.haToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ entity_id: entityId }),
-    });
+    let haRes: globalThis.Response;
+    if (entityId.startsWith('automation.')) {
+      haRes = await fetch(`${ha.haUrl}/api/services/automation/trigger`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ha.haToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ entity_id: entityId, skip_condition: true }),
+      });
+    } else if (entityId.startsWith('script.')) {
+      haRes = await fetch(`${ha.haUrl}/api/services/script/turn_on`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ha.haToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ entity_id: entityId }),
+      });
+    } else if (entityId.startsWith('button.') || entityId.startsWith('input_button.')) {
+      const btnDomain = entityId.split('.')[0];
+      haRes = await fetch(`${ha.haUrl}/api/services/${btnDomain}/press`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ha.haToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ entity_id: entityId }),
+      });
+    } else {
+      const domain = entityId.split('.')[0] || 'light';
+      haRes = await fetch(`${ha.haUrl}/api/services/${domain}/toggle`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ha.haToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ entity_id: entityId }),
+      });
+    }
 
     res.json({
       success: haRes.ok,
@@ -1134,13 +1208,26 @@ router.post('/device/scene/trigger', async (req, res) => {
       return res.json({ success: true, sceneId });
     }
 
-    const haRes = await fetch(`${ha.haUrl}/api/services/scene/turn_on`, {
+    let servicePath = `${ha.haUrl}/api/services/scene/turn_on`;
+    let payload: Record<string, any> = { entity_id: sceneId };
+    if (sceneId.startsWith('automation.')) {
+      servicePath = `${ha.haUrl}/api/services/automation/trigger`;
+      payload = { entity_id: sceneId, skip_condition: true };
+    } else if (sceneId.startsWith('script.')) {
+      servicePath = `${ha.haUrl}/api/services/script/turn_on`;
+    } else if (sceneId.startsWith('button.')) {
+      servicePath = `${ha.haUrl}/api/services/button/press`;
+    } else if (sceneId.startsWith('input_button.')) {
+      servicePath = `${ha.haUrl}/api/services/input_button/press`;
+    }
+
+    const haRes = await fetch(servicePath, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${ha.haToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ entity_id: sceneId }),
+      body: JSON.stringify(payload),
     });
 
     res.json({ success: haRes.ok });
