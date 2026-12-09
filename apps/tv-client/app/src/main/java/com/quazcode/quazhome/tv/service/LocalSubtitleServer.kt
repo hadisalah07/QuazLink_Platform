@@ -89,6 +89,7 @@ object LocalSubtitleServer {
                         val bottomMargin = json.optInt("bottom_margin", if (position == "bottom_right") 130 else 0)
                         val marginRight = json.optInt("margin_right", 35)
                         val fontSize = json.optDouble("font_size", 0.0).toFloat()
+                        val animMs = json.optLong("anim_ms", 0L)
 
                         if (textAr.trim().isNotEmpty()) {
                             SubtitleOverlayManager.show(
@@ -101,7 +102,8 @@ object LocalSubtitleServer {
                                 marginRightDp = marginRight,
                                 position = position,
                                 slotId = slot,
-                                fontSizeSp = fontSize
+                                fontSizeSp = fontSize,
+                                animDurationMs = animMs
                             )
                         } else {
                             // Blank or empty text -> immediately dismiss slot

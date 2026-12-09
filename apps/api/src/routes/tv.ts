@@ -6,12 +6,12 @@ import { encrypt, decrypt } from '../lib/crypto';
 
 const router = Router();
 
-export const TV_LATEST_VERSION = '1.2.14';
+export const TV_LATEST_VERSION = '1.2.15';
 export const TV_MIN_REQUIRED_VERSION = '1.0.0';
-export const TV_RELEASE_DATE = '2026-12-08';
-export const TV_RELEASE_NOTES = `• مرآة حية للتلفزيون داخل لوحة التحكم (TV Mirror Studio) مع تعديل وترتيب وتسمية الأجهزة ومزامنة فورية مع الشاشة خلال ثانيتين.
-• إصلاح تداخل شريط الإغلاق التلقائي أسفل القائمة العائمة (QuickBar) وتحسين وضوح الأسماء وعداد الإغلاق التلقائي.
-• لوحة تحكم ذكية متكاملة بتنسيق Bubble Card للإضاءة (Slider 0-100% + Music Mode + Bass/Mids/Treble).`;
+export const TV_RELEASE_DATE = '2026-12-09';
+export const TV_RELEASE_NOTES = `• حركة انسيابية أبطأ وأنعم لترقية بطاقات الترجمة للأعلى عند وصول جملة جديدة (720ms قابلة للتخصيص عبر anim_ms).
+• مرآة حية للتلفزيون داخل لوحة التحكم (TV Mirror Studio) مع دعم الأتمتة Automations ومزامنة فورية خلال ثانيتين.
+• إصلاح تداخل شريط الإغلاق التلقائي أسفل القائمة العائمة (QuickBar).`;
 
 // Storage paths for persistent TV device configs
 const STORAGE_DIR = process.env.DATA_DIR || path.join(__dirname, '../../../data');

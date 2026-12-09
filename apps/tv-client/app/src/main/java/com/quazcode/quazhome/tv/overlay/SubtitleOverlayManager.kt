@@ -60,7 +60,8 @@ object SubtitleOverlayManager {
         marginRightDp: Int = 30,
         position: String = "bottom_center",
         slotId: String = if (position == "bottom_right") "phone" else "dialogue",
-        fontSizeSp: Float = 0f
+        fontSizeSp: Float = 0f,
+        animDurationMs: Long = 0L
     ) {
         mainHandler.post {
             try {
@@ -79,8 +80,10 @@ object SubtitleOverlayManager {
                 val targetX = (marginRightDp * density).toInt()
 
                 val slot = slots.getOrPut(slotId) { OverlaySlot(slotId) }
+                val isNewCard = (slot.container == null || slot.cardView == null)
+                val prevBottomMargin = slot.currentBottomMargin
 
-                if (slot.container == null || slot.cardView == null) {
+                if (isNewCard) {
                     val inflater = LayoutInflater.from(context)
                     val card = inflater.inflate(R.layout.layout_subtitle_overlay, null)
                     val container = FrameLayout(context).apply {
@@ -198,11 +201,20 @@ object SubtitleOverlayManager {
                 val targetAlpha = if ((slotId.startsWith("dlg") && bottomMarginDp > 20) ||
                     (slotId.startsWith("phone") && bottomMarginDp > 140)) 0.95f else 1.0f
 
+                // Slow smooth glide-up when older subtitle pushes up for an incoming sentence
+                val isMovingUp = !isNewCard && prevBottomMargin >= 0 && bottomMarginDp > prevBottomMargin
+                val moveDurationMs = when {
+                    animDurationMs > 0L -> animDurationMs
+                    isMovingUp -> 720L
+                    isNewCard -> 380L
+                    else -> 480L
+                }
+
                 // GPU-only RenderThread animation (zero WindowManager.updateViewLayout jitter!)
                 card.animate()
                     .alpha(targetAlpha)
                     .translationY(-targetY.toFloat())
-                    .setDuration(260L)
+                    .setDuration(moveDurationMs)
                     .setInterpolator(smoothInterpolator)
                     .start()
 
@@ -244,7 +256,7 @@ object SubtitleOverlayManager {
                 card.animate()
                     .alpha(0f)
                     .translationY(card.translationY + (10f * density))
-                    .setDuration(180L)
+                    .setDuration(280L)
                     .setInterpolator(smoothInterpolator)
                     .withEndAction {
                         if (!slot.isDismissing) return@withEndAction
