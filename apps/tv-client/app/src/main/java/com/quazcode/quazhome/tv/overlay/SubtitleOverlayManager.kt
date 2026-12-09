@@ -3,11 +3,15 @@ package com.quazcode.quazhome.tv.overlay
 import android.accessibilityservice.AccessibilityService
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -41,6 +45,190 @@ object SubtitleOverlayManager {
     private val slots = mutableMapOf<String, OverlaySlot>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val smoothInterpolator = FastOutSlowInInterpolator()
+
+    // Unified Cinema Bottom Bar state (flush at very bottom beneath English subtitles)
+    private var cinemaRoot: View? = null
+    private var cinemaHideRunnable: Runnable? = null
+    private var cinemaDismissing: Boolean = false
+    private var lastCinemaCurrentAr: String = ""
+    private var lastCinemaPrevAr: String = ""
+
+    private fun formatInlineLine(tag: String?, text: String): CharSequence {
+        val cleanText = text.trim()
+        val cleanTag = tag?.trim().orEmpty()
+        if (cleanTag.isEmpty()) return cleanText
+        val prefix = "$cleanTag: "
+        val sb = SpannableStringBuilder(prefix).append(cleanText)
+        sb.setSpan(
+            ForegroundColorSpan(Color.parseColor("#FBBF24")),
+            0,
+            prefix.length,
+            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        return sb
+    }
+
+    /**
+     * Unified borderless Cinema Bottom Bar glued flush to the bottom edge (0dp),
+     * designed to sit comfortably beneath the game's English subtitles.
+     */
+    fun showCinemaBar(
+        context: Context,
+        textAr: String,
+        tag: String? = null,
+        prevAr: String? = null,
+        prevTag: String? = null,
+        durationMs: Long = DEFAULT_DURATION_MS,
+        fontSizeSp: Float = 19f,
+        animDurationMs: Long = 680L
+    ) {
+        mainHandler.post {
+            try {
+                val isAccessibility = context is AccessibilityService
+                if (!isAccessibility && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                    Log.w(TAG, "Cannot draw cinema subtitle bar: SYSTEM_ALERT_WINDOW permission missing")
+                    return@post
+                }
+                if (windowManager == null) {
+                    windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                }
+
+                val density = context.resources.displayMetrics.density
+                val isFresh = (cinemaRoot == null)
+
+                if (cinemaRoot == null) {
+                    val root = LayoutInflater.from(context).inflate(R.layout.layout_subtitle_cinema_bar, null)
+                    val layoutType = if (isAccessibility) {
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        WindowManager.LayoutParams.TYPE_PHONE
+                    }
+
+                    val params = WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.WRAP_CONTENT,
+                        layoutType,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                        PixelFormat.TRANSLUCENT
+                    ).apply {
+                        gravity = Gravity.BOTTOM
+                        x = 0
+                        y = 0
+                    }
+
+                    root.alpha = 0f
+                    windowManager?.addView(root, params)
+                    cinemaRoot = root
+                }
+
+                val root = cinemaRoot ?: return@post
+                cinemaDismissing = false
+                root.animate().cancel()
+
+                val tvPrev = root.findViewById<TextView>(R.id.tvCinemaPrev)
+                val tvCurrent = root.findViewById<TextView>(R.id.tvCinemaCurrent)
+                val dur = if (animDurationMs > 0L) animDurationMs else 680L
+
+                if (fontSizeSp > 0f) {
+                    tvCurrent.textSize = fontSizeSp
+                }
+
+                val cleanPrev = prevAr?.trim().orEmpty()
+                if (cleanPrev.isNotEmpty()) {
+                    tvPrev.visibility = View.VISIBLE
+                    tvPrev.text = formatInlineLine(prevTag, cleanPrev)
+                    if (cleanPrev != lastCinemaPrevAr) {
+                        tvPrev.animate().cancel()
+                        tvPrev.alpha = 0.25f
+                        tvPrev.translationY = 14f * density
+                        tvPrev.animate()
+                            .alpha(0.82f)
+                            .translationY(0f)
+                            .setDuration(dur)
+                            .setInterpolator(smoothInterpolator)
+                            .start()
+                    }
+                } else {
+                    tvPrev.animate().cancel()
+                    tvPrev.visibility = View.GONE
+                }
+                lastCinemaPrevAr = cleanPrev
+
+                val cleanCurrent = textAr.trim()
+                val formattedCurrent = formatInlineLine(tag, cleanCurrent)
+                tvCurrent.text = formattedCurrent
+                if (isFresh || cleanCurrent != lastCinemaCurrentAr) {
+                    tvCurrent.animate().cancel()
+                    tvCurrent.alpha = 0.15f
+                    tvCurrent.translationY = 10f * density
+                    tvCurrent.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration((dur * 0.8f).toLong().coerceAtLeast(320L))
+                        .setInterpolator(smoothInterpolator)
+                        .start()
+                }
+                lastCinemaCurrentAr = cleanCurrent
+
+                if (isFresh || root.alpha < 0.99f) {
+                    root.animate()
+                        .alpha(1f)
+                        .setDuration(420L)
+                        .setInterpolator(smoothInterpolator)
+                        .start()
+                }
+
+                cinemaHideRunnable?.let { mainHandler.removeCallbacks(it) }
+                cinemaHideRunnable = Runnable { dismissCinemaBar() }
+                mainHandler.postDelayed(cinemaHideRunnable!!, durationMs)
+
+                Log.d(TAG, "🎬 Displaying cinema bottom bar: [AR: $cleanCurrent | Prev: $cleanPrev]")
+            } catch (e: Throwable) {
+                Log.e(TAG, "Error displaying cinema bar: ${e.message}", e)
+            }
+        }
+    }
+
+    fun dismissCinemaBar() {
+        mainHandler.post {
+            try {
+                val root = cinemaRoot ?: return@post
+                cinemaHideRunnable?.let {
+                    mainHandler.removeCallbacks(it)
+                    cinemaHideRunnable = null
+                }
+                cinemaDismissing = true
+                root.animate().cancel()
+                root.animate()
+                    .alpha(0f)
+                    .setDuration(420L)
+                    .setInterpolator(smoothInterpolator)
+                    .withEndAction {
+                        if (!cinemaDismissing) return@withEndAction
+                        try {
+                            if (root.isAttachedToWindow) {
+                                windowManager?.removeView(root)
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error removing cinema bar: ${e.message}")
+                        }
+                        cinemaRoot = null
+                        cinemaDismissing = false
+                        lastCinemaCurrentAr = ""
+                        lastCinemaPrevAr = ""
+                    }
+                    .start()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error dismissing cinema bar: ${e.message}")
+            }
+        }
+    }
 
     fun isShowing(slotId: String = "dialogue"): Boolean = slots[slotId]?.isShowing ?: false
 
@@ -237,7 +425,12 @@ object SubtitleOverlayManager {
     fun dismiss(slotId: String = "dialogue") {
         mainHandler.post {
             try {
+                if (slotId == "cinema_bar") {
+                    dismissCinemaBar()
+                    return@post
+                }
                 if (slotId == "all") {
+                    dismissCinemaBar()
                     slots.keys.toList().forEach { dismiss(it) }
                     return@post
                 }

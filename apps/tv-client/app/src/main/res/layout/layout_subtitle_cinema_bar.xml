@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layoutCinemaBarRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
+    android:orientation="vertical"
+    android:gravity="bottom|center_horizontal"
+    android:paddingTop="14dp"
+    android:paddingBottom="5dp"
+    android:paddingHorizontal="44dp"
+    android:background="@drawable/bg_subtitle_cinema_bar">
+
+    <!-- Previous sentence (dimmed & subtly smaller above current line) -->
+    <TextView
+        android:id="@+id/tvCinemaPrev"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#A6CBD5E1"
+        android:textSize="15sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:textAlignment="center"
+        android:textDirection="anyRtl"
+        android:shadowColor="#000000"
+        android:shadowRadius="4"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:layout_marginBottom="3dp"
+        android:visibility="gone" />
+
+    <!-- Current live Arabic subtitle glued flush at the very bottom beneath game English subtitles -->
+    <TextView
+        android:id="@+id/tvCinemaCurrent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#FFFFFF"
+        android:textSize="19sp"
+        android:textStyle="bold"
+        android:maxLines="2"
+        android:gravity="center"
+        android:textAlignment="center"
+        android:textDirection="anyRtl"
+        android:shadowColor="#000000"
+        android:shadowRadius="6"
+        android:shadowDx="0"
+        android:shadowDy="2"
+        android:includeFontPadding="false"
+        android:lineSpacingExtra="2dp" />
+
+</LinearLayout>

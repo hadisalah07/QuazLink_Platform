@@ -6,10 +6,10 @@ import { encrypt, decrypt } from '../lib/crypto';
 
 const router = Router();
 
-export const TV_LATEST_VERSION = '1.2.15';
+export const TV_LATEST_VERSION = '1.2.16';
 export const TV_MIN_REQUIRED_VERSION = '1.0.0';
 export const TV_RELEASE_DATE = '2026-12-09';
-export const TV_RELEASE_NOTES = `• حركة انسيابية أبطأ وأنعم لترقية بطاقات الترجمة للأعلى عند وصول جملة جديدة (720ms قابلة للتخصيص عبر anim_ms).
+export const TV_RELEASE_NOTES = `• شريط ترجمة سينمائي موحّد (Cinema Bottom Bar) مدمج بدون بطاقات أو حواف في أسفل الشاشة تماماً تحت الترجمة الإنجليزية بحركة انسيابية ناعمة (680ms).
 • مرآة حية للتلفزيون داخل لوحة التحكم (TV Mirror Studio) مع دعم الأتمتة Automations ومزامنة فورية خلال ثانيتين.
 • إصلاح تداخل شريط الإغلاق التلقائي أسفل القائمة العائمة (QuickBar).`;
 

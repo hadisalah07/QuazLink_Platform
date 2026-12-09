@@ -90,8 +90,26 @@ object LocalSubtitleServer {
                         val marginRight = json.optInt("margin_right", 35)
                         val fontSize = json.optDouble("font_size", 0.0).toFloat()
                         val animMs = json.optLong("anim_ms", 0L)
+                        val mode = json.optString("mode", "")
+                        val prevAr = json.optString("prev_ar", "")
+                        val prevTag = json.optString("prev_tag", "")
 
-                        if (textAr.trim().isNotEmpty()) {
+                        if (mode == "cinema_bar" || slot == "cinema_bar") {
+                            if (textAr.trim().isNotEmpty()) {
+                                SubtitleOverlayManager.showCinemaBar(
+                                    context = context,
+                                    textAr = textAr,
+                                    tag = tag.ifEmpty { null },
+                                    prevAr = prevAr.ifEmpty { null },
+                                    prevTag = prevTag.ifEmpty { null },
+                                    durationMs = duration,
+                                    fontSizeSp = if (fontSize > 0f) fontSize else 19f,
+                                    animDurationMs = if (animMs > 0L) animMs else 680L
+                                )
+                            } else {
+                                SubtitleOverlayManager.dismiss("cinema_bar")
+                            }
+                        } else if (textAr.trim().isNotEmpty()) {
                             SubtitleOverlayManager.show(
                                 context = context,
                                 textAr = textAr,
