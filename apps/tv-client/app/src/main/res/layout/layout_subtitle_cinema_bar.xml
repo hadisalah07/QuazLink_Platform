@@ -7,15 +7,19 @@
     android:orientation="vertical"
     android:gravity="bottom|center_horizontal"
     android:paddingTop="2dp"
-    android:paddingBottom="5dp"
-    android:paddingHorizontal="44dp"
+    android:paddingBottom="6dp"
+    android:paddingHorizontal="36dp"
     android:background="@android:color/transparent">
 
-    <!-- Previous sentence (dimmed & subtly smaller above current line) -->
+    <!-- Previous sentence (dimmed & subtly smaller above current line, shadow fitted to text width only) -->
     <TextView
         android:id="@+id/tvCinemaPrev"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:maxWidth="1040dp"
+        android:background="@drawable/bg_subtitle_cinema_bar"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="2dp"
         android:textColor="#A6CBD5E1"
         android:textSize="15sp"
         android:maxLines="1"
@@ -30,11 +34,15 @@
         android:layout_marginBottom="3dp"
         android:visibility="gone" />
 
-    <!-- Current live Arabic subtitle glued flush at the very bottom beneath game English subtitles -->
+    <!-- Current live Arabic subtitle glued flush at the very bottom beneath game English subtitles (shadow fitted to text width only) -->
     <TextView
         android:id="@+id/tvCinemaCurrent"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:maxWidth="1040dp"
+        android:background="@drawable/bg_subtitle_cinema_bar"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="3dp"
         android:textColor="#FFFFFF"
         android:textSize="19sp"
         android:textStyle="bold"
