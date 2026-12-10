@@ -31,7 +31,7 @@
         android:shadowRadius="6"
         android:shadowDx="0"
         android:shadowDy="1"
-        android:layout_marginBottom="3dp"
+        android:layout_marginBottom="8dp"
         android:visibility="gone" />
 
     <!-- Current live Arabic subtitle glued flush at the very bottom beneath game English subtitles (shadow fitted to text width only) -->

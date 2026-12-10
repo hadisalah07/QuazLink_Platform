@@ -133,7 +133,7 @@ object SubtitleOverlayManager {
 
                 val tvPrev = root.findViewById<TextView>(R.id.tvCinemaPrev)
                 val tvCurrent = root.findViewById<TextView>(R.id.tvCinemaCurrent)
-                val dur = if (animDurationMs > 0L) animDurationMs else 680L
+                val dur = if (animDurationMs > 0L) animDurationMs else 720L
 
                 if (fontSizeSp > 0f) {
                     tvCurrent.textSize = fontSizeSp
@@ -145,10 +145,10 @@ object SubtitleOverlayManager {
                     tvPrev.text = formatInlineLine(prevTag, cleanPrev)
                     if (cleanPrev != lastCinemaPrevAr) {
                         tvPrev.animate().cancel()
-                        tvPrev.alpha = 0.25f
-                        tvPrev.translationY = 14f * density
+                        tvPrev.alpha = 0.95f
+                        tvPrev.translationY = 10f * density
                         tvPrev.animate()
-                            .alpha(0.82f)
+                            .alpha(0.78f)
                             .translationY(0f)
                             .setDuration(dur)
                             .setInterpolator(smoothInterpolator)
@@ -165,12 +165,12 @@ object SubtitleOverlayManager {
                 tvCurrent.text = formattedCurrent
                 if (isFresh || cleanCurrent != lastCinemaCurrentAr) {
                     tvCurrent.animate().cancel()
-                    tvCurrent.alpha = 0.15f
-                    tvCurrent.translationY = 10f * density
+                    tvCurrent.alpha = 0f
+                    tvCurrent.translationY = 22f * density
                     tvCurrent.animate()
                         .alpha(1f)
                         .translationY(0f)
-                        .setDuration((dur * 0.8f).toLong().coerceAtLeast(320L))
+                        .setDuration(dur)
                         .setInterpolator(smoothInterpolator)
                         .start()
                 }
