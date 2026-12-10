@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('quazlink', {
   toggleKeepAwake: (enabled: boolean) => ipcRenderer.send('toggle-keep-awake', enabled),
   toggleShowBrowser: (enabled: boolean) => ipcRenderer.send('toggle-show-browser', enabled),
   toggleAutoLaunch: (enabled: boolean) => ipcRenderer.send('toggle-auto-launch', enabled),
+  toggleAutoUpdate: (enabled: boolean) => ipcRenderer.send('toggle-auto-update', enabled),
   pairDevice: (code: string) => ipcRenderer.send('pair-device', code),
   unpairDevice: () => ipcRenderer.send('unpair-device'),
   getState: () => ipcRenderer.send('get-state'),

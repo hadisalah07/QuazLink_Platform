@@ -76,6 +76,7 @@ interface LocalConfig {
   keepAwake?: boolean;
   showBrowser?: boolean;
   autoLaunch?: boolean;
+  autoUpdate?: boolean;
 }
 
 function loadConfig(): LocalConfig {
@@ -87,6 +88,7 @@ function loadConfig(): LocalConfig {
       const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
       if (cfg.showBrowser === undefined) cfg.showBrowser = false;
       if (cfg.autoLaunch === undefined) cfg.autoLaunch = true;
+      if (cfg.autoUpdate === undefined) cfg.autoUpdate = true;
       return cfg;
     } catch {}
   }
@@ -95,6 +97,7 @@ function loadConfig(): LocalConfig {
     keepAwake: true,
     showBrowser: false,
     autoLaunch: true,
+    autoUpdate: true,
   };
 }
 
@@ -393,6 +396,24 @@ function updateTrayMenu() {
         },
       },
       {
+        label: 'Automatic Background Updates',
+        type: 'checkbox',
+        checked: appConfig.autoUpdate !== false,
+        click: (item) => {
+          appConfig.autoUpdate = item.checked;
+          saveConfig(appConfig);
+          updateTrayMenu();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('status-updated', {
+              status: currentStatus,
+              config: appConfig,
+              version: app.getVersion(),
+              autoLaunchStatus,
+            });
+          }
+        },
+      },
+      {
         label: 'Show Browser Window (Live Mode)',
         type: 'checkbox',
         checked: !!appConfig.showBrowser,
@@ -592,6 +613,25 @@ if (gotTheLock) {
       }
     });
 
+    ipcMain.on('toggle-auto-update', (_, enabled) => {
+      appConfig.autoUpdate = !!enabled;
+      saveConfig(appConfig);
+      updateTrayMenu();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('status-updated', {
+          status: currentStatus,
+          config: appConfig,
+          version: app.getVersion(),
+          autoLaunchStatus,
+        });
+      }
+      if (appConfig.autoUpdate) {
+        setTimeout(() => {
+          void runAutomaticUpdateCheck('toggle');
+        }, 500);
+      }
+    });
+
     ipcMain.on('toggle-show-browser', (_, enabled) => {
       appConfig.showBrowser = enabled;
       saveConfig(appConfig);
@@ -683,16 +723,69 @@ if (gotTheLock) {
       }
     });
 
-    // Silent background check 4.5s after launch
-    setTimeout(async () => {
+    let isAutoUpdateRunning = false;
+    const runAutomaticUpdateCheck = async (triggerLabel: string) => {
+      if (isAutoUpdateRunning || appUpdater.isBusyDownloading()) return;
+      isAutoUpdateRunning = true;
       try {
-        const check = await appUpdater.checkForUpdates(app.getVersion());
-        if (check.hasUpdate && mainWindow && !mainWindow.isDestroyed()) {
+        const check = await appUpdater.checkForUpdates(app.getVersion(), (msg, type) => {
+          if (triggerLabel === 'startup') logToTerminal(msg, type);
+        });
+        if (!check.hasUpdate) return;
+
+        if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('update-available', check);
-          logToTerminal(`[UPDATE] 🚀 Update ${check.latestVersion} available! Click 'Update Now' in the runner.`, 'success');
         }
-      } catch {}
+
+        if (appConfig.autoUpdate === false) {
+          logToTerminal(`[UPDATE] 🚀 Update ${check.latestVersion} available! Click 'Update Now' in the runner.`, 'success');
+          return;
+        }
+
+        if (wsClient?.isBusy()) {
+          logToTerminal(
+            `[UPDATE] ⏳ Update ${check.latestVersion} ready, deferring auto-install until active automation finishes...`,
+            'warn'
+          );
+          return;
+        }
+
+        logToTerminal(`[UPDATE] 🤖 Auto-Update enabled: Installing ${check.latestVersion} silently in background...`, 'highlight');
+        await appUpdater.downloadAndInstall(
+          check.downloadUrl,
+          (percent, downloadedMB, totalMB) => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('update-progress', { percent, downloadedMB, totalMB });
+            }
+          },
+          (msg, type) => logToTerminal(msg, type),
+          async () => {
+            wsClient?.cleanup();
+            if (powerBlockerId) {
+              try {
+                powerSaveBlocker.stop(powerBlockerId);
+              } catch {}
+            }
+          },
+          {
+            silent: true,
+            relaunchArgs: mainWindow && !mainWindow.isVisible() ? ['--hidden'] : [],
+          }
+        );
+      } catch (err: any) {
+        logToTerminal(`[UPDATE] ⚠️ Background auto-update check issue: ${err.message}`, 'warn');
+      } finally {
+        isAutoUpdateRunning = false;
+      }
+    };
+
+    // Silent background check 4.5s after launch, then every 15 minutes
+    setTimeout(() => {
+      void runAutomaticUpdateCheck('startup');
     }, 4500);
+    setInterval(() => {
+      void runAutomaticUpdateCheck('periodic');
+    }, 15 * 60 * 1000);
   });
 }
 

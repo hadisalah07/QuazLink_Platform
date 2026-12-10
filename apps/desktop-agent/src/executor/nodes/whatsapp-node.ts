@@ -44,12 +44,22 @@ export class WhatsAppNode implements IPlatformNode {
       }
     }
 
+    const destAny = dest as any;
+    const destText = typeof destAny === 'string' ? destAny : JSON.stringify(destAny || '');
+    const isDirectMessage =
+      destText.replace(/\D/g, '').length >= 7 &&
+      !/^(status|feed|timeline|story)$/i.test(typeof destAny === 'string' ? destAny.trim() : String(destAny?.mode || destAny?.type || ''));
+
     // 2. Direct Built-In WhatsApp Native Automation Flow (Ultra-Reliable Native Engine)
     try {
       onProgress('[WhatsAppNode] Executing native WhatsApp automation engine...');
       const result = await this.runNativeWhatsAppFlow(page, content, images, dest, onProgress);
       return result;
     } catch (nativeErr: any) {
+      if (isDirectMessage || nativeErr?.isDirectMessage) {
+        onProgress(`❌ [WhatsAppNode] Direct Message aborted cleanly (AI Status Driver fallback blocked): ${nativeErr.message}`);
+        throw nativeErr;
+      }
       onProgress(`[WhatsAppNode] Native flow encountered issue: ${nativeErr.message}. Falling back to AI Driver...`);
     }
 
@@ -308,6 +318,20 @@ export class WhatsAppNode implements IPlatformNode {
       throw new Error(`Failed to locate WhatsApp chat input for +${phoneNumber}.`);
     }
 
+    // Snapshot outgoing bubbles before sending so we can reliably verify the new bubble afterwards
+    const prevOutSnapshot = await page
+      .evaluate(() => {
+        const outMsgs = document.querySelectorAll(
+          'div.message-out, div[class*="message-out"], div[data-id*="true_"], [data-testid="msg-container"][data-id*="true_"]'
+        );
+        const lastEl = outMsgs.length > 0 ? outMsgs[outMsgs.length - 1] : null;
+        return {
+          count: outMsgs.length,
+          lastId: lastEl?.getAttribute('data-id') || '',
+        };
+      })
+      .catch(() => ({ count: 0, lastId: '' }));
+
     // If images are provided: Attach media file
     if (images && images.length > 0) {
       onProgress(`[WhatsAppNode:Direct] Attaching ${images.length} media file(s)...`);
@@ -409,68 +433,134 @@ export class WhatsAppNode implements IPlatformNode {
     const MAX_CONFIRM_SECONDS = 25;
     let transmissionConfirmed = false;
     let failureReason: string | null = null;
+    let lastObservedDiag = 'none';
+    let lastObservedClock = false;
 
     for (let i = 0; i < MAX_CONFIRM_SECONDS; i++) {
       const status = await page
-        .evaluate(() => {
-          // Find all outgoing message bubbles in the active conversation
+        .evaluate((prev) => {
           const outMsgs = document.querySelectorAll(
-            'div.message-out, div[class*="message-out"], div[data-id*="true_"]'
+            'div.message-out, div[class*="message-out"], div[data-id*="true_"], [data-testid="msg-container"][data-id*="true_"]'
           );
-          if (!outMsgs || outMsgs.length === 0) return { found: false };
+          const count = outMsgs.length;
+          if (count === 0) {
+            return {
+              found: false,
+              hasError: false,
+              hasCheck: false,
+              hasClock: false,
+              hasNewBubble: false,
+              composerCleared: false,
+              diag: 'no-out-msgs',
+            };
+          }
 
-          const lastMsg = outMsgs[outMsgs.length - 1];
+          const lastMsg = outMsgs[count - 1];
+          const lastId = lastMsg.getAttribute('data-id') || '';
+          const hasNewBubble = count > prev.count || (lastId !== '' && lastId !== prev.lastId);
 
-          // 1. Check for red alert / error icon (message failed to transmit)
-          const errorEl = lastMsg.querySelector(
-            'span[data-icon="alert-warning"], span[data-icon="msg-error"], button[aria-label*="retry" i], span[data-icon="retry"]'
-          );
-          const hasError = !!errorEl;
+          const inputs = document.querySelectorAll('footer div[contenteditable="true"], div[contenteditable="true"][data-tab="10"]');
+          const composerCleared =
+            inputs.length === 0 || Array.from(inputs).every((el) => (el.textContent || '').trim().length === 0);
 
-          // 2. Check for checkmark (single check msg-check, double check msg-dblcheck, or read msg-dblcheck-ack)
-          const checkEl = lastMsg.querySelector(
-            'span[data-icon="msg-check"], span[data-icon="check"], span[data-icon="msg-dblcheck"], span[data-icon="dblcheck"], span[data-icon="msg-dblcheck-ack"]'
-          );
-          const hasCheck = !!checkEl;
+          const dataIcons = Array.from(lastMsg.querySelectorAll('[data-icon]'))
+            .map((el) => el.getAttribute('data-icon') || '')
+            .filter(Boolean);
+          const testIds = Array.from(lastMsg.querySelectorAll('[data-testid]'))
+            .map((el) => el.getAttribute('data-testid') || '')
+            .filter(Boolean);
+          const ariaLabels = Array.from(lastMsg.querySelectorAll('[aria-label]'))
+            .map((el) => el.getAttribute('aria-label') || '')
+            .filter(Boolean);
+          const svgTitles = Array.from(lastMsg.querySelectorAll('svg title'))
+            .map((el) => (el.textContent || '').trim())
+            .filter(Boolean);
 
-          // 3. Check for clock / time / pending icon
-          const clockEl = lastMsg.querySelector(
-            'span[data-icon="msg-time"], span[data-icon="time"], span[data-icon="pending"]'
-          );
-          const hasClock = !!clockEl;
+          const allLabels = [...ariaLabels, ...svgTitles];
 
-          return { found: true, hasError, hasCheck, hasClock };
-        })
-        .catch(() => ({ found: false, hasError: false, hasCheck: false, hasClock: false }));
+          const hasError =
+            dataIcons.some((ic) => /alert-warning|msg-error|retry|error|exclamation/i.test(ic)) ||
+            !!lastMsg.querySelector('button[aria-label*="retry" i], button[aria-label*="إعادة" i]') ||
+            allLabels.some((lbl) => /failed|not sent|unable to send|تعذر|فشل/i.test(lbl));
 
-      // If last message has a confirmed checkmark and no error: transmission is 100% verified!
+          const hasClock =
+            dataIcons.some((ic) => /^(msg-)?(time|pending|clock)$/i.test(ic) || /msg-time|pending/i.test(ic)) ||
+            testIds.some((id) => /msg-time|pending/i.test(id)) ||
+            allLabels.some((lbl) => /\b(pending|sending|waiting)\b|جاري الإرسال|قيد الإرسال|في الانتظار/i.test(lbl));
+
+          const hasCheck =
+            dataIcons.some((ic) => /check|dblcheck|ack/i.test(ic)) ||
+            testIds.some((id) => /msg-check|msg-dblcheck|status-check|status-dblcheck/i.test(id)) ||
+            allLabels.some((lbl) => /\b(sent|delivered|read|seen)\b|تم الإرسال|تم التسليم|مقروءة|قُرئت/i.test(lbl));
+
+          const diagParts = [
+            dataIcons.length ? `icons=[${dataIcons.join(',')}]` : '',
+            allLabels.length ? `labels=[${allLabels.slice(0, 3).join('|')}]` : '',
+            testIds.length ? `testids=[${testIds.slice(0, 3).join(',')}]` : '',
+          ].filter(Boolean);
+
+          return {
+            found: true,
+            hasError,
+            hasCheck,
+            hasClock,
+            hasNewBubble,
+            composerCleared,
+            diag: diagParts.join(' ') || `count=${count}`,
+          };
+        }, prevOutSnapshot)
+        .catch(() => ({
+          found: false,
+          hasError: false,
+          hasCheck: false,
+          hasClock: false,
+          hasNewBubble: false,
+          composerCleared: false,
+          diag: 'eval-error',
+        }));
+
+      lastObservedDiag = status.diag;
+      lastObservedClock = status.hasClock;
+
+      // 1. Confirmed checkmark and no error -> transmission 100% verified!
       if (status.found && status.hasCheck && !status.hasError) {
+        onProgress(`✅ [WhatsAppNode:Direct] Transmission checkmark confirmed (${status.diag}).`);
         transmissionConfirmed = true;
         break;
       }
 
-      // If explicit red error icon is present
+      // 2. Explicit red error icon is present
       if (status.found && status.hasError) {
-        failureReason = 'WhatsApp server rejected message delivery (❗ Red alert icon detected).';
+        failureReason = `WhatsApp server rejected message delivery (❗ Red alert icon detected: ${status.diag}).`;
         break;
       }
 
-      // Fallback: check via global Playwright locators if DOM evaluation didn't match specific classes
+      // 3. Modern WhatsApp fallback: new outgoing bubble appeared, composer cleared, zero clock/error after settle window
+      if (i >= 4 && status.found && status.hasNewBubble && status.composerCleared && !status.hasClock && !status.hasError) {
+        onProgress(
+          `✅ [WhatsAppNode:Direct] Confirmed newly sent outgoing bubble with cleared composer (${status.diag}).`
+        );
+        transmissionConfirmed = true;
+        break;
+      }
+
+      // 4. Playwright locator fallback if DOM evaluation didn't find outgoing bubbles
       if (!status.found) {
         const hasCheck = await page
           .locator(
-            'div.message-out span[data-icon="msg-check"], div.message-out span[data-icon="msg-dblcheck"], span[data-icon="msg-check"], span[data-icon="msg-dblcheck"]'
+            'div.message-out span[data-icon*="check" i], span[data-icon="msg-check"], span[data-icon="msg-dblcheck"], [data-icon*="dblcheck" i], [aria-label*="Sent" i], [aria-label*="Delivered" i], [aria-label*="تم الإرسال" i], [aria-label*="تم التسليم" i]'
           )
           .last()
           .isVisible({ timeout: 400 })
           .catch(() => false);
         const hasError = await page
-          .locator('div.message-out span[data-icon="alert-warning"], span[data-icon="alert-warning"]')
+          .locator('div.message-out span[data-icon="alert-warning"], span[data-icon="alert-warning"], span[data-icon="msg-error"]')
           .last()
           .isVisible({ timeout: 400 })
           .catch(() => false);
 
         if (hasCheck && !hasError) {
+          onProgress('✅ [WhatsAppNode:Direct] Transmission verified via Playwright locator checkmark.');
           transmissionConfirmed = true;
           break;
         }
@@ -481,7 +571,10 @@ export class WhatsAppNode implements IPlatformNode {
       }
 
       if (i > 0 && i % 5 === 0) {
-        onProgress(`[WhatsAppNode:Direct] Awaiting transmission confirmation (${i}s elapsed, status: pending 🕒)...`);
+        const stateText = status.hasClock
+          ? `pending clock 🕒 (${status.diag})`
+          : `awaiting ack (newBubble=${status.hasNewBubble}, composerCleared=${status.composerCleared}, ${status.diag})`;
+        onProgress(`[WhatsAppNode:Direct] Awaiting transmission confirmation (${i}s elapsed, status: ${stateText})...`);
       }
 
       await page.waitForTimeout(1000);
@@ -494,7 +587,9 @@ export class WhatsAppNode implements IPlatformNode {
     if (!transmissionConfirmed) {
       const errDetail =
         failureReason ||
-        `Message remained queued locally (🕒 clock icon) after ${MAX_CONFIRM_SECONDS}s without leaving the device. Please verify your mobile phone is powered on, connected to internet, and WhatsApp is opened to sync.`;
+        (lastObservedClock
+          ? `Message remained queued locally (🕒 clock icon detected: ${lastObservedDiag}) after ${MAX_CONFIRM_SECONDS}s without leaving the device. Please verify your phone is online and WhatsApp is syncing.`
+          : `Delivery confirmation timed out after ${MAX_CONFIRM_SECONDS}s without detecting a checkmark or new outgoing bubble (${lastObservedDiag}).`);
       onProgress(`❌ [WhatsAppNode:Direct] Delivery check failed: ${errDetail}`);
       throw new Error(errDetail);
     }

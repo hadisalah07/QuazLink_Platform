@@ -32,11 +32,18 @@ function getFileInfo(filePath: string) {
 
 // GET /api/downloads/info - Metadata about all client downloads
 router.get('/info', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const posInstallerPath = path.join(WEB_DOWNLOADS_DIR, 'QuazLink-POS-Setup.exe');
   const posPortablePath = path.join(WEB_DOWNLOADS_DIR, 'QuazLink-POS-Portable.zip');
   const posLegacySetupPath = path.join(WEB_DOWNLOADS_DIR, 'QuazLink-POS-Legacy-Win7-Setup.exe');
   const posLegacyPortablePath = path.join(WEB_DOWNLOADS_DIR, 'QuazLink-POS-Legacy-Win7-Portable.zip');
-  const runnerPath = path.join(WEB_DOWNLOADS_DIR, 'QuazLink-Runner-Setup.exe');
+  const runnerDataVersioned = '/data/downloads/QuazLink-Runner-Setup-v26.10.18.exe';
+  const runnerDataCanonical = '/data/downloads/QuazLink-Runner-Setup.exe';
+  const runnerPath = fs.existsSync(runnerDataVersioned)
+    ? runnerDataVersioned
+    : fs.existsSync(runnerDataCanonical)
+    ? runnerDataCanonical
+    : path.join(WEB_DOWNLOADS_DIR, 'QuazLink-Runner-Setup.exe');
 
   const posInstallerInfo = getFileInfo(posInstallerPath);
   const posPortableInfo = getFileInfo(posPortablePath);
@@ -96,13 +103,13 @@ router.get('/info', (_req, res) => {
     },
     runner: {
       name: 'QuazLink Automation Runner',
-      version: '26.10.17',
-      description: 'محرك الأتمتة المكتبي الخفيف لتنفيذ فواتير الواتساب ومنشورات السوشيال ميديا',
+      version: '26.10.18',
+      description: 'محرك الأتمتة المكتبي الخفيف لتنفيذ فواتير الواتساب ومنشورات السوشيال ميديا مع التحديث التلقائي الصامت',
       recommended: false,
       installer: {
-        filename: 'QuazLink-Runner-Setup-v26.10.17.exe',
-        downloadUrl: '/downloads/QuazLink-Runner-Setup-v26.10.17.exe',
-        apiDownloadUrl: '/api/downloads/file/QuazLink-Runner-Setup-v26.10.17.exe',
+        filename: 'QuazLink-Runner-Setup-v26.10.18.exe',
+        downloadUrl: '/downloads/QuazLink-Runner-Setup-v26.10.18.exe',
+        apiDownloadUrl: '/api/downloads/file/QuazLink-Runner-Setup-v26.10.18.exe',
         ...runnerInfo,
       },
     },
@@ -191,6 +198,7 @@ router.get('/file/:filename', (req, res) => {
     'QuazLink-POS-Legacy-Win7-Portable-v1.2.0.zip',
     'QuazLink-POS-Legacy-Win7-Portable-v1.1.0.zip',
     'QuazLink-Runner-Setup.exe',
+    'QuazLink-Runner-Setup-v26.10.18.exe',
     'QuazLink-Runner-Setup-v26.10.17.exe',
     'QuazLink-Runner-Setup-v26.10.16.exe',
     'QuazLink-Runner-Setup-v26.10.14.exe',
@@ -269,7 +277,8 @@ router.get('/file/:filename', (req, res) => {
       'QuazLink-POS-Legacy-Win7-Portable-v1.2.1.zip': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/pos-v1.2.1/QuazLink-POS-Legacy-Win7-Portable-v1.2.1.zip',
       'QuazLink-POS-Legacy-Win7-Portable-v1.2.0.zip': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/pos-v1.2.0/QuazLink-POS-Legacy-Win7-Portable-v1.2.0.zip',
       'QuazLink-POS-Legacy-Win7-Portable-v1.1.0.zip': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/pos-v1.1.0/QuazLink-POS-Legacy-Win7-Portable.zip',
-      'QuazLink-Runner-Setup.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.17/QuazLink-Runner-Setup.exe',
+      'QuazLink-Runner-Setup.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.18/QuazLink-Runner-Setup.exe',
+      'QuazLink-Runner-Setup-v26.10.18.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.18/QuazLink-Runner-Setup-v26.10.18.exe',
       'QuazLink-Runner-Setup-v26.10.17.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.17/QuazLink-Runner-Setup-v26.10.17.exe',
       'QuazLink-Runner-Setup-v26.10.16.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.16/QuazLink-Runner-Setup-v26.10.16.exe',
       'QuazLink-Runner-Setup-v26.10.14.exe': 'https://github.com/hadisalah07/QuazLink_Platform/releases/download/v26.10.17/QuazLink-Runner-Setup.exe',

@@ -435,6 +435,11 @@ export class RunnerWSClient {
     }
   }
 
+  public isBusy(): boolean {
+    const status = this.queue.getStatus();
+    return Boolean(status.isProcessing || status.pendingCount > 0);
+  }
+
   public send(data: any) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(data));

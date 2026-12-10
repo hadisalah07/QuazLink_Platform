@@ -90,11 +90,101 @@ export class AppUpdater {
   private cachedLatestRelease: UpdateCheckResult | null = null;
   private isDownloading = false;
 
+  public isBusyDownloading(): boolean {
+    return this.isDownloading;
+  }
+
   /**
-   * Checks GitHub Releases API for the latest published version.
+   * Primary feed: checks official QuazLink Cloud API (/api/downloads/info) first
+   * to avoid GitHub rate-limits and reflect instant VPS releases.
+   */
+  private checkQuazLinkPlatformFeed(currentVersion: string): Promise<UpdateCheckResult> {
+    return new Promise((resolve, reject) => {
+      const req = https.get(
+        'https://api.quazlink.site/api/downloads/info',
+        {
+          headers: {
+            'User-Agent': 'QuazLink-Desktop-Runner-Updater',
+            'Cache-Control': 'no-cache',
+            Accept: 'application/json',
+          },
+        },
+        (res) => {
+          let rawData = '';
+          res.on('data', (chunk) => (rawData += chunk));
+          res.on('end', () => {
+            if (res.statusCode !== 200) {
+              return reject(new Error(`Platform API returned status ${res.statusCode}`));
+            }
+            try {
+              const parsed = JSON.parse(rawData);
+              const runner = parsed?.runner;
+              const rawVersion = String(runner?.version || '').trim();
+              if (!rawVersion) {
+                return reject(new Error('Runner version missing in platform API payload'));
+              }
+
+              const latestTag = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`;
+              const relUrl = String(runner?.installer?.downloadUrl || '');
+              let downloadUrl = 'https://app.quazlink.site/downloads/QuazLink-Runner-Setup.exe';
+              if (relUrl.startsWith('https://')) {
+                downloadUrl = relUrl;
+              } else if (relUrl.startsWith('/')) {
+                downloadUrl = `https://app.quazlink.site${relUrl}`;
+              }
+
+              if (!isAllowedDownloadUrl(downloadUrl)) {
+                return reject(new Error(`Platform feed returned untrusted URL: ${downloadUrl}`));
+              }
+
+              const hasUpdate = isNewerVersion(latestTag, currentVersion);
+              resolve({
+                hasUpdate,
+                currentVersion,
+                latestVersion: latestTag,
+                releaseName: runner?.name || `QuazLink Desktop Runner ${latestTag}`,
+                releaseNotes: runner?.description || 'Official release via QuazLink Cloud Platform.',
+                downloadUrl,
+                assetSize: Number(runner?.installer?.sizeBytes) || 0,
+              });
+            } catch (e: any) {
+              reject(e);
+            }
+          });
+        }
+      );
+
+      req.on('error', reject);
+      req.setTimeout(12000, () => {
+        req.destroy(new Error('Platform update check timed out after 12s.'));
+      });
+    });
+  }
+
+  /**
+   * Checks QuazLink Cloud API first, then falls back to GitHub Releases API.
    */
   public async checkForUpdates(currentVersion: string, logger?: LogCallback): Promise<UpdateCheckResult> {
-    logger?.(`[UPDATE] Checking for updates against GitHub Releases...`, 'highlight');
+    logger?.(`[UPDATE] Checking for updates via QuazLink Cloud...`, 'highlight');
+
+    try {
+      const platformResult = await this.checkQuazLinkPlatformFeed(currentVersion);
+      this.cachedLatestRelease = platformResult;
+      if (platformResult.hasUpdate) {
+        logger?.(
+          `[UPDATE] 🚀 New version available: ${platformResult.latestVersion} (Current: v${currentVersion})`,
+          'success'
+        );
+      } else {
+        logger?.(`[UPDATE] ✅ Runner is up to date (v${currentVersion}).`, 'success');
+      }
+      return platformResult;
+    } catch (platformErr: any) {
+      logger?.(
+        `[UPDATE] ⚠️ Cloud feed check failed (${platformErr.message}). Falling back to GitHub Releases...`,
+        'warn'
+      );
+    }
 
     return new Promise((resolve, reject) => {
       const options = {
@@ -189,7 +279,8 @@ export class AppUpdater {
     targetUrl?: string,
     onProgress?: ProgressCallback,
     logger?: LogCallback,
-    onBeforeQuit?: () => Promise<void> | void
+    onBeforeQuit?: () => Promise<void> | void,
+    options?: { silent?: boolean; relaunchArgs?: string[] }
   ): Promise<void> {
     if (this.isDownloading) {
       throw new Error('An update download is already in progress.');
@@ -238,16 +329,38 @@ export class AppUpdater {
         await onBeforeQuit();
       }
 
-      logger?.(`[UPDATE] 🚀 Launching installer and restarting runner...`, 'success');
+      logger?.(`[UPDATE] 🚀 Launching ${options?.silent ? 'silent background ' : ''}installer and restarting runner...`, 'success');
 
       // Small delay to ensure all file writes and sockets flush cleanly
       await new Promise((r) => setTimeout(r, 600));
 
-      const child = spawn(installerPath, [], {
-        detached: true,
-        stdio: 'ignore',
-      });
-      child.unref();
+      if (options?.silent) {
+        const batPath = path.join(updateDir, 'run-silent-update.cmd');
+        const argsStr = (options.relaunchArgs || [])
+          .map((a) => `"${String(a).replace(/"/g, '')}"`)
+          .join(' ');
+        const scriptContent = [
+          '@echo off',
+          'ping -n 3 127.0.0.1 >nul',
+          `start "" /wait "${installerPath}" /S`,
+          `start "" "${process.execPath}"${argsStr ? ' ' + argsStr : ''}`,
+          'del "%~f0" >nul 2>&1',
+          '',
+        ].join('\r\n');
+        fs.writeFileSync(batPath, scriptContent, 'utf8');
+        const child = spawn('cmd.exe', ['/c', batPath], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        child.unref();
+      } else {
+        const child = spawn(installerPath, [], {
+          detached: true,
+          stdio: 'ignore',
+        });
+        child.unref();
+      }
 
       // Gracefully exit current process so NSIS installer can overwrite binaries
       process.exit(0);
