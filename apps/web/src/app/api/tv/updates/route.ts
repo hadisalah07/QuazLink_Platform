@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const TV_LATEST_VERSION = "1.2.20";
+export const TV_LATEST_VERSION = "1.2.21";
 export const TV_MIN_REQUIRED_VERSION = "1.0.0";
 export const TV_RELEASE_DATE = "2026-12-10";
-export const TV_RELEASE_NOTES = `• إصلاح تداخل أسطر الترجمة وإرجاع حركة الانزلاق السينمائي المتزامنة (720ms) بسلاسة كاملة مع بقاء الظل على مقاس الكلام فقط.
+export const TV_RELEASE_NOTES = `• عرض سطر ترجمة واحد ثابت ومباشر أسفل الشاشة مع تلاشي ناعم في مكانه بدون رفع سطر قديم للأعلى.
+• إصلاح تداخل أسطر الترجمة وإرجاع حركة الانزلاق السينمائي المتزامنة (720ms) بسلاسة كاملة مع بقاء الظل على مقاس الكلام فقط.
 • إرجاع ظل خلفية شفاف ومضبوط على مقاس نص الترجمة فقط (Wrap Content) دون تظليل عرض الشاشة بالكامل.
 • إزالة الظل السفلي الداكن من شريط الترجمة السينمائي بالكامل ليظهر النص صافياً تماماً فوق اللعبة.
 • خدمة خلفية مستمرة (Foreground Keep-Alive Service) تمنع تجميد Android TV 14 لسيرفر الترجمة الفورية أثناء اللعب على HDMI.

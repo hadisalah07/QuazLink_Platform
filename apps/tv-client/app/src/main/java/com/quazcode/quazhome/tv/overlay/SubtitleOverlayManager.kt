@@ -93,7 +93,6 @@ object SubtitleOverlayManager {
                     windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 }
 
-                val density = context.resources.displayMetrics.density
                 val isFresh = (cinemaRoot == null)
 
                 if (cinemaRoot == null) {
@@ -133,44 +132,26 @@ object SubtitleOverlayManager {
 
                 val tvPrev = root.findViewById<TextView>(R.id.tvCinemaPrev)
                 val tvCurrent = root.findViewById<TextView>(R.id.tvCinemaCurrent)
-                val dur = if (animDurationMs > 0L) animDurationMs else 720L
 
                 if (fontSizeSp > 0f) {
                     tvCurrent.textSize = fontSizeSp
                 }
 
-                val cleanPrev = prevAr?.trim().orEmpty()
-                if (cleanPrev.isNotEmpty()) {
-                    tvPrev.visibility = View.VISIBLE
-                    tvPrev.text = formatInlineLine(prevTag, cleanPrev)
-                    if (cleanPrev != lastCinemaPrevAr) {
-                        tvPrev.animate().cancel()
-                        tvPrev.alpha = 0.95f
-                        tvPrev.translationY = 10f * density
-                        tvPrev.animate()
-                            .alpha(0.78f)
-                            .translationY(0f)
-                            .setDuration(dur)
-                            .setInterpolator(smoothInterpolator)
-                            .start()
-                    }
-                } else {
-                    tvPrev.animate().cancel()
-                    tvPrev.visibility = View.GONE
-                }
-                lastCinemaPrevAr = cleanPrev
+                // Single stationary subtitle mode: keep the pushed-up second line hidden permanently
+                tvPrev.animate().cancel()
+                tvPrev.visibility = View.GONE
+                lastCinemaPrevAr = ""
 
                 val cleanCurrent = textAr.trim()
                 val formattedCurrent = formatInlineLine(tag, cleanCurrent)
                 tvCurrent.text = formattedCurrent
+                tvCurrent.translationY = 0f
                 if (isFresh || cleanCurrent != lastCinemaCurrentAr) {
                     tvCurrent.animate().cancel()
-                    tvCurrent.alpha = 0f
-                    tvCurrent.translationY = 22f * density
+                    tvCurrent.alpha = 0.25f
                     tvCurrent.animate()
                         .alpha(1f)
-                        .translationY(0f)
-                        .setDuration(dur)
+                        .setDuration(220L)
                         .setInterpolator(smoothInterpolator)
                         .start()
                 }
