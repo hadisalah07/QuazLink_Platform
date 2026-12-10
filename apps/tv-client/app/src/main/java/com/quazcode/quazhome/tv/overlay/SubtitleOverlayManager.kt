@@ -169,7 +169,7 @@ object SubtitleOverlayManager {
                 cinemaHideRunnable = Runnable { dismissCinemaBar() }
                 mainHandler.postDelayed(cinemaHideRunnable!!, durationMs)
 
-                Log.d(TAG, "🎬 Displaying cinema bottom bar: [AR: $cleanCurrent | Prev: $cleanPrev]")
+                Log.d(TAG, "🎬 Displaying cinema bottom bar: [AR: $cleanCurrent]")
             } catch (e: Throwable) {
                 Log.e(TAG, "Error displaying cinema bar: ${e.message}", e)
             }
