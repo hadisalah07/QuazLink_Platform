@@ -11,8 +11,8 @@ android {
         applicationId = "com.quazcode.quazhome.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.2.17"
+        versionCode = 39
+        versionName = "1.2.18"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

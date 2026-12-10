@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const TV_LATEST_VERSION = "1.2.17";
+export const TV_LATEST_VERSION = "1.2.18";
 export const TV_MIN_REQUIRED_VERSION = "1.0.0";
 export const TV_RELEASE_DATE = "2026-12-10";
-export const TV_RELEASE_NOTES = `• خدمة خلفية مستمرة (Foreground Keep-Alive Service) تمنع تجميد Android TV 14 لسيرفر الترجمة الفورية أثناء اللعب على HDMI.
+export const TV_RELEASE_NOTES = `• إزالة الظل السفلي الداكن من شريط الترجمة السينمائي بالكامل ليظهر النص صافياً تماماً فوق اللعبة.
+• خدمة خلفية مستمرة (Foreground Keep-Alive Service) تمنع تجميد Android TV 14 لسيرفر الترجمة الفورية أثناء اللعب على HDMI.
 • شريط ترجمة سينمائي موحّد (Cinema Bottom Bar) مدمج في أسفل الشاشة تماماً تحت الترجمة الإنجليزية.
 • كروت الأجهزة بنمط الأوبسيديان الداكن ومرآة التلفزيون الحية داخل لوحة التحكم.`;
 

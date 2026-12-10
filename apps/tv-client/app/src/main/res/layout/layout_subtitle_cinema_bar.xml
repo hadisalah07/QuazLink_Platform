@@ -6,10 +6,10 @@
     android:layout_gravity="bottom"
     android:orientation="vertical"
     android:gravity="bottom|center_horizontal"
-    android:paddingTop="14dp"
+    android:paddingTop="2dp"
     android:paddingBottom="5dp"
     android:paddingHorizontal="44dp"
-    android:background="@drawable/bg_subtitle_cinema_bar">
+    android:background="@android:color/transparent">
 
     <!-- Previous sentence (dimmed & subtly smaller above current line) -->
     <TextView
@@ -24,7 +24,7 @@
         android:textAlignment="center"
         android:textDirection="anyRtl"
         android:shadowColor="#000000"
-        android:shadowRadius="4"
+        android:shadowRadius="6"
         android:shadowDx="0"
         android:shadowDy="1"
         android:layout_marginBottom="3dp"
@@ -43,7 +43,7 @@
         android:textAlignment="center"
         android:textDirection="anyRtl"
         android:shadowColor="#000000"
-        android:shadowRadius="6"
+        android:shadowRadius="8"
         android:shadowDx="0"
         android:shadowDy="2"
         android:includeFontPadding="false"
