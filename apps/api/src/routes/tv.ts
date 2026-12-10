@@ -6,10 +6,11 @@ import { encrypt, decrypt } from '../lib/crypto';
 
 const router = Router();
 
-export const TV_LATEST_VERSION = '1.2.16';
+export const TV_LATEST_VERSION = '1.2.17';
 export const TV_MIN_REQUIRED_VERSION = '1.0.0';
-export const TV_RELEASE_DATE = '2026-12-09';
-export const TV_RELEASE_NOTES = `• شريط ترجمة سينمائي موحّد (Cinema Bottom Bar) مدمج بدون بطاقات أو حواف في أسفل الشاشة تماماً تحت الترجمة الإنجليزية بحركة انسيابية ناعمة (680ms).
+export const TV_RELEASE_DATE = '2026-12-10';
+export const TV_RELEASE_NOTES = `• خدمة خلفية مستمرة (Foreground Keep-Alive Service) تمنع تجميد Android TV 14 لسيرفر الترجمة الفورية أثناء اللعب على HDMI.
+• شريط ترجمة سينمائي موحّد (Cinema Bottom Bar) مدمج بدون بطاقات أو حواف في أسفل الشاشة تماماً تحت الترجمة الإنجليزية بحركة انسيابية ناعمة (680ms).
 • مرآة حية للتلفزيون داخل لوحة التحكم (TV Mirror Studio) مع دعم الأتمتة Automations ومزامنة فورية خلال ثانيتين.
 • إصلاح تداخل شريط الإغلاق التلقائي أسفل القائمة العائمة (QuickBar).`;
 

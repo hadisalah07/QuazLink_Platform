@@ -10,7 +10,9 @@ class BootReceiver : BroadcastReceiver {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            Log.i("QuazHomeBoot", "Android TV rebooted - QuazHome registered and ready.")
+            Log.i("QuazHomeBoot", "Android TV rebooted - starting QuazHome Live Subtitle keep-alive service.")
+            LocalSubtitleServer.start(context.applicationContext)
+            SubtitleKeepAliveService.start(context)
         }
     }
 }

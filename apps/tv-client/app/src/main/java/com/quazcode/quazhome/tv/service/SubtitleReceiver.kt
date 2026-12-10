@@ -25,6 +25,7 @@ class SubtitleReceiver : BroadcastReceiver() {
             val tag = intent.getStringExtra(EXTRA_TAG) ?: "🎮 GTA VI • ترجمة فورية"
 
             Log.i("SubtitleReceiver", "Received subtitle broadcast: $textAr")
+            SubtitleKeepAliveService.start(context)
             SubtitleOverlayManager.show(context, textAr, textEn, duration, tag)
         }
     }

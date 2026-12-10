@@ -55,6 +55,7 @@ class QuazHomeApp : Application() {
         instance = this
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         com.quazcode.quazhome.tv.service.LocalSubtitleServer.start(this)
+        com.quazcode.quazhome.tv.service.SubtitleKeepAliveService.start(this)
     }
 
     var gatewayUrl: String

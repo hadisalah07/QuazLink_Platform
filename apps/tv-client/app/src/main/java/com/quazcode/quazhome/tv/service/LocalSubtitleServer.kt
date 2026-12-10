@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStream
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 
@@ -29,7 +30,10 @@ object LocalSubtitleServer {
 
         scope.launch {
             try {
-                serverSocket = ServerSocket(PORT)
+                serverSocket = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(PORT))
+                }
                 Log.i(TAG, "🚀 Local Subtitle Server started on port $PORT")
 
                 while (isRunning) {
@@ -51,6 +55,7 @@ object LocalSubtitleServer {
     private fun handleClient(context: Context, socket: Socket) {
         scope.launch {
             try {
+                socket.soTimeout = 4000
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
                 val out: OutputStream = socket.getOutputStream()
 
@@ -169,9 +174,13 @@ object LocalSubtitleServer {
                 }
 
                 out.flush()
-                socket.close()
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling client connection: ${e.message}")
+            } finally {
+                try {
+                    socket.close()
+                } catch (_: Exception) {
+                }
             }
         }
     }

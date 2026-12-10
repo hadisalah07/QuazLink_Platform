@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const TV_LATEST_VERSION = "1.1.3";
+export const TV_LATEST_VERSION = "1.2.17";
 export const TV_MIN_REQUIRED_VERSION = "1.0.0";
-export const TV_RELEASE_DATE = "2026-11-18";
-export const TV_RELEASE_NOTES = `• إعادة تصميم الواجهة بالكامل لتطابق منصة QuazLink (Platform Dark Glassmorphism).
-• كروت الأجهزة بنمط الأوبسيديان الداكن مع أيقونات ومؤشرات تحكم أنيقة.
-• أزرار زمردية مضيئة (Emerald Action Buttons) فائقة التباين والوضوح على شاشات العرض والبروجيكتور.`;
+export const TV_RELEASE_DATE = "2026-12-10";
+export const TV_RELEASE_NOTES = `• خدمة خلفية مستمرة (Foreground Keep-Alive Service) تمنع تجميد Android TV 14 لسيرفر الترجمة الفورية أثناء اللعب على HDMI.
+• شريط ترجمة سينمائي موحّد (Cinema Bottom Bar) مدمج في أسفل الشاشة تماماً تحت الترجمة الإنجليزية.
+• كروت الأجهزة بنمط الأوبسيديان الداكن ومرآة التلفزيون الحية داخل لوحة التحكم.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
