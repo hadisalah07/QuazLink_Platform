@@ -26,11 +26,11 @@ export function SiteFooter() {
           {/* Brand Column */}
           <div className="lg:col-span-5 space-y-4">
             <Link href="/" className="inline-flex items-center gap-3 group">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 via-blue-500/20 to-purple-600/25 border border-white/15 flex items-center justify-center shadow-[0_0_24px_rgba(34,211,238,0.18)] group-hover:border-cyan-400/50 transition-colors">
-                <span className="text-base font-black bg-gradient-to-r from-cyan-300 to-purple-300 bg-clip-text text-transparent">
-                  Q
-                </span>
-              </div>
+              <img
+                src="/logo.png"
+                alt="QuazLink Logo"
+                className="w-12 h-12 flex-shrink-0 object-contain drop-shadow-[0_0_12px_rgba(34,211,238,0.45)] group-hover:drop-shadow-[0_0_22px_rgba(168,85,247,0.8)] transition-all duration-300"
+              />
               <div className="flex flex-col">
                 <span className="font-bold text-base text-white tracking-tight">QuazLink Platform</span>
                 <span className="text-[11px] text-gray-400">
