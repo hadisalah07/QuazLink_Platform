@@ -37,6 +37,7 @@ import { translations } from "@/lib/translations";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { Aurora } from "@/components/effects/Aurora";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import {
   submitContactMessage,
   getMe,
@@ -1045,9 +1046,7 @@ export default function ContactPage() {
       </AnimatePresence>
 
       {/* Footer */}
-      <footer className="relative z-10 w-full border-t border-white/10 bg-[#060913] py-6 px-6 text-center text-xs text-gray-500">
-        © {new Date().getFullYear()} QuazLink Platform. All rights reserved.
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

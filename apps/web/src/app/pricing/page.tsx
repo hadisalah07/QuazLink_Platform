@@ -1054,6 +1054,12 @@ export default function PricingPage() {
               <Link href="/pos#downloads" className="hover:text-emerald-400 transition-colors">
                 {isAr ? "تحميل البرنامج" : "Downloads"}
               </Link>
+              <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
+                {isAr ? "سياسة الخصوصية" : "Privacy Policy"}
+              </Link>
+              <Link href="/terms" className="hover:text-purple-300 transition-colors">
+                {isAr ? "شروط الخدمة" : "Terms of Service"}
+              </Link>
               <Link href="/" className="hover:text-emerald-400 transition-colors">
                 {isAr ? "المنصة الرئيسية" : "Cloud Platform"}
               </Link>
@@ -1061,7 +1067,7 @@ export default function PricingPage() {
           </div>
 
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-400 gap-4">
-            <p>© 2026 QuazLink Platform. {isAr ? "جميع الحقوق محفوظة." : "All rights reserved."}</p>
+            <p>© {new Date().getFullYear()} Hyalos Glassware - QuazLink. {isAr ? "جميع الحقوق محفوظة." : "All rights reserved."}</p>
             <p className="font-mono text-emerald-400/80">QuazCode CoWork Architecture • v1.3.7</p>
           </div>
         </div>

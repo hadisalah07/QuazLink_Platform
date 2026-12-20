@@ -297,11 +297,17 @@ export default function PosLayout({
           </div>
 
           <div className="pt-6 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400">
-            <p>© {new Date().getFullYear()} QuazLink Retail Engine. {isAr ? "جميع الحقوق محفوظة." : "All rights reserved."}</p>
-            <div className="flex items-center gap-4 text-gray-400">
-              <span>{isAr ? "نظام تشغيل محلي معزول 100%" : "100% Isolated Local Runtime"}</span>
+            <p>© {new Date().getFullYear()} Hyalos Glassware - QuazLink. {isAr ? "جميع الحقوق محفوظة." : "All rights reserved."}</p>
+            <div className="flex flex-wrap items-center gap-4 text-gray-400">
+              <Link href="/privacy" className="hover:text-cyan-300 transition-colors">
+                {isAr ? "سياسة الخصوصية" : "Privacy Policy"}
+              </Link>
               <span>•</span>
-              <span>{isAr ? "الأداء والاستقرار أولاً" : "Performance & Stability First"}</span>
+              <Link href="/terms" className="hover:text-purple-300 transition-colors">
+                {isAr ? "شروط الخدمة" : "Terms of Service"}
+              </Link>
+              <span>•</span>
+              <span>{isAr ? "نظام تشغيل محلي معزول 100%" : "100% Isolated Local Runtime"}</span>
             </div>
           </div>
         </div>

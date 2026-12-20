@@ -24,6 +24,7 @@ import { APP_VERSION } from "@/lib/version";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/lib/translations";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 
 export default function LandingPage() {
   const { lang, isAr } = useLanguage();
@@ -414,31 +415,8 @@ export default function LandingPage() {
               </GlassCard>
             </section>
 
-            {/* Footer Section with Live Production Indicator */}
-            <footer className="relative z-10 w-full border-t border-white/10 bg-[#060A14] py-8 px-6">
-              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400">
-                <div className="flex items-center gap-3">
-                  <span className="font-semibold text-white">QuazLink Platform</span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1.5 font-mono text-emerald-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    v{APP_VERSION} ({t.productionLive})
-                  </span>
-                </div>
-                <div className="flex items-center gap-6">
-                  <Link href="/pos" className="hover:text-emerald-400 transition-colors">{t.posPortal}</Link>
-                  <Link href="/download" className="hover:text-cyan-400 transition-colors">{t.downloads}</Link>
-                  <Link href="/contact" className="hover:text-amber-400 transition-colors">{t.contactTitle || (isAr ? "تواصل معنا والدعم" : "Contact & Support")}</Link>
-                  <Link href="/accounts" className="hover:text-white transition-colors">{t.console}</Link>
-                  <a href="/api/version" target="_blank" rel="noopener noreferrer" className="hover:text-purple-400 transition-colors font-mono">
-                    /api/version
-                  </a>
-                </div>
-                <div className={`text-gray-500 ${isAr ? "text-center sm:text-left" : "text-center sm:text-right"}`}>
-                  © {new Date().getFullYear()} QuazLink. {t.allSystemsOperational}
-                </div>
-              </div>
-            </footer>
+            {/* Professional Multi-Column Footer */}
+            <SiteFooter />
           </motion.div>
         )}
       </AnimatePresence>
