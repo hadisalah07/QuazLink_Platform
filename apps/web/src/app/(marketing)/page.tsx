@@ -154,9 +154,9 @@ export default function LandingPage() {
             transition={{ duration: 0.8, ease: "easeOut" }}
           >
             <div className="flex flex-col items-center space-y-4 sm:space-y-5 pointer-events-auto max-w-4xl mx-auto">
-              {/* Persistent Glowing QuazLink Logo */}
+              {/* Persistent Glowing QuazLink Logo (2x Scale) */}
               <motion.div 
-                className="relative w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center cursor-pointer group"
+                className="relative w-40 h-40 sm:w-48 sm:h-48 flex items-center justify-center cursor-pointer group"
                 onClick={handleReplay}
                 title={t.replayTooltip}
                 whileHover={{ scale: 1.05 }}
@@ -173,9 +173,6 @@ export default function LandingPage() {
               <div className="inline-flex items-center space-x-2 bg-[#0B101D] border border-white/10 px-3.5 py-1.5 rounded-full shadow-sm">
                 <span className="w-2 h-2 rounded-full bg-[var(--color-quaz-cyan)] animate-pulse" />
                 <span className="text-xs sm:text-sm font-medium text-gray-300">{t.heroBadge}</span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                  v{APP_VERSION}
-                </span>
               </div>
               
               <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-b from-white via-white to-gray-500">
