@@ -184,6 +184,7 @@ export async function openLoginBrowser(
         const cookies = await context.cookies();
         const hasSessionCookie = cookies.some((c: any) => {
           if (targetPlatform === 'instagram') return c.name === 'sessionid' || c.name === 'ds_user_id';
+          if (targetPlatform === 'tiktok') return c.name === 'sessionid' || c.name === 'sessionid_ss' || c.name === 'sid_tt';
           if (targetPlatform === 'facebook') return c.name === 'c_user' || c.name === 'xs';
           return false;
         });

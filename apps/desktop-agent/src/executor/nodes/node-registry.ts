@@ -2,6 +2,7 @@ import { IPlatformNode } from './base-node';
 import { FacebookNode } from './facebook-node';
 import { InstagramNode } from './instagram-node';
 import { WhatsAppNode } from './whatsapp-node';
+import { TikTokNode } from './tiktok-node';
 import { MacroCache } from '../macro-cache';
 import { WhatsapplessStore } from '../whatsappless-store';
 
@@ -12,6 +13,7 @@ export class PlatformNodeRegistry {
     this.registerNode(new FacebookNode(macroCache));
     this.registerNode(new InstagramNode(macroCache));
     this.registerNode(new WhatsAppNode(macroCache, whatsapplessStore));
+    this.registerNode(new TikTokNode(macroCache));
   }
 
   public registerNode(node: IPlatformNode): void {
