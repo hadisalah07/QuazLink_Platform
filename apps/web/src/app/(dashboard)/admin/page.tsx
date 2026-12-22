@@ -708,16 +708,25 @@ export default function AdminDashboardPage() {
             </p>
           </div>
 
-          {/* Search Input for POS */}
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={posSearchQuery}
-              onChange={(e) => setPosSearchQuery(e.target.value)}
-              placeholder="Search store name, hostname, HW-ID, city, CPU..."
-              className="w-full pl-9 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-cyan-400 transition-all"
-            />
+          {/* Actions & Search Input for POS */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+            <Link
+              href="/admin/licenses"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold whitespace-nowrap transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{isAr ? "مولد التراخيص" : "License Generator"}</span>
+            </Link>
+            <div className="relative w-full md:w-72">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={posSearchQuery}
+                onChange={(e) => setPosSearchQuery(e.target.value)}
+                placeholder="Search store name, hostname, HW-ID, city, CPU..."
+                className="w-full pl-9 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-cyan-400 transition-all"
+              />
+            </div>
           </div>
         </div>
 

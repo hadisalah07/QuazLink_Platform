@@ -797,189 +797,38 @@ export default function PosPortalPage() {
               </div>
             </div>
 
-            {/* Right 7 cols: Interactive Form */}
-            <div className="lg:col-span-7 bg-[#090D18] p-6 sm:p-8 rounded-2xl border border-white/10">
-              <form onSubmit={handleGenerateLicense} className={`space-y-5 ${isAr ? "text-right" : "text-left"}`}>
-                
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-2">
-                    {t.posActFormHwidLabel} <span className="text-emerald-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder={t.posActFormHwidPlaceholder}
-                    value={posHwId}
-                    onChange={(e) => setPosHwId(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-black/50 border border-white/15 text-white font-mono text-sm placeholder:text-gray-600 focus:outline-none focus:border-emerald-500 transition-colors uppercase"
-                  />
-                  <span className="text-[11px] text-gray-500 mt-1 block">
-                    {isAr ? "يتم استخراجه من شاشة إعدادات الترخيص داخل برنامج الكاشير." : "Retrieved from the License & Activation settings inside QuazLink POS."}
-                  </span>
-                </div>
+            {/* Right 7 cols: Customer-Facing Activation Request (Admin-Issued Only) */}
+            <div className={`lg:col-span-7 bg-[#090D18] p-6 sm:p-8 rounded-2xl border border-white/10 flex flex-col justify-center gap-5 ${isAr ? "text-right" : "text-left"}`}>
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                <Shield className="w-6 h-6 text-emerald-400" />
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-2">
-                    {t.posActFormBizLabel}
-                  </label>
-                  <input
-                    type="text"
-                    placeholder={t.posActFormBizPlaceholder}
-                    value={posBusinessName}
-                    onChange={(e) => setPosBusinessName(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-black/50 border border-white/15 text-white text-sm placeholder:text-gray-600 focus:outline-none focus:border-emerald-500 transition-colors"
-                  />
-                </div>
+              <div className="space-y-2">
+                <h3 className="text-xl sm:text-2xl font-bold text-white">
+                  {isAr ? "تفعيل رسمي ومؤمّن عبر الإدارة" : "Official Admin-Issued Activation"}
+                </h3>
+                <p className="text-sm text-gray-300 leading-relaxed">
+                  {isAr
+                    ? "لضمان حماية التراخيص ومنع الاستخدام غير المصرح به، يتم إصدار مفاتيح التفعيل الرسمية فقط من خلال إدارة QuazLink بعد التحقق من بصمة الجهاز (HWID)."
+                    : "To protect license integrity, official hardware-locked activation keys are issued exclusively by QuazLink administrators after verifying your device Hardware ID (HWID)."}
+                </p>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-2">
-                    {isAr ? "نوع الترخيص المطلوب" : "License Plan Tier"}
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPosTier("lifetime")}
-                      className={`p-3.5 rounded-xl border ${isAr ? "text-right" : "text-left"} transition-all ${
-                        posTier === "lifetime"
-                          ? "bg-emerald-500/20 border-emerald-500 text-white shadow-md shadow-emerald-500/10"
-                          : "bg-black/30 border-white/10 text-gray-400 hover:text-white"
-                      }`}
-                    >
-                      <span className="font-bold text-xs block mb-0.5">
-                        {isAr ? "ترخيص دائم للأجهزة" : "Lifetime Standalone"}
-                      </span>
-                      <span className="text-[11px] text-gray-400">
-                        {isAr ? "مدى الحياة بدون إنترنت (Lifetime)" : "Perpetual offline license"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPosTier("saas_subscription")}
-                      className={`p-3.5 rounded-xl border ${isAr ? "text-right" : "text-left"} transition-all ${
-                        posTier === "saas_subscription"
-                          ? "bg-cyan-500/20 border-cyan-500 text-white shadow-md shadow-cyan-500/10"
-                          : "bg-black/30 border-white/10 text-gray-400 hover:text-white"
-                      }`}
-                    >
-                      <span className="font-bold text-xs block mb-0.5">
-                        {isAr ? "اشتراك سنوي سحابي" : "Annual Cloud Sync"}
-                      </span>
-                      <span className="text-[11px] text-gray-400">
-                        {isAr ? "مزامنة سحابية مستمرة (12 شهر)" : "Cloud backup (12 Months)"}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {licenseError && (
-                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{licenseError}</span>
-                  </div>
-                )}
-
-                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed flex flex-col gap-2">
-                  <div className="font-bold flex items-center gap-2 text-amber-300">
-                    <Shield className="w-4 h-4 shrink-0" />
-                    <span>{isAr ? "تفعيل محمي — يصدر بواسطة الإدارة فقط" : "Protected Activation — Admin-Issued Only"}</span>
-                  </div>
-                  <p className="text-amber-100/80">
-                    {isAr
-                      ? "حفاظاً على أمان التراخيص، لا يمكن إصدار مفاتيح التفعيل الرسمية إلا من خلال حساب الإدارة. انسخ بصمة جهازك (HWID) وتواصل معنا لتفعيل نسختك فوراً."
-                      : "For license security, official activation keys can only be issued by an authorized QuazLink administrator. Copy your HWID and contact support to activate your terminal."}
-                  </p>
-                  <Link
-                    href="/contact"
-                    className="inline-flex w-fit items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold transition-colors"
-                  >
-                    <span>{isAr ? "طلب كود تفعيل من الدعم" : "Request Activation Key from Support"}</span>
-                  </Link>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loadingLicense}
-                  className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-black font-bold text-sm flex items-center justify-center gap-2 hover:from-emerald-400 hover:to-cyan-400 transition-all disabled:opacity-50"
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  href="/contact"
+                  className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-black font-bold text-sm flex items-center gap-2 transition-all shadow-lg"
                 >
-                  {loadingLicense ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>{isAr ? "جاري تشفير وإصدار المفتاح الرقمي..." : "Signing cryptographic license key..."}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Key className="w-4 h-4" />
-                      <span>{t.posActFormSubmitBtn}</span>
-                    </>
-                  )}
-                </button>
-
-              </form>
-
-              {/* Output Result Box */}
-              <AnimatePresence>
-                {posLicenseKey && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    className={`mt-6 p-5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 ${isAr ? "text-right" : "text-left"} space-y-3`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                        <CheckCircle className="w-4 h-4 text-emerald-400" />
-                        {t.posActSuccessTitle}
-                      </span>
-                      <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                        {t.posActSuccessSigned}
-                      </span>
-                    </div>
-
-                    <div className="relative">
-                      <textarea
-                        readOnly
-                        rows={2}
-                        value={posLicenseKey}
-                        className="w-full p-3 pr-4 rounded-xl bg-black/70 border border-emerald-500/30 font-mono text-xs text-emerald-300 break-all select-all focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLicense(posLicenseKey)}
-                        className="px-4 py-2 rounded-xl bg-emerald-500 text-black font-bold text-xs flex items-center gap-2 hover:bg-emerald-400 transition-colors shadow-md"
-                      >
-                        {copiedKey ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{t.posActCopiedMsg}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>{t.posActCopyKeyBtn}</span>
-                          </>
-                        )}
-                      </button>
-
-                      <div className="text-[11px] text-gray-400">
-                        {posExpiresAt ? (
-                          <span>{t.posActValidUntil} <strong className="text-white font-mono">{posExpiresAt}</strong></span>
-                        ) : (
-                          <span className="text-emerald-400 font-bold">{t.posActLifetime}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <p className="text-[11px] text-gray-400 leading-normal pt-2 border-t border-white/10">
-                      {t.posActFinalStep}
-                    </p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
+                  <Key className="w-4 h-4" />
+                  <span>{isAr ? "طلب كود تفعيل من الدعم" : "Request Activation Key"}</span>
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="px-5 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-semibold text-sm transition-colors"
+                >
+                  {isAr ? "عرض الباقات والأسعار" : "View Plans & Pricing"}
+                </Link>
+              </div>
             </div>
 
           </div>
