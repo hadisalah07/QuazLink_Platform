@@ -239,7 +239,7 @@ export default function LandingPage() {
                       </div>
                     </div>
                     <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold shrink-0">
-                      v1.4.0 Live
+                      v1.4.1 Live
                     </span>
                   </div>
 

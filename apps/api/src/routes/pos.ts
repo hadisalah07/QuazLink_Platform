@@ -8,12 +8,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.0';
-export const POS_RELEASE_DATE = '2026-10-28';
-export const POS_RELEASE_NOTES = `• نظام التحديث التلقائي الصامت (Silent Background Auto-Update) بدون الحاجة لدخول الإعدادات.
-• مؤشر وأيقونة التحديث العلوية مع شريط تقدم مصغر في الشريط العلوي (Top Header Progress Indicator).
-• حماية عملية البيع للكاشير: تأجيل إعادة التشغيل تلقائياً في حال وجود أصناف في السلة حتى إتمام الفاتورة.
-• استقرار فائق وتحسينات عامة على سرعة المزامنة والواجهة.`;
+export const POS_LATEST_VERSION = '1.4.1';
+export const POS_RELEASE_DATE = '2026-12-23';
+export const POS_RELEASE_NOTES = `• إصلاح تداخل نافذة معاينة الطباعة (Print Preview) مع شريط الأدوات العلوي والباركود.
+• إصلاح تفعيل مفاتيح الترخيص (Enterprise / Custom) عند احتواء المفتاح على شرطات Base64URL.
+• نظام التحديث التلقائي الصامت وحماية عملية البيع للكاشير.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -265,7 +264,7 @@ router.get('/updates', async (req: Request, res: Response) => {
       releaseNotes: POS_RELEASE_NOTES,
       downloadUrl: `/downloads/${setupFilename}`,
       portableUrl: `/downloads/${portableFilename}`,
-      patchUrl: `/downloads/QuazLink-POS-Patch-v1.4.0.zip`,
+      patchUrl: `/downloads/QuazLink-POS-Patch-v1.4.1.zip`,
       patchSize: 1128273,
       assetSize: isLegacyWin ? 73974272 : 74212111,
       portableSize: isLegacyWin ? 73640804 : 73878193,

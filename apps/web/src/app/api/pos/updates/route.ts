@@ -2,13 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.0";
+export const POS_LATEST_VERSION = "1.4.1";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
-export const POS_RELEASE_DATE = "2026-10-28";
-export const POS_RELEASE_NOTES = `• نظام التحديث التلقائي الصامت (Silent Background Auto-Update) بدون الحاجة لدخول الإعدادات.
-• مؤشر وأيقونة التحديث العلوية مع شريط تقدم مصغر في الشريط العلوي (Top Header Progress Indicator).
-• حماية عملية البيع للكاشير: تأجيل إعادة التشغيل تلقائياً في حال وجود أصناف في السلة حتى إتمام الفاتورة.
-• استقرار فائق وتحسينات عامة على سرعة المزامنة والواجهة.`;
+export const POS_RELEASE_DATE = "2026-12-23";
+export const POS_RELEASE_NOTES = `• إصلاح تداخل نافذة معاينة الطباعة (Print Preview) مع شريط الأدوات العلوي والباركود.
+• إصلاح تفعيل مفاتيح الترخيص (Enterprise / Custom) عند احتواء المفتاح على شرطات Base64URL.
+• نظام التحديث التلقائي الصامت وحماية عملية البيع للكاشير.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -60,7 +59,7 @@ export async function GET(request: Request) {
     releaseNotes: POS_RELEASE_NOTES,
     downloadUrl: `/downloads/${setupFilename}?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
     portableUrl: `/downloads/${portableFilename}?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-    patchUrl: `/downloads/QuazLink-POS-Patch-v1.4.0.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
+    patchUrl: `/downloads/QuazLink-POS-Patch-v1.4.1.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
     patchSize: 1128273,
     assetSize: setupFileSize,
     portableSize: portableFileSize,
