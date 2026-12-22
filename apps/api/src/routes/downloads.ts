@@ -327,6 +327,24 @@ router.post('/pos/license', requireAuth, async (req, res) => {
     }
 
     const cleanHwId = hardwareId.trim().toUpperCase();
+
+    // Verify that the Hardware ID / Motherboard UUID actually exists in registered POS terminals
+    const terminal = await prisma.posTerminal.findFirst({
+      where: {
+        OR: [
+          { hardwareId: { equals: cleanHwId, mode: 'insensitive' } },
+          { motherboardUuid: { equals: cleanHwId, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, hardwareId: true, motherboardUuid: true },
+    });
+
+    if (!terminal) {
+      return res.status(404).json({
+        error: `بصمة الجهاز (${cleanHwId}) غير مسجلة في قاعدة البيانات! تأكد من تشغيل برنامج QuazLink POS على جهاز العميل أولاً أو راجع صحة الكود.`,
+      });
+    }
+
     const branchCode = (req.body.branchCode || 'main').toString().trim().toLowerCase();
     const branchName = req.body.branchName || (branchCode === 'main' ? (businessName ? `الفرع الرئيسي - ${businessName}` : 'الفرع الرئيسي') : `فرع ${branchCode.toUpperCase()}`);
 
