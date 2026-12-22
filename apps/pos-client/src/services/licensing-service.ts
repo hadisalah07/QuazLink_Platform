@@ -687,13 +687,15 @@ export class LicensingService {
       return { valid: false, error: 'تنسيق مفتاح الترخيص غير صالح.' };
     }
 
-    const parts = licenseKey.split('-');
-    if (parts.length < 4) {
+    const firstDash = licenseKey.indexOf('-');
+    const secondDash = firstDash >= 0 ? licenseKey.indexOf('-', firstDash + 1) : -1;
+    const lastDash = licenseKey.lastIndexOf('-');
+    if (firstDash < 0 || secondDash < 0 || lastDash <= secondDash) {
       return { valid: false, error: 'مفتاح الترخيص غير مكتمل.' };
     }
 
-    const b64Payload = parts[2];
-    const signature = parts[3];
+    const b64Payload = licenseKey.slice(secondDash + 1, lastDash);
+    const signature = licenseKey.slice(lastDash + 1);
 
     const expectedSig = crypto.createHmac('sha256', this.SECRET_SALT).update(b64Payload).digest('hex').slice(0, 8).toUpperCase();
     if (signature !== expectedSig) {

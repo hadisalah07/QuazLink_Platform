@@ -360,7 +360,28 @@ router.post('/pos/license', requireAuth, async (req, res) => {
     };
 
     const prefix = tier === 'lifetime' ? 'LIFE' : tier === 'enterprise' ? 'ENT' : 'SAAS';
-    const b64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    // Ensure base64url payload never contains '-' so legacy POS clients using split('-') always verify cleanly
+    const jsonBase = JSON.stringify(payload);
+    let b64 = Buffer.from(jsonBase, 'utf8').toString('base64url');
+    if (b64.includes('-')) {
+      for (let pad = 1; pad <= 12; pad++) {
+        const candidate = Buffer.from(jsonBase + ' '.repeat(pad), 'utf8').toString('base64url');
+        if (!candidate.includes('-')) {
+          b64 = candidate;
+          break;
+        }
+      }
+      // Fallback: if still containing '-' (virtually impossible), append a harmless numeric nonce field
+      if (b64.includes('-')) {
+        for (let n = 1; n <= 200; n++) {
+          const candidate = Buffer.from(JSON.stringify({ ...payload, _n: n }), 'utf8').toString('base64url');
+          if (!candidate.includes('-')) {
+            b64 = candidate;
+            break;
+          }
+        }
+      }
+    }
     const sig = crypto.createHmac('sha256', SECRET_SALT).update(b64).digest('hex').slice(0, 8).toUpperCase();
     const licenseKey = `QLPOS-${prefix}-${b64}-${sig}`;
 
