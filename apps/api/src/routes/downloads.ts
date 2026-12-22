@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import prisma from '../prisma';
-import { optionalAuth } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
 
 const router = Router();
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
@@ -298,10 +298,28 @@ router.get('/file/:filename', (req, res) => {
   res.sendFile(filePath);
 });
 
-// POST /api/downloads/pos/license - Generate or retrieve license key for hardware ID
-router.post('/pos/license', optionalAuth, async (req, res) => {
+// POST /api/downloads/pos/license - Generate or retrieve license key for hardware ID (ADMIN ONLY)
+router.post('/pos/license', requireAuth, async (req, res) => {
   try {
     const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized: Admin authentication required.' });
+    }
+
+    const adminUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true },
+    });
+    const isAdmin =
+      !!adminUser &&
+      (adminUser.role === 'admin' || adminUser.email.toLowerCase() === 'hadisalah07@gmail.com');
+
+    if (!isAdmin) {
+      return res.status(403).json({
+        error: 'Forbidden: Only QuazLink administrators can generate official license keys.',
+      });
+    }
+
     const { hardwareId, businessName, tier = 'lifetime', expDays = 365 } = req.body;
 
     if (!hardwareId || typeof hardwareId !== 'string' || !hardwareId.trim()) {

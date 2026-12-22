@@ -879,6 +879,24 @@ export default function PosPortalPage() {
                   </div>
                 )}
 
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed flex flex-col gap-2">
+                  <div className="font-bold flex items-center gap-2 text-amber-300">
+                    <Shield className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? "تفعيل محمي — يصدر بواسطة الإدارة فقط" : "Protected Activation — Admin-Issued Only"}</span>
+                  </div>
+                  <p className="text-amber-100/80">
+                    {isAr
+                      ? "حفاظاً على أمان التراخيص، لا يمكن إصدار مفاتيح التفعيل الرسمية إلا من خلال حساب الإدارة. انسخ بصمة جهازك (HWID) وتواصل معنا لتفعيل نسختك فوراً."
+                      : "For license security, official activation keys can only be issued by an authorized QuazLink administrator. Copy your HWID and contact support to activate your terminal."}
+                  </p>
+                  <Link
+                    href="/contact"
+                    className="inline-flex w-fit items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold transition-colors"
+                  >
+                    <span>{isAr ? "طلب كود تفعيل من الدعم" : "Request Activation Key from Support"}</span>
+                  </Link>
+                </div>
+
                 <button
                   type="submit"
                   disabled={loadingLicense}
