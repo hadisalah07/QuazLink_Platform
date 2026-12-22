@@ -770,11 +770,11 @@ export default function PosPortalPage() {
                 <Sparkles className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-emerald-200">
                   <strong className="block font-bold text-white mb-0.5">
-                    {isAr ? "فترة تجريبية مجانية 60 يوماً مدمجة:" : "Built-in 60-Day Full Trial:"}
+                    {isAr ? "فترة تجريبية مجانية 30 يوماً مدمجة:" : "Built-in 30-Day Full Trial:"}
                   </strong>
                   {isAr 
-                    ? "كل نسخة تقوم بتحميلها تأتي مفعلة تلقائياً بكامل الميزات وبدون أي قيود لمدة شهرين لتجربة البرنامج في متجرك."
-                    : "Every downloaded copy is automatically pre-activated with full features and zero limitations for two months."}
+                    ? "كل نسخة تقوم بتحميلها تأتي مفعلة تلقائياً بكامل الميزات وبدون أي قيود لمدة شهر كامل لتجربة البرنامج في متجرك."
+                    : "Every downloaded copy is automatically pre-activated with full features and zero limitations for 30 days."}
                 </div>
               </div>
 
