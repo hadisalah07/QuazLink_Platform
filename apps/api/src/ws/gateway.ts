@@ -77,7 +77,7 @@ export function setupWebSocketGateway(server: HttpServer) {
       const timedOutJobs = await prisma.job.updateMany({
         where: {
           status: 'dispatched',
-          createdAt: { lt: hardTimeoutThreshold },
+          updatedAt: { lt: hardTimeoutThreshold },
         },
         data: {
           status: 'failed',

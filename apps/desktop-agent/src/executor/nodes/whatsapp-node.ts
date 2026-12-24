@@ -198,8 +198,8 @@ export class WhatsAppNode implements IPlatformNode {
 
     await page.waitForTimeout(3000);
 
-    // Check if session is logged in (not on QR screen)
-    const isReady = await this.waitForWhatsAppReady(page, onProgress);
+    // Check if session is logged in (not on QR screen) — never press blind Escape in Direct Message mode
+    const isReady = await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false });
     if (!isReady) {
       throw new Error('WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.');
     }
@@ -279,51 +279,46 @@ export class WhatsAppNode implements IPlatformNode {
       'div[aria-label="اكتب رسالة"]',
     ];
 
-    let chatInput = null;
-    for (const sel of chatInputSelectors) {
-      const loc = page.locator(sel).first();
-      if (await loc.isVisible({ timeout: 4000 }).catch(() => false)) {
-        chatInput = loc;
-        break;
+    // Helper: Real polling wait for chat input (Playwright's locator.isVisible({ timeout }) does NOT wait!)
+    const waitForChatInput = async (timeoutMs: number): Promise<any | null> => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        for (const sel of chatInputSelectors) {
+          const loc = page.locator(sel).first();
+          if (await loc.isVisible().catch(() => false)) {
+            return loc;
+          }
+        }
+        // Exit immediately if "Number isn't on WhatsApp" modal appears
+        const modal = await checkNotOnWhatsAppDialog();
+        if (modal.detected) {
+          return { __notOnWa: modal };
+        }
+        await page.waitForTimeout(500);
       }
+      return null;
+    };
+
+    let chatInput: any = await waitForChatInput(14000);
+    if (chatInput && chatInput.__notOnWa) {
+      notOnWa = chatInput.__notOnWa;
+      const entry = this.whatsapplessStore.addWhatsappless(phoneNumber, notOnWa.message);
+      const expiryDate = new Date(entry.expiresAt).toLocaleDateString();
+      const err = `[WHATSAPPLESS] Phone number +${phoneNumber} is not on WhatsApp. Added to whatsappless list (Valid for 1 month until ${expiryDate}).`;
+      onProgress(`🚫 ${err}`);
+      throw new Error(err);
     }
 
     if (!chatInput) {
-      // Check again for "Number isn't on WhatsApp" modal in case it appeared with delay
-      notOnWa = await checkNotOnWhatsAppDialog();
-      if (notOnWa.detected) {
-        const entry = this.whatsapplessStore.addWhatsappless(phoneNumber, notOnWa.message);
-        const expiryDate = new Date(entry.expiresAt).toLocaleDateString();
-        const err = `[WHATSAPPLESS] Phone number +${phoneNumber} is not on WhatsApp. Added to whatsappless list (Valid for 1 month until ${expiryDate}).`;
-        onProgress(`🚫 ${err}`);
-        throw new Error(err);
-      }
-
-      // Sometimes WhatsApp takes a few seconds to finish decrypting history
-      await page.waitForTimeout(4000);
-      chatInput = page.locator('footer div[contenteditable="true"]').first();
-      await chatInput.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-    }
-
-    if (!chatInput || !(await chatInput.isVisible().catch(() => false))) {
-      // Final modal check before throwing generic timeout
-      notOnWa = await checkNotOnWhatsAppDialog();
-      if (notOnWa.detected) {
-        const entry = this.whatsapplessStore.addWhatsappless(phoneNumber, notOnWa.message);
-        const expiryDate = new Date(entry.expiresAt).toLocaleDateString();
-        const err = `[WHATSAPPLESS] Phone number +${phoneNumber} is not on WhatsApp. Added to whatsappless list (Valid for 1 month until ${expiryDate}).`;
-        onProgress(`🚫 ${err}`);
-        throw new Error(err);
-      }
-
       // Single clean retry navigation in case WhatsApp Web dropped the deep-link during slow load
       onProgress(`[WhatsAppNode:Direct] Chat input not visible yet. Retrying navigation once for +${phoneNumber}...`);
       await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
       await page.waitForTimeout(3500);
-      await this.waitForWhatsAppReady(page, onProgress);
+      await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false });
 
-      notOnWa = await checkNotOnWhatsAppDialog();
-      if (notOnWa.detected) {
+      const retryRes: any = await waitForChatInput(15000);
+      if (retryRes && retryRes.__notOnWa) {
+        notOnWa = retryRes.__notOnWa;
         const entry = this.whatsapplessStore.addWhatsappless(phoneNumber, notOnWa.message);
         const expiryDate = new Date(entry.expiresAt).toLocaleDateString();
         const err = `[WHATSAPPLESS] Phone number +${phoneNumber} is not on WhatsApp. Added to whatsappless list (Valid for 1 month until ${expiryDate}).`;
@@ -331,16 +326,8 @@ export class WhatsAppNode implements IPlatformNode {
         throw new Error(err);
       }
 
-      let retryFound = null;
-      for (const sel of chatInputSelectors) {
-        const loc = page.locator(sel).first();
-        if (await loc.isVisible({ timeout: 5000 }).catch(() => false)) {
-          retryFound = loc;
-          break;
-        }
-      }
-      if (retryFound) {
-        chatInput = retryFound;
+      if (retryRes) {
+        chatInput = retryRes;
         onProgress(`[WhatsAppNode:Direct] Chat input located on retry for +${phoneNumber}!`);
       } else {
         throw new Error(`Failed to locate WhatsApp chat input for +${phoneNumber}.`);
@@ -1104,7 +1091,12 @@ export class WhatsAppNode implements IPlatformNode {
   /**
    * Helper: Dismisses any overlay modals, welcome popups, or notification requests
    */
-  private async dismissBlockingModals(page: Page, onProgress?: (msg: string) => void): Promise<void> {
+  private async dismissBlockingModals(
+    page: Page,
+    onProgress?: (msg: string) => void,
+    options?: { allowEscape?: boolean }
+  ): Promise<void> {
+    const allowEscape = options?.allowEscape !== false;
     try {
       // NEVER dismiss WhatsApp's own "Starting chat..." loader or "isn't on WhatsApp" alert dialogs!
       const dialogState = await page.evaluate(() => {
@@ -1175,6 +1167,14 @@ export class WhatsAppNode implements IPlatformNode {
       }).catch(() => false);
 
       if (hasDialog) {
+        if (!allowEscape) {
+          const snippet = await page.evaluate(() => {
+            const d = document.querySelector('div[role="dialog"][aria-modal="true"], div[data-animate-modal-popup="true"], div[role="dialog"]');
+            return (d?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+          }).catch(() => '');
+          if (onProgress) onProgress(`[WhatsAppNode] Dialog left open (Escape disabled in Direct mode): "${snippet}"`);
+          return;
+        }
         if (onProgress) onProgress('[WhatsAppNode] Modal overlay detected. Dismissing with Escape...');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(800);
@@ -1185,7 +1185,11 @@ export class WhatsAppNode implements IPlatformNode {
   /**
    * Helper: Waits for WhatsApp Web to be authenticated and ready
    */
-  private async waitForWhatsAppReady(page: Page, onProgress: (msg: string) => void): Promise<boolean> {
+  private async waitForWhatsAppReady(
+    page: Page,
+    onProgress: (msg: string) => void,
+    options?: { allowEscape?: boolean }
+  ): Promise<boolean> {
     // Auto-dismiss any native browser dialogs (confirm, alert, beforeunload) so Playwright never hangs
     page.on('dialog', async (d) => {
       await d.dismiss().catch(() => {});
@@ -1193,7 +1197,7 @@ export class WhatsAppNode implements IPlatformNode {
 
     const MAX_WAIT = 20;
     for (let i = 0; i < MAX_WAIT; i++) {
-      await this.dismissBlockingModals(page, onProgress);
+      await this.dismissBlockingModals(page, onProgress, options);
 
       const status = await page.evaluate(() => {
         const hasQr =
