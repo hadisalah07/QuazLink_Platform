@@ -165,13 +165,31 @@ export class InstagramNode implements IPlatformNode {
       throw new Error('Instagram session expired or not authenticated. Please reconnect your Instagram account.');
     }
 
-    // Step 1: Open Create Modal from sidebar (strict priority: exact icon/aria-label BEFORE nav link text)
-    onProgress('[InstagramNode] Locating visible "Create" button on Instagram navigation...');
+    // Step 0.5: Dismiss "Turn on Notifications" / "Save your login info" dialogs if present
+    const dismissNotNow = await this.findVisibleLocator(
+      page,
+      [
+        'div[role="dialog"] button:has-text("Not Now")',
+        'div[role="dialog"] button:has-text("Not now")',
+        'div[role="dialog"] button:has-text("ليس الآن")',
+      ],
+      2500
+    );
+    if (dismissNotNow) {
+      onProgress('[InstagramNode] Dismissing "Turn on Notifications" dialog...');
+      await dismissNotNow.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(1000);
+    }
+
+    // Step 1: Open Create Modal from sidebar (supports both legacy "New post"/"Create" and new 2026 sidebar "Post" icon)
+    onProgress('[InstagramNode] Locating visible "Post / Create" button on Instagram navigation...');
     const createTrigger = await this.findVisibleLocator(
       page,
       [
         'svg[aria-label="New post"], svg[aria-label="منشور جديد"]',
         '[aria-label="New post"], [aria-label="منشور جديد"]',
+        'svg[aria-label="Post"], svg[aria-label="منشور"]',
+        '[aria-label="Post"], [aria-label="منشور"]',
         'nav [aria-label="Create"], nav [aria-label="إنشاء"]',
         '[role="button"][aria-label="Create"], [role="button"][aria-label="إنشاء"]',
         'nav a:has-text("Create"), nav a:has-text("إنشاء")',
@@ -181,36 +199,38 @@ export class InstagramNode implements IPlatformNode {
     );
 
     if (!createTrigger) {
-      throw new Error('Could not find a visible Instagram "Create / New post" button.');
+      throw new Error('Could not find a visible Instagram "Create / New post / Post" button.');
     }
 
     await createTrigger.click({ force: true });
     await page.waitForTimeout(1500);
 
-    // Step 1.5: Instagram Web opens a popover submenu (Post, Live video, Ad). Click "Post"
-    onProgress('[InstagramNode] Selecting "Post" from create menu...');
-    try {
-      await page.evaluate(() => {
-        const all = Array.from(document.querySelectorAll('a, div[role="button"], button, span'));
-        const postEl = all.find((el) => {
-          const txt = (el as HTMLElement).innerText?.trim();
-          return (txt === 'Post' || txt === 'منشور') && el.children.length === 0;
+    // Step 1.5: If Instagram opened a popover submenu (Post, Live video, Ad) instead of the upload dialog directly, click "Post"
+    const alreadyHasDialog = await this.findVisibleLocator(page, ['div[role="dialog"]'], 1200);
+    if (!alreadyHasDialog) {
+      onProgress('[InstagramNode] Selecting "Post" from create menu...');
+      try {
+        await page.evaluate(() => {
+          const all = Array.from(document.querySelectorAll('a, div[role="button"], button, span'));
+          const postEl = all.find((el) => {
+            const txt = (el as HTMLElement).innerText?.trim();
+            return (txt === 'Post' || txt === 'منشور') && el.children.length === 0;
+          });
+          if (postEl) {
+            const clickable = postEl.closest('a, div[role="button"], button') || postEl;
+            (clickable as HTMLElement).click();
+          }
         });
-        if (postEl) {
-          const clickable = postEl.closest('a, div[role="button"], button') || postEl;
-          (clickable as HTMLElement).click();
+      } catch {
+        const postOption = page
+          .locator('a:has-text("Post"), div[role="button"]:has-text("Post"), a:has-text("منشور"), div[role="button"]:has-text("منشور")')
+          .first();
+        if (await postOption.isVisible().catch(() => false)) {
+          await postOption.click({ force: true });
         }
-      });
-    } catch {
-      // Fallback to locator click
-      const postOption = page
-        .locator('a:has-text("Post"), div[role="button"]:has-text("Post"), a:has-text("منشور"), div[role="button"]:has-text("منشور")')
-        .first();
-      if (await postOption.isVisible().catch(() => false)) {
-        await postOption.click({ force: true });
       }
+      await page.waitForTimeout(2000);
     }
-    await page.waitForTimeout(2000);
 
     // Step 2: Ensure Dialog is Open
     const dialog = await this.findVisibleLocator(page, ['div[role="dialog"]'], 15000);
@@ -302,7 +322,7 @@ export class InstagramNode implements IPlatformNode {
       {
         action: 'click',
         selector:
-          'svg[aria-label="New post"], svg[aria-label="منشور جديد"], [aria-label="New post"], [aria-label="Create"], [aria-label="إنشاء"], span:has-text("Create"), span:has-text("إنشاء")',
+          'svg[aria-label="New post"], svg[aria-label="منشور جديد"], svg[aria-label="Post"], svg[aria-label="منشور"], [aria-label="New post"], [aria-label="Post"], [aria-label="Create"], [aria-label="إنشاء"]',
       },
       { action: 'upload', selector: 'div[role="dialog"] input[type="file"]' },
       {
