@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <title>QuazLink Desktop Runner</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; scrollbar-width: none; -ms-overflow-style: none; }
+    *::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
     
     body {
       background: radial-gradient(circle at 10% 10%, rgba(34, 211, 238, 0.08) 0%, transparent 40%),
@@ -604,7 +605,7 @@
   <div class="header">
     <div class="brand">
       <img src="../assets/icon.png" class="brand-logo" alt="QuazLink Logo" />
-      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.24</span></div>
+      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.25</span></div>
     </div>
     <div class="header-actions">
       <button class="update-check-btn" id="checkUpdateBtn" title="Check for Updates">
