@@ -112,6 +112,41 @@ export class InstagramNode implements IPlatformNode {
   }
 
   /**
+   * Strict ordered visible-element picker:
+   * Tries selector groups in priority order (most specific first) and returns
+   * the first element that is BOTH visible AND has a non-zero bounding box.
+   * Never picks hidden/collapsed duplicates or zero-size placeholders.
+   */
+  private async findVisibleLocator(
+    page: Page,
+    selectorGroups: string[],
+    timeoutMs = 15000
+  ): Promise<import('playwright').Locator | null> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      for (const selector of selectorGroups) {
+        try {
+          const group = page.locator(selector);
+          const count = await group.count();
+          for (let i = 0; i < count; i++) {
+            const candidate = group.nth(i);
+            const isVis = await candidate.isVisible().catch(() => false);
+            if (!isVis) continue;
+            const box = await candidate.boundingBox().catch(() => null);
+            if (box && box.width > 1 && box.height > 1) {
+              return candidate;
+            }
+          }
+        } catch {
+          // Ignore transient DOM detaches while page renders
+        }
+      }
+      await page.waitForTimeout(400);
+    }
+    return null;
+  }
+
+  /**
    * Native, battle-tested Instagram Web posting engine
    */
   private async runNativeInstagramFlow(
@@ -130,15 +165,25 @@ export class InstagramNode implements IPlatformNode {
       throw new Error('Instagram session expired or not authenticated. Please reconnect your Instagram account.');
     }
 
-    // Step 1: Open Create Modal from sidebar
-    onProgress('[InstagramNode] Locating "Create" button on Instagram navigation...');
-    const createTrigger = page
-      .locator(
-        'svg[aria-label="New post"], svg[aria-label="منشور جديد"], [aria-label="New post"], [aria-label="منشور جديد"], [aria-label="Create"], [aria-label="إنشاء"], a:has-text("Create"), span:has-text("Create"), a:has-text("إنشاء"), span:has-text("إنشاء")'
-      )
-      .first();
+    // Step 1: Open Create Modal from sidebar (strict priority: exact icon/aria-label BEFORE nav link text)
+    onProgress('[InstagramNode] Locating visible "Create" button on Instagram navigation...');
+    const createTrigger = await this.findVisibleLocator(
+      page,
+      [
+        'svg[aria-label="New post"], svg[aria-label="منشور جديد"]',
+        '[aria-label="New post"], [aria-label="منشور جديد"]',
+        'nav [aria-label="Create"], nav [aria-label="إنشاء"]',
+        '[role="button"][aria-label="Create"], [role="button"][aria-label="إنشاء"]',
+        'nav a:has-text("Create"), nav a:has-text("إنشاء")',
+        'a[role="link"]:has-text("Create"), a[role="link"]:has-text("إنشاء")',
+      ],
+      15000
+    );
 
-    await createTrigger.waitFor({ state: 'visible', timeout: 15000 });
+    if (!createTrigger) {
+      throw new Error('Could not find a visible Instagram "Create / New post" button.');
+    }
+
     await createTrigger.click({ force: true });
     await page.waitForTimeout(1500);
 
@@ -168,8 +213,10 @@ export class InstagramNode implements IPlatformNode {
     await page.waitForTimeout(2000);
 
     // Step 2: Ensure Dialog is Open
-    const dialog = page.locator('div[role="dialog"]').first();
-    await dialog.waitFor({ state: 'visible', timeout: 15000 });
+    const dialog = await this.findVisibleLocator(page, ['div[role="dialog"]'], 15000);
+    if (!dialog) {
+      throw new Error('Instagram Create post dialog did not open.');
+    }
     onProgress('[InstagramNode] Create post dialog is active.');
 
     // Step 3: Inject Images into Instagram Dialog file input
@@ -181,33 +228,41 @@ export class InstagramNode implements IPlatformNode {
 
     // Step 4: First "Next" (Crop Screen -> Filter Screen)
     onProgress('[InstagramNode] Navigating past Crop screen (Next)...');
-    const nextBtn = page
-      .locator(
-        'div[role="dialog"] div[role="button"]:has-text("Next"), div[role="dialog"] button:has-text("Next"), div[role="dialog"] div[role="button"]:has-text("التالي"), div[role="dialog"] button:has-text("التالي")'
-      )
-      .first();
-
-    await nextBtn.waitFor({ state: 'visible', timeout: 12000 });
-    await nextBtn.click({ force: true });
+    const nextBtnSelectors = [
+      'div[role="dialog"] div[role="button"]:has-text("Next"), div[role="dialog"] button:has-text("Next")',
+      'div[role="dialog"] div[role="button"]:has-text("التالي"), div[role="dialog"] button:has-text("التالي")',
+    ];
+    const nextBtn1 = await this.findVisibleLocator(page, nextBtnSelectors, 12000);
+    if (!nextBtn1) {
+      throw new Error('Could not locate visible "Next" button on Crop screen.');
+    }
+    await nextBtn1.click({ force: true });
     await page.waitForTimeout(2500);
 
     // Step 5: Second "Next" (Filter Screen -> Caption Screen)
-    if (await nextBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+    const nextBtn2 = await this.findVisibleLocator(page, nextBtnSelectors, 4000);
+    if (nextBtn2) {
       onProgress('[InstagramNode] Navigating past Filter screen (Next)...');
-      await nextBtn.click({ force: true });
+      await nextBtn2.click({ force: true });
       await page.waitForTimeout(2500);
     }
 
     // Step 6: Caption Input
     if (content && content.trim()) {
       onProgress(`[InstagramNode] Entering post caption (${content.length} characters)...`);
-      const captionBox = page
-        .locator(
-          'div[role="dialog"] div[aria-label="Add a caption..."], div[role="dialog"] div[aria-label="Write a caption..."], div[role="dialog"] [aria-label*="caption"], div[role="dialog"] [aria-label*="شرح"], div[role="dialog"] div[role="textbox"]'
-        )
-        .first();
+      const captionBox = await this.findVisibleLocator(
+        page,
+        [
+          'div[role="dialog"] div[aria-label="Add a caption..."], div[role="dialog"] div[aria-label="Write a caption..."]',
+          'div[role="dialog"] [aria-label*="caption" i], div[role="dialog"] [aria-label*="شرح"]',
+          'div[role="dialog"] div[role="textbox"]',
+        ],
+        10000
+      );
 
-      await captionBox.waitFor({ state: 'visible', timeout: 10000 });
+      if (!captionBox) {
+        throw new Error('Could not locate visible Instagram caption textbox.');
+      }
       await captionBox.click({ force: true });
       await captionBox.focus();
       await page.waitForTimeout(400);
@@ -223,13 +278,18 @@ export class InstagramNode implements IPlatformNode {
 
     // Step 7: Click "Share" (Final submission)
     onProgress('[InstagramNode] Clicking "Share" to submit post...');
-    const shareBtn = page
-      .locator(
-        'div[role="dialog"] div[role="button"]:has-text("Share"), div[role="dialog"] button:has-text("Share"), div[role="dialog"] div[role="button"]:has-text("مشاركة"), div[role="dialog"] button:has-text("مشاركة")'
-      )
-      .first();
+    const shareBtn = await this.findVisibleLocator(
+      page,
+      [
+        'div[role="dialog"] div[role="button"]:has-text("Share"), div[role="dialog"] button:has-text("Share")',
+        'div[role="dialog"] div[role="button"]:has-text("مشاركة"), div[role="dialog"] button:has-text("مشاركة")',
+      ],
+      10000
+    );
 
-    await shareBtn.waitFor({ state: 'visible', timeout: 10000 });
+    if (!shareBtn) {
+      throw new Error('Could not locate visible Instagram "Share" button.');
+    }
     await shareBtn.click({ force: true });
 
     // Step 8: Wait for Post Confirmation
@@ -301,22 +361,25 @@ export class InstagramNode implements IPlatformNode {
         await page.waitForTimeout(3000);
       }
     } else if (action.action === 'click' && action.selector) {
-      const loc = page.locator(action.selector).first();
-      await loc.waitFor({ state: 'visible', timeout: 12000 });
+      const parts = action.selector.split(',').map((s) => s.trim()).filter(Boolean);
+      const loc = await this.findVisibleLocator(page, parts, 12000);
+      if (!loc) {
+        throw new Error(`No visible element found for macro click selector: ${action.selector}`);
+      }
       await loc.click({ force: true });
       await page.waitForTimeout(2000);
     } else if (action.action === 'type') {
       const textToType = content || action.value || '';
       if (!textToType.trim()) return;
 
-      const locator = page
-        .locator(
-          action.selector ||
-            'div[role="dialog"] div[aria-label="Write a caption..."], div[role="dialog"] [aria-label*="caption"], div[role="dialog"] [aria-label*="شرح"], div[role="dialog"] div[role="textbox"]'
-        )
-        .first();
-
-      await locator.waitFor({ state: 'visible', timeout: 12000 });
+      const rawSel =
+        action.selector ||
+        'div[role="dialog"] div[aria-label="Write a caption..."], div[role="dialog"] [aria-label*="caption"], div[role="dialog"] [aria-label*="شرح"], div[role="dialog"] div[role="textbox"]';
+      const parts = rawSel.split(',').map((s) => s.trim()).filter(Boolean);
+      const locator = await this.findVisibleLocator(page, parts, 12000);
+      if (!locator) {
+        throw new Error(`No visible element found for macro type selector: ${rawSel}`);
+      }
       await locator.click({ force: true });
       await locator.focus();
       await page.waitForTimeout(300);
