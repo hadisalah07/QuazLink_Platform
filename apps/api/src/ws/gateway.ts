@@ -321,7 +321,7 @@ export function setupWebSocketGateway(server: HttpServer) {
             console.log(`🤖 [WS] Received AI Healing request for job #${msg.jobId}`);
             try {
               const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-              const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
+              const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' });
 
               const prompt = `You are an expert Playwright automation agent. The automation is currently stuck trying to execute: "${msg.currentStep}".
               The error is: "${msg.error}".
@@ -370,7 +370,7 @@ export function setupWebSocketGateway(server: HttpServer) {
             try {
               const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
               const model = genAI.getGenerativeModel({ 
-                model: 'gemini-3.5-flash-lite',
+                model: 'gemini-3.8-flash',
                 generationConfig: { 
                   responseMimeType: "application/json",
                   responseSchema: {

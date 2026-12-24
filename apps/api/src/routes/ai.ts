@@ -5,7 +5,7 @@ import prisma from '../prisma';
 const router = Router();
 
 // Pinned official AI model per system architecture
-const AI_MODEL_NAME = 'gemini-3.5-flash-lite';
+const AI_MODEL_NAME = 'gemini-3.8-flash';
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 export interface DefaultPreset {
@@ -476,7 +476,7 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
         .replace(/{language}/gi, language) +
       buildOptionsPromptBlock(normalizedOpts);
 
-    // 3. Try Gemini Generation (Strictly gemini-3.5-flash-lite)
+    // 3. Try Gemini Generation (Strictly gemini-3.8-flash)
     if (process.env.GEMINI_API_KEY) {
       try {
         const model = genAI.getGenerativeModel({ model: AI_MODEL_NAME });
@@ -491,7 +491,7 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
         const response = await result.response;
         const copy = response.text()?.trim();
         if (copy) {
-          return res.json({ copy, source: 'gemini-3.5-flash-lite', presetKey });
+          return res.json({ copy, source: 'gemini-3.8-flash', presetKey });
         }
       } catch (geminiError: any) {
         console.warn(`⚠️ [AI Gateway] Gemini call failed (${geminiError.message}). Engaging smart fallback.`);

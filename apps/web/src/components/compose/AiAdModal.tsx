@@ -290,7 +290,7 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <span>AI Ad from Catalog</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 uppercase font-mono">
-                  gemini-3.5-flash-lite
+                  gemini-3.8-flash
                 </span>
               </h2>
               <p className="text-xs text-gray-400">
