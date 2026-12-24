@@ -2,6 +2,7 @@ import fs from 'fs';
 import { Page } from 'playwright';
 import { IPlatformNode, NodeExecutionParams, NodeExecutionResult } from './base-node';
 import { MacroCache, MacroAction } from '../macro-cache';
+import { captureInteractiveDomSnapshot, tryExecuteSnapshotAction } from '../dom-snapshot';
 
 const DEFAULT_TIKTOK_UPLOAD_URL = 'https://www.tiktok.com/tiktokstudio/upload';
 const FALLBACK_TIKTOK_UPLOAD_URL = 'https://www.tiktok.com/upload';
@@ -107,14 +108,17 @@ export class TikTokNode implements IPlatformNode {
     const MAX_STEPS = 15;
 
     while (stepIndex < MAX_STEPS) {
-      onProgress(`[TikTokNode:Driver] Step ${stepIndex + 1}: Taking screenshot and asking AI...`);
+      onProgress(`[TikTokNode:Driver] Step ${stepIndex + 1}: Capturing DOM snapshot & screenshot for AI...`);
+      const snapshot = await captureInteractiveDomSnapshot(page);
       const buffer = await page.screenshot({ type: 'jpeg', quality: 50 });
       const base64 = buffer.toString('base64');
 
-      const instruction = await requestDriverAction(base64, goal, stepIndex, history);
+      const instruction = await requestDriverAction(base64, goal, stepIndex, history, snapshot);
 
       onProgress(`[TikTokNode:Driver] AI Thought: ${instruction.thought || 'N/A'}`);
-      onProgress(`[TikTokNode:Driver] AI Action: ${instruction.action} ${instruction.selector || ''}`);
+      onProgress(
+        `[TikTokNode:Driver] AI Action: ${instruction.action}${instruction.elementIndex ? ` [#${instruction.elementIndex}]` : ''} ${instruction.selector || ''}`
+      );
 
       if (instruction.action === 'done') {
         history.push(instruction);
@@ -137,8 +141,11 @@ export class TikTokNode implements IPlatformNode {
       }
 
       try {
-        await this.executeActionOnPage(page, instruction, content, validMedia, onProgress);
-        history.push(instruction);
+        const snapExec = await tryExecuteSnapshotAction(page, instruction, snapshot, content, onProgress);
+        if (!snapExec.handled) {
+          await this.executeActionOnPage(page, instruction, content, validMedia, onProgress);
+        }
+        history.push({ ...instruction, selector: snapExec.resolvedSelector || instruction.selector });
       } catch (stepErr: any) {
         onProgress(`[TikTokNode:Driver] Action failed: ${stepErr.message}`);
         history.push({ ...instruction, error: stepErr.message });

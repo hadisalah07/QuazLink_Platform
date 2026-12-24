@@ -24,7 +24,7 @@ const HMAC_WINDOW_MS = 120_000;
 // Max time to wait for a cloud AI `job:heal_action` reply before failing the step. The server
 // has no healing deadline (and silently drops malformed heal requests), so without this the
 // single-slot queue could deadlock forever.
-const HEAL_TIMEOUT_MS = 45_000;
+const HEAL_TIMEOUT_MS = 65_000;
 // Reconnect backoff bounds (exponential + jitter, reset on a successful open).
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
@@ -354,7 +354,7 @@ export class RunnerWSClient {
             message: progressMsg,
           });
         },
-        async (screenshotBase64: string, goal: string, stepIndex: number, history: any[]) => {
+        async (screenshotBase64: string, goal: string, stepIndex: number, history: any[], domSnapshot?: any) => {
           // Capture the current socket so cleanup targets the right instance across reconnects.
           const ws = this.ws;
           if (!ws) {
@@ -400,6 +400,7 @@ export class RunnerWSClient {
               stepIndex,
               history,
               screenshot: screenshotBase64,
+              domSnapshot: domSnapshot || undefined,
             });
           });
         }

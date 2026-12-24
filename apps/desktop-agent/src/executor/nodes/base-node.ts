@@ -14,7 +14,8 @@ export interface NodeExecutionParams {
     screenshotBase64: string,
     goal: string,
     stepIndex: number,
-    history: any[]
+    history: any[],
+    domSnapshot?: any
   ) => Promise<any>;
 }
 

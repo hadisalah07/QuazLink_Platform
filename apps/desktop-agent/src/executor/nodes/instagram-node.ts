@@ -1,6 +1,7 @@
 import { Page } from 'playwright';
 import { IPlatformNode, NodeExecutionParams, NodeExecutionResult } from './base-node';
 import { MacroCache, MacroAction } from '../macro-cache';
+import { captureInteractiveDomSnapshot, tryExecuteSnapshotAction } from '../dom-snapshot';
 
 export class InstagramNode implements IPlatformNode {
   readonly platform = 'instagram';
@@ -65,14 +66,17 @@ export class InstagramNode implements IPlatformNode {
     const MAX_STEPS = 15;
 
     while (stepIndex < MAX_STEPS) {
-      onProgress(`[InstagramNode:Driver] Step ${stepIndex + 1}: Taking screenshot and asking AI...`);
+      onProgress(`[InstagramNode:Driver] Step ${stepIndex + 1}: Capturing DOM snapshot & screenshot for AI...`);
+      const snapshot = await captureInteractiveDomSnapshot(page);
       const buffer = await page.screenshot({ type: 'jpeg', quality: 50 });
       const base64 = buffer.toString('base64');
 
-      const instruction = await requestDriverAction(base64, goal, stepIndex, history);
+      const instruction = await requestDriverAction(base64, goal, stepIndex, history, snapshot);
 
       onProgress(`[InstagramNode:Driver] AI Thought: ${instruction.thought || 'N/A'}`);
-      onProgress(`[InstagramNode:Driver] AI Action: ${instruction.action} ${instruction.selector || ''}`);
+      onProgress(
+        `[InstagramNode:Driver] AI Action: ${instruction.action}${instruction.elementIndex ? ` [#${instruction.elementIndex}]` : ''} ${instruction.selector || ''}`
+      );
 
       if (instruction.action === 'done') {
         history.push(instruction);
@@ -98,8 +102,11 @@ export class InstagramNode implements IPlatformNode {
       }
 
       try {
-        await this.executeActionOnPage(page, instruction, content, images, onProgress);
-        history.push(instruction);
+        const snapExec = await tryExecuteSnapshotAction(page, instruction, snapshot, content, onProgress);
+        if (!snapExec.handled) {
+          await this.executeActionOnPage(page, instruction, content, images, onProgress);
+        }
+        history.push({ ...instruction, selector: snapExec.resolvedSelector || instruction.selector });
         stepIndex++;
       } catch (err: any) {
         onProgress(`[InstagramNode:Driver] Failed to execute AI action: ${err.message}`);

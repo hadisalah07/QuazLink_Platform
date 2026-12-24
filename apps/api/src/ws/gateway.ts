@@ -366,7 +366,10 @@ export function setupWebSocketGateway(server: HttpServer) {
             }
           }
           if (msg.type === 'job:request_driver_action' && typeof msg.screenshot === 'string') {
-            console.log(`🤖 [WS] Received AI Driver request for job #${msg.jobId} (Step ${msg.stepIndex})`);
+            const driverStart = Date.now();
+            const snap = msg.domSnapshot && typeof msg.domSnapshot === 'object' ? msg.domSnapshot : null;
+            const elemCount = Array.isArray(snap?.elements) ? snap.elements.length : 0;
+            console.log(`🤖 [WS] Received AI Driver request for job #${msg.jobId} (Step ${msg.stepIndex}, DOM elements: ${elemCount})`);
             try {
               const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
               const model = genAI.getGenerativeModel({ 
@@ -378,6 +381,9 @@ export function setupWebSocketGateway(server: HttpServer) {
                     properties: {
                       thought: { type: SchemaType.STRING },
                       action: { type: SchemaType.STRING },
+                      elementIndex: { type: SchemaType.INTEGER },
+                      x: { type: SchemaType.NUMBER },
+                      y: { type: SchemaType.NUMBER },
                       selector: { type: SchemaType.STRING },
                       value: { type: SchemaType.STRING },
                       reason: { type: SchemaType.STRING }
@@ -387,36 +393,73 @@ export function setupWebSocketGateway(server: HttpServer) {
                 }
               });
 
+              const domSection = snap
+                ? `\nLIVE INTERACTIVE DOM SNAPSHOT (URL: ${snap.url || 'unknown'}, Viewport: ${snap.viewport?.width || 1280}x${snap.viewport?.height || 800}):\n` +
+                  (Array.isArray(snap.dialogs) && snap.dialogs.length > 0
+                    ? `OPEN MODAL DIALOGS:\n${snap.dialogs.map((d: string, i: number) => `  [Dialog ${i + 1}] ${d}`).join('\n')}\n`
+                    : 'OPEN MODAL DIALOGS: none\n') +
+                  `VISIBLE INTERACTIVE ELEMENTS (prefer picking by elementIndex!):\n` +
+                  (Array.isArray(snap.elements)
+                    ? snap.elements
+                        .slice(0, 65)
+                        .map((e: any) => {
+                          const parts = [
+                            `[${e.index}]`,
+                            e.inDialog ? 'DIALOG' : '',
+                            e.tag,
+                            e.role ? `role=${e.role}` : '',
+                            e.type ? `type=${e.type}` : '',
+                            e.ariaLabel ? `aria-label="${e.ariaLabel}"` : '',
+                            e.placeholder ? `placeholder="${e.placeholder}"` : '',
+                            e.text ? `text="${e.text}"` : '',
+                            `pos=(${e.x},${e.y})`,
+                            `sel=${e.selector}`,
+                          ].filter(Boolean);
+                          return '  ' + parts.join(' ');
+                        })
+                        .join('\n')
+                    : '  (none)') +
+                  '\n'
+                : '\nLIVE INTERACTIVE DOM SNAPSHOT: not available (screenshot only).\n';
+
               const prompt = `You are an Autonomous AI Browser Driver. Your goal is to guide the browser to achieve the user's objective on a social media platform.
 Objective: "${msg.goal}"
 Current Step Index: ${msg.stepIndex}
 History of actions taken so far: ${JSON.stringify(msg.history)}
-
-Look at the screenshot of the browser. Figure out exactly what needs to be done NEXT to progress towards the objective.
-You must return ONLY a valid JSON object matching this schema (do NOT use markdown formatting, just raw JSON):
+${domSection}
+Look at BOTH the screenshot AND the LIVE INTERACTIVE DOM SNAPSHOT above.
+Return ONLY a valid JSON object matching this schema:
 {
-  "thought": "Briefly explain what you see and what your next move is, step by step.",
-  "action": "click" | "type" | "upload" | "wait" | "done" | "fail",
-  "selector": "CSS selector or text selector (e.g. 'text=\"Post\"') of the target element. Leave empty if action is 'wait', 'done' or 'fail'.",
+  "thought": "Briefly explain what you see (including any blocking dialog) and your next move.",
+  "action": "click" | "click_at" | "type" | "upload" | "wait" | "done" | "fail",
+  "elementIndex": 1,
+  "x": 0,
+  "y": 0,
+  "selector": "Best resilient selector from the snapshot (e.g. svg[aria-label=\"Post\"]).",
   "value": "The text to type if action is 'type', otherwise empty.",
   "reason": "If action is 'fail', explain why."
 }
 
 CRITICAL RULES:
-1. Playwright will execute the selector. Use resilient selectors based on roles, labels, or clear text. Never use dynamic obfuscated classes (e.g. 'x1i10hfl').
-2. WHATSAPP WEB STATUS RULES (CRITICAL):
-   - In WhatsApp Web, clicking 'My status' or 'حالتي' opens the STORY VIEWER for already-posted stories. NEVER click 'My status' or 'حالتي' to create a new status!
-   - To create a new status update on WhatsApp, ALWAYS click the Add Status button: 'button[aria-label="Add Status" i], button[aria-label*="Status" i]:has-text("ic-add-circle"), button[aria-label*="حالة" i], button:has-text("Click to add status update")'.
-   - When the popup menu appears, click 'button[role="menuitem"][aria-label*="Photos" i], button[role="menuitem"]:has-text("Photos & videos"), button:has-text("الصور ومقاطع الفيديو")' for images, or 'button[role="menuitem"]:has-text("Text"), button:has-text("نص")' for text.
-   - In the Status preview screen, write caption in 'div[aria-label="Add a caption" i], div[aria-placeholder="Add a caption" i], div[role="textbox"]', then click the send button: 'span[data-icon="wds-ic-send-filled"], div:has(span[data-icon="wds-ic-send-filled"]), div[aria-label*="Send" i], button[aria-label*="Send" i]'.
-3. The social media interface may be in English or Arabic. Support both languages:
-   - To open composer: use 'div[role="button"]:has-text("What\'s on your mind"), div[role="button"]:has-text("بما تفكر"), div[role="button"]:has-text("بم تفكر")'
-   - To write text: return action "type" with selector '[contenteditable="true"][role="textbox"], div[role="dialog"] div[role="textbox"]'
-   - To attach images: if photo button is visible, click it, or if file input exists, return action "upload" with selector 'input[type="file"][accept*="image"]'
-   - To publish post: use 'div[role="dialog"] div[aria-label="Post"][role="button"], div[role="dialog"] div[aria-label="نشر"][role="button"], div[role="dialog"] div[aria-label="Post"], div[role="dialog"] div[aria-label="نشر"]'
-4. If the goal is fully achieved (e.g., the post is published and the dialog has closed), return action "done".
-5. If you need to type text, return action "type".
-6. If the page is still loading, connecting, showing a spinner/progress bar, or decrypting history, return action "wait". Do NOT fail when page is loading.`;
+1. PREFERRED: Pick the exact element from the DOM snapshot by setting "elementIndex" (integer) AND copying its "selector"! That guarantees Playwright clicks the exact visible element without hidden-duplicate errors.
+2. If you need to click a spot visible only in the screenshot and missing from the snapshot, use action "click_at" with pixel coordinates "x" and "y".
+3. Never use obfuscated classes (e.g. 'x1i10hfl').
+4. INSTAGRAM RULES:
+   - First dismiss any "Turn on Notifications" or "Save your login info" dialog by clicking "Not Now" / "ليس الآن" (it will appear tagged DIALOG at the top of the snapshot).
+   - To open the Create Post modal, look for svg[aria-label="Post"], svg[aria-label="New post"], or aria-label="Create" in the left navigation rail (pos x < 100). Note: Instagram 2026 renamed "New post" to "Post"!
+   - If a submenu pops up, click "Post" / "منشور".
+   - Upload media using the input[type="file"] element inside the dialog.
+   - Click "Next" / "التالي" twice (Crop -> Filter -> Caption).
+   - Type caption into the caption textbox inside the dialog, then click "Share" / "مشاركة".
+5. WHATSAPP WEB STATUS RULES (CRITICAL):
+   - NEVER click 'My status' or 'حالتي' to create a new status (that opens the viewer).
+   - Click Add Status button ('button[aria-label="Add Status" i]' / 'button[aria-label*="حالة" i]').
+   - Then choose 'Photos & videos' / 'الصور ومقاطع الفيديو' for images, or 'Text' / 'نص' for text.
+   - Type caption and click the send icon.
+6. FACEBOOK RULES (English & Arabic):
+   - Open composer ('What's on your mind' / 'بما تفكر' / 'بم تفكر'), attach image via input[type="file"], type text, click Post / نشر.
+7. If goal is fully achieved (post published and modal closed), return action "done".
+8. If page is still loading/spinning, return action "wait".`;
 
               const imageParts = [
                 {
@@ -430,6 +473,7 @@ CRITICAL RULES:
               const result = await model.generateContent([prompt, ...imageParts]);
               const response = await result.response;
               const text = response.text().replace(/```json/gi, '').replace(/```/g, '').trim();
+              console.log(`✅ [WS] AI Driver replied for #${msg.jobId} step ${msg.stepIndex} in ${Date.now() - driverStart}ms`);
               
               let aiInstruction;
               try {
@@ -445,7 +489,7 @@ CRITICAL RULES:
                 instruction: aiInstruction
               }));
             } catch (err: any) {
-              console.error('❌ AI Driver failed:', err.message);
+              console.error(`❌ AI Driver failed after ${Date.now() - driverStart}ms:`, err.message);
               ws.send(JSON.stringify({
                 type: 'job:driver_action',
                 jobId: msg.jobId,

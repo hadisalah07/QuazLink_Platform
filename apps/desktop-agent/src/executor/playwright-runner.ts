@@ -77,7 +77,13 @@ export class PlaywrightRunner {
     jobData: any,
     otaSelectors: any,
     onProgressCallback: (msg: string) => void,
-    requestDriverAction?: (screenshotBase64: string, goal: string, stepIndex: number, history: any[]) => Promise<any>
+    requestDriverAction?: (
+      screenshotBase64: string,
+      goal: string,
+      stepIndex: number,
+      history: any[],
+      domSnapshot?: any
+    ) => Promise<any>
   ): Promise<ExecutionResult> {
     const onProgress = (msg: string) => {
       this.debugLog(msg);
