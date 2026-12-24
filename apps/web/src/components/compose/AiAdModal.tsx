@@ -36,7 +36,21 @@ import {
   type Catalog,
   type Product,
   type AiAdPreset,
+  type AdCopyOptions,
 } from "@/lib/api";
+
+const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
+  includePrice: true,
+  includeHashtags: true,
+  includeEmojis: true,
+  includeBullets: true,
+  includeShippingCod: true,
+  includeCta: true,
+  includeUrgency: false,
+  length: "medium",
+};
+
+const COPY_OPTIONS_STORAGE_KEY = "quazlink_ai_ad_copy_options_v1";
 
 interface AiAdModalProps {
   isOpen: boolean;
@@ -82,6 +96,38 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
   // Quick refinement customized input state
   const [showCustomRefinement, setShowCustomRefinement] = React.useState(false);
   const [customRefinementText, setCustomRefinementText] = React.useState("");
+
+  // Persisted Description Style & Content Settings (Toggleable labels)
+  const [copyOptions, setCopyOptions] = React.useState<Required<AdCopyOptions>>(DEFAULT_COPY_OPTIONS);
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem(COPY_OPTIONS_STORAGE_KEY);
+      if (saved) {
+        setCopyOptions({ ...DEFAULT_COPY_OPTIONS, ...JSON.parse(saved) });
+      }
+    } catch {}
+  }, []);
+
+  const toggleCopyOption = (key: Exclude<keyof AdCopyOptions, "length">) => {
+    setCopyOptions((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(COPY_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const setCopyLength = (length: "short" | "medium" | "detailed") => {
+    setCopyOptions((prev) => {
+      const next = { ...prev, length };
+      try {
+        localStorage.setItem(COPY_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Load catalogs and presets on mount
   React.useEffect(() => {
@@ -159,6 +205,7 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
         product: selectedProduct,
         presetKey: activePresetKey,
         customPrompt: promptToSend,
+        options: copyOptions,
       });
 
       setAdCopy(res.copy);
@@ -416,6 +463,76 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
                         </div>
                       </div>
                       {isActive && <div className="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></div>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Description Style & Content Labels */}
+            <div className="space-y-2.5 pt-2 border-t border-white/10">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+                  {isAr ? "إعدادات ومحتوى الوصف" : "Description Content Settings"}
+                </span>
+                <span className="text-[10px] text-gray-500">
+                  {isAr ? "تُحفظ تلقائياً" : "Auto-saved"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  { key: "includePrice", icon: "💰", ar: "السعر", en: "Price" },
+                  { key: "includeHashtags", icon: "#", ar: "هاشتاجات", en: "Hashtags" },
+                  { key: "includeEmojis", icon: "✨", ar: "إيموجيز", en: "Emojis" },
+                  { key: "includeBullets", icon: "•", ar: "نقاط مميزات", en: "Bullets" },
+                  { key: "includeShippingCod", icon: "🚚", ar: "شحن ومعاينة", en: "Shipping & COD" },
+                  { key: "includeCta", icon: "📩", ar: "دعوة للطلب", en: "CTA" },
+                  { key: "includeUrgency", icon: "🔥", ar: "عرض محدود", en: "Urgency" },
+                ] as const).map((item) => {
+                  const active = copyOptions[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => toggleCopyOption(item.key)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                        active
+                          ? "bg-cyan-500/15 border-cyan-500/50 text-cyan-200 shadow-[0_0_10px_rgba(34,211,238,0.18)]"
+                          : "bg-white/[0.03] border-white/10 text-gray-400 hover:text-gray-200 hover:border-white/20"
+                      }`}
+                    >
+                      <span>{item.icon}</span>
+                      <span>{isAr ? item.ar : item.en}</span>
+                      {active && <Check className="w-3 h-3 text-cyan-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] text-gray-400 mr-1">
+                  {isAr ? "الطول:" : "Length:"}
+                </span>
+                {([
+                  { value: "short", ar: "قصير", en: "Short" },
+                  { value: "medium", ar: "متوسط", en: "Medium" },
+                  { value: "detailed", ar: "مفصل", en: "Detailed" },
+                ] as const).map((len) => {
+                  const active = copyOptions.length === len.value;
+                  return (
+                    <button
+                      key={len.value}
+                      type="button"
+                      onClick={() => setCopyLength(len.value)}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                        active
+                          ? "bg-purple-500/20 border-purple-500/50 text-purple-200"
+                          : "bg-white/[0.03] border-white/10 text-gray-500 hover:text-gray-300"
+                      }`}
+                    >
+                      {isAr ? len.ar : len.en}
                     </button>
                   );
                 })}

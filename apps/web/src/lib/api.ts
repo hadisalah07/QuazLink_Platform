@@ -261,12 +261,24 @@ export interface AiAdPreset {
   isCustomized?: boolean;
 }
 
+export interface AdCopyOptions {
+  includePrice?: boolean;
+  includeHashtags?: boolean;
+  includeEmojis?: boolean;
+  includeBullets?: boolean;
+  includeShippingCod?: boolean;
+  includeCta?: boolean;
+  includeUrgency?: boolean;
+  length?: "short" | "medium" | "detailed";
+}
+
 export interface GenerateAdInput {
   product: Product;
   presetKey?: string;
   customPrompt?: string;
   tone?: string;
   language?: string;
+  options?: AdCopyOptions;
 }
 
 export interface GenerateAdResponse {

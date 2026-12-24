@@ -110,79 +110,241 @@ export const DEFAULT_PRESETS: DefaultPreset[] = [
   },
 ];
 
+// Helper: Build relevant hashtags from product title
+function buildProductHashtags(title: string): string {
+  const cleanTitle = (title || '')
+    .replace(/^[\s/\\-]+|[\s/\\-]+$/g, '')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .trim();
+  const words = cleanTitle
+    .split(/\s+/)
+    .filter((w) => w.length >= 2)
+    .slice(0, 3);
+  const tags: string[] = [];
+  if (words.length >= 2) {
+    tags.push(`#${words.slice(0, 2).join('_')}`);
+  }
+  for (const w of words) {
+    const t = `#${w}`;
+    if (!tags.includes(t)) tags.push(t);
+  }
+  for (const generic of ['#عروض_مصر', '#تسوق_اونلاين', '#أفضل_سعر', '#شحن_سريع']) {
+    if (tags.length >= 6) break;
+    if (!tags.includes(generic)) tags.push(generic);
+  }
+  return tags.join(' ');
+}
+
+export interface AdCopyOptions {
+  includePrice?: boolean;
+  includeHashtags?: boolean;
+  includeEmojis?: boolean;
+  includeBullets?: boolean;
+  includeShippingCod?: boolean;
+  includeCta?: boolean;
+  includeUrgency?: boolean;
+  length?: 'short' | 'medium' | 'detailed';
+}
+
+function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOptions> {
+  return {
+    includePrice: raw?.includePrice !== false,
+    includeHashtags: raw?.includeHashtags !== false,
+    includeEmojis: raw?.includeEmojis !== false,
+    includeBullets: raw?.includeBullets !== false,
+    includeShippingCod: raw?.includeShippingCod !== false,
+    includeCta: raw?.includeCta !== false,
+    includeUrgency: raw?.includeUrgency === true,
+    length:
+      raw?.length === 'short' || raw?.length === 'detailed'
+        ? raw.length
+        : 'medium',
+  };
+}
+
+function buildOptionsPromptBlock(opts: Required<AdCopyOptions>): string {
+  const rules: string[] = [];
+  rules.push(
+    opts.includePrice
+      ? '- السعر: يجب ذكر السعر بوضوح داخل الإعلان.'
+      : '- السعر: ممنوع تماماً ذكر أي سعر أو أرقام أسعار داخل الإعلان.'
+  );
+  rules.push(
+    opts.includeHashtags
+      ? '- الهاشتاجات: أضف في نهاية الإعلان 4 إلى 6 هاشتاجات عربية مناسبة ورائجة للمنتج.'
+      : '- الهاشتاجات: ممنوع إضافة أي هاشتاجات (#) في الإعلان.'
+  );
+  rules.push(
+    opts.includeEmojis
+      ? '- الإيموجيز: استخدم إيموجيز مناسبة ومنظمة لتحسين القراءة.'
+      : '- الإيموجيز: ممنوع تماماً استخدام أي إيموجيز؛ اكتب نصاً فقط بدون رموز تعبيرية.'
+  );
+  rules.push(
+    opts.includeBullets
+      ? '- التنسيق: اعرض أهم المميزات في شكل نقاط واضحة وسريعة القراءة.'
+      : '- التنسيق: اكتب الإعلان في فقرات سلسة بدون نقاط تعداد.'
+  );
+  rules.push(
+    opts.includeShippingCod
+      ? '- الشحن والضمان: اذكر ميزة الشحن السريع والمعاينة قبل الاستلام والدفع عند الاستلام.'
+      : '- الشحن والضمان: لا تذكر تفاصيل الشحن أو المعاينة أو الدفع عند الاستلام.'
+  );
+  rules.push(
+    opts.includeCta
+      ? '- الدعوة للطلب (CTA): اختم بدعوة واضحة ومباشرة للطلب أو إرسال رسالة.'
+      : '- الدعوة للطلب (CTA): بدون جملة طلب أو تواصل في النهاية.'
+  );
+  if (opts.includeUrgency) {
+    rules.push('- الاستعجال (FOMO): أضف إحساساً بعرض محدود والكمية محدودة لتحفيز الشراء الفوري.');
+  }
+  if (opts.length === 'short') {
+    rules.push('- الطول: قصير جداً ومختصر في 2 إلى 4 سطور فقط.');
+  } else if (opts.length === 'detailed') {
+    rules.push('- الطول: مفصل وشامل يوضح كل المواصفات والقيمة والفوائد بشكل وافٍ.');
+  } else {
+    rules.push('- الطول: متوسط ومتوازن ومريح للقراءة السريعة على الموبايل.');
+  }
+
+  return `\n\n[إعدادات وتفضيلات أسلوب الكتابة الإلزامية — التزم بها حرفياً 100%]:\n${rules.join('\n')}`;
+}
+
+function stripEmojis(text: string): string {
+  return text
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +\n/g, '\n')
+    .trim();
+}
+
 // Helper: Smart Rule-Based Copy Fallback (Zero-latency fallback)
-function generateDirectResponseFallback(product: any, presetKey: string): string {
-  const title = product.title || 'منتج مميز';
+function generateDirectResponseFallback(
+  product: any,
+  presetKey: string,
+  rawOptions?: AdCopyOptions
+): string {
+  const opts = normalizeCopyOptions(rawOptions);
+  const title = (product.title || 'منتج مميز').replace(/^[\s/\\]+/, '').trim() || 'منتج مميز';
   const price = `${product.price || ''} ${product.currency || 'EGP'}`.trim();
   const desc = product.description || 'خامات عالية الجودة وتصميم عصري عملي مناسب للاستخدام اليومي.';
+  const e = (emoji: string) => (opts.includeEmojis ? `${emoji} ` : '');
 
-  switch (presetKey) {
-    case 'tiktok_reels':
-      return `🎬 سكريبت ريلز سريع لـ ${title} 🚀
+  const lines: string[] = [];
 
-⏱️ [0-3 ثواني]: لو بتدور على أعلى جودة وأفضل سعر، الفيديو ده معمول ليك بالظبط!
-🎥 [4-15 ثانية]: شوف معانا ${title} على الطبيعة.. ${desc}.. سهولة، عملية، وشياكة مفيش زيها.
-⚡ [16-25 ثانية]: وسعر القطعة النهاردة بـ ${price} فقط! خصم خاص لفترة محدودة جداً.
-🛒 [26-30 ثانية]: اطلب دلوقتي من الرابط أو ابعتلنا رسالة خاصة قبل ما الكمية تخلص!`;
+  if (presetKey === 'tiktok_reels') {
+    lines.push(`${e('🎬')}سكريبت ريلز سريع لـ ${title}`);
+    if (opts.length === 'short') {
+      lines.push(`${e('⚡')}${desc}`);
+      if (opts.includePrice) lines.push(`${e('💰')}السعر: ${price} فقط!`);
+    } else {
+      lines.push('');
+      lines.push(`${e('⏱️')}[0-3 ثواني]: لو بتدور على أعلى جودة وأفضل اختيار، الفيديو ده معمول ليك بالظبط!`);
+      lines.push(`${e('🎥')}[4-15 ثانية]: شوف معانا ${title} على الطبيعة.. ${desc}`);
+      if (opts.includePrice) {
+        lines.push(`${e('⚡')}[16-25 ثانية]: وسعر القطعة النهاردة بـ ${price} فقط!`);
+      }
+      if (opts.includeUrgency) {
+        lines.push(`${e('🔥')}الكمية محدودة جداً لفترة قصيرة!`);
+      }
+      if (opts.includeCta) {
+        lines.push(`${e('🛒')}[26-30 ثانية]: اطلب دلوقتي من الرابط أو ابعتلنا رسالة خاصة!`);
+      }
+    }
+  } else if (presetKey === 'whatsapp_direct') {
+    lines.push(`أهلاً بحضرتك يا فندم! ${e('🌟')}`);
+    lines.push(`بخصوص استفسارك عن *${title}*:`);
+    lines.push('');
+    if (opts.length !== 'short') {
+      lines.push(`${e('✨')}*أهم المواصفات:*`);
+    }
+    lines.push(desc);
+    if (opts.includePrice) {
+      lines.push('');
+      lines.push(`${e('💰')}*السعر:* ${price} فقط!`);
+    }
+    if (opts.includeShippingCod) {
+      lines.push(`${e('🚚')}*الشحن:* متاح شحن سريع لجميع المحافظات.`);
+      lines.push(`${e('🛡️')}*الضمان:* الدفع عند الاستلام مع إمكانية المعاينة قبل الدفع.`);
+    }
+    if (opts.includeUrgency) {
+      lines.push(`${e('🔥')}الكمية المتاحة محدودة جداً بأسبقية الحجز.`);
+    }
+    if (opts.includeCta) {
+      lines.push('');
+      lines.push(
+        opts.length === 'short'
+          ? 'لتأكيد الأوردر ابعتلنا الاسم والموبايل والعنوان.'
+          : 'لتأكيد الأوردر برجاء إرسال:\n1. الاسم:\n2. رقم الموبايل:\n3. العنوان بالتفصيل:'
+      );
+    }
+  } else {
+    // fb_ig_feed, flash_sale, b2b_wholesale, default
+    if (presetKey === 'flash_sale' || opts.includeUrgency) {
+      lines.push(`${e('🔥')}عرض خاص وكمية محدودة جداً! ${e('⏳')}`);
+    } else if (presetKey === 'b2b_wholesale') {
+      lines.push(`${e('📢')}لتجار التجزئة وأصحاب المحلات والمسوقين أونلاين ${e('💼')}`);
+    } else {
+      lines.push(`${e('✨')}الحل الأمثل اللي بتدور عليه وصل!`);
+    }
 
-    case 'whatsapp_direct':
-      return `أهلاً بحضرتك يا فندم! 🌟
-بخصوص استفسارك عن *${title}*:
+    if (opts.length === 'short') {
+      lines.push(`*${title}* — ${desc}`);
+      if (opts.includePrice) lines.push(`${e('💰')}السعر: ${price} فقط!`);
+      if (opts.includeShippingCod) lines.push(`${e('🚚')}شحن سريع + معاينة قبل الاستلام.`);
+      if (opts.includeCta) lines.push(`${e('📩')}ابعتلنا رسالة للطلب الفوري!`);
+    } else {
+      lines.push('');
+      lines.push(`بنقدملك *${title}* بجودة استثنائية وأداء لا غنى عنه! ${e('💎')}`);
+      lines.push('');
+      lines.push(`${e('🌟')}*ليه تختاره؟*`);
+      lines.push(desc);
 
-✨ *أهم المواصفات:*
-${desc}
+      if (opts.includePrice) {
+        lines.push('');
+        lines.push(`${e('💰')}*السعر:* ${price} فقط!`);
+      }
 
-💰 *السعر:* ${price} فقط!
-🚚 *الشحن:* متاح شحن سريع لجميع المحافظات.
-🛡️ *الضمان:* الدفع عند الاستلام مع إمكانية المعاينة قبل الدفع لضمان رضاك التام.
+      if (opts.includeShippingCod) {
+        lines.push('');
+        if (opts.includeBullets) {
+          lines.push(`${e('🛡️')}*مميزاتنا:*`);
+          lines.push('- معاينة قبل الاستلام لراحتك التامة.');
+          lines.push('- دفع عند الاستلام.');
+          lines.push('- توصيل سريع لحد باب البيت.');
+        } else {
+          lines.push(`${e('🛡️')}معاينة قبل الاستلام ودفع عند الاستلام مع توصيل سريع لحد باب البيت.`);
+        }
+      }
 
-لتأكيد الأوردر برجاء إرسال:
-1. الاسم:
-2. رقم الموبايل:
-3. العنوان بالتفصيل:`;
+      if (opts.length === 'detailed' && presetKey === 'b2b_wholesale') {
+        lines.push('');
+        lines.push(`${e('🔹')}منتج سريع البيع ومضمون الإقبال ومتوفر بكميات للمحلات والمتاجر الإلكترونية بهامش ربح ممتاز.`);
+      } else if (opts.length === 'detailed') {
+        lines.push('');
+        lines.push(`${e('⭐')}اختيار عملي وشيك يجمع بين الجودة العالية والتفاصيل الراقية التي تناسب ذوقك.`);
+      }
 
-    case 'flash_sale':
-      return `🔥 عرض قنبلة وخصم حصري لفترة محدودة جداً! ⏳
+      if (opts.includeUrgency) {
+        lines.push('');
+        lines.push(`${e('⚠️')}الكمية محدودة جداً بأسبقية الحجز — الحق العرض قبل النفاد!`);
+      }
 
-المنتج الأكثر طلباً: *${title}*
-سعر العرض الخاص اليوم: *${price}* فقط! 🏷️
-
-${desc}
-
-⚠️ الكمية محدودة جداً بأسبقية الحجز!
-✅ الدفع عند الاستلام بعد المعاينة والتأكد من الجودة.
-🚚 الشحن متوفر لباب بيتك أينما كنت.
-
-👈 اطلب الآن قبل انتهاء العرض أو نفاذ الكمية! ابعتلنا رسالة فوراً 📩`;
-
-    case 'b2b_wholesale':
-      return `📢 لتجار التجزئة وأصحاب المحلات والمسوقين أونلاين 💼
-متاح حالياً جملة للطلب الفوري: *${title}*
-
-🔹 منتج سريع البيع ومضمون الإقبال والطلب.
-🔹 متوفر بكميات للمحلات والمتاجر الإلكترونية بأسعار تنافسية بهامش ربح ممتاز.
-🔹 شحن وتوصيل فوري لجميع محافظات مصر.
-🔹 سعر القطعة في العرض: ${price} (يوجد خصم إضافي للكميات الكبيرة).
-
-للطلب واستلام لستة أسعار الجملة، تواصل معنا على الخاص أو واتساب 🤝`;
-
-    case 'fb_ig_feed':
-    default:
-      return `✨ الحل الأمثل اللي بتدور عليه وصل! ✨
-
-بنقدملك *${title}* بجودة استثنائية وأداء لا غنى عنه! 💎
-
-🌟 *ليه تختاره؟*
-${desc}
-
-💰 *السعر:* ${price} فقط!
-🛡️ *مميزاتنا:*
-- معاينة قبل الاستلام لراحتك التامة.
-- دفع عند الاستلام.
-- توصيل سريع لحد باب البيت.
-
-📩 للطلب الفوري: ابعتلنا رسالة على الصفحة أو سيب تعليق بـ "تفاصيل" وهنتواصل معاك فوراً! 🚀`;
+      if (opts.includeCta) {
+        lines.push('');
+        lines.push(`${e('📩')}للطلب الفوري: ابعتلنا رسالة على الصفحة أو سيب تعليق بـ "تفاصيل" وهنتواصل معاك فوراً!`);
+      }
+    }
   }
+
+  if (opts.includeHashtags) {
+    lines.push('');
+    lines.push(buildProductHashtags(title));
+  }
+
+  let output = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!opts.includeEmojis) {
+    output = stripEmojis(output);
+  }
+  return output;
 }
 
 // ── GET /api/ai/presets ──────────────────────────────────────────────
@@ -271,7 +433,10 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
       customPrompt,
       tone = 'Egyptian Commercial',
       language = 'Arabic',
+      options,
     } = req.body;
+
+    const normalizedOpts = normalizeCopyOptions(options);
 
     if (!product || !product.title) {
       return res.status(400).json({ error: 'Product title and data are required' });
@@ -301,13 +466,15 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
     const priceVal = `${product.price || ''} ${product.currency || 'EGP'}`.trim();
     const descVal = product.description || 'عالي الجودة وتصميم مميز';
 
-    const interpolatedPrompt = systemPrompt
-      .replace(/{title}/gi, titleVal)
-      .replace(/{product_name}/gi, titleVal)
-      .replace(/{price}/gi, priceVal)
-      .replace(/{description}/gi, descVal)
-      .replace(/{tone}/gi, tone)
-      .replace(/{language}/gi, language);
+    const interpolatedPrompt =
+      systemPrompt
+        .replace(/{title}/gi, titleVal)
+        .replace(/{product_name}/gi, titleVal)
+        .replace(/{price}/gi, priceVal)
+        .replace(/{description}/gi, descVal)
+        .replace(/{tone}/gi, tone)
+        .replace(/{language}/gi, language) +
+      buildOptionsPromptBlock(normalizedOpts);
 
     // 3. Try Gemini Generation (Strictly gemini-3.5-flash-lite)
     if (process.env.GEMINI_API_KEY) {
@@ -332,7 +499,7 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
     }
 
     // 4. Zero-Latency High-Converting Direct Response Engine Fallback
-    const fallbackCopy = generateDirectResponseFallback(product, presetKey);
+    const fallbackCopy = generateDirectResponseFallback(product, presetKey, normalizedOpts);
     res.json({ copy: fallbackCopy, source: 'smart-fallback', presetKey });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
