@@ -315,7 +315,36 @@ export class WhatsAppNode implements IPlatformNode {
         onProgress(`🚫 ${err}`);
         throw new Error(err);
       }
-      throw new Error(`Failed to locate WhatsApp chat input for +${phoneNumber}.`);
+
+      // Single clean retry navigation in case WhatsApp Web dropped the deep-link during slow load
+      onProgress(`[WhatsAppNode:Direct] Chat input not visible yet. Retrying navigation once for +${phoneNumber}...`);
+      await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+      await page.waitForTimeout(3500);
+      await this.waitForWhatsAppReady(page, onProgress);
+
+      notOnWa = await checkNotOnWhatsAppDialog();
+      if (notOnWa.detected) {
+        const entry = this.whatsapplessStore.addWhatsappless(phoneNumber, notOnWa.message);
+        const expiryDate = new Date(entry.expiresAt).toLocaleDateString();
+        const err = `[WHATSAPPLESS] Phone number +${phoneNumber} is not on WhatsApp. Added to whatsappless list (Valid for 1 month until ${expiryDate}).`;
+        onProgress(`🚫 ${err}`);
+        throw new Error(err);
+      }
+
+      let retryFound = null;
+      for (const sel of chatInputSelectors) {
+        const loc = page.locator(sel).first();
+        if (await loc.isVisible({ timeout: 5000 }).catch(() => false)) {
+          retryFound = loc;
+          break;
+        }
+      }
+      if (retryFound) {
+        chatInput = retryFound;
+        onProgress(`[WhatsAppNode:Direct] Chat input located on retry for +${phoneNumber}!`);
+      } else {
+        throw new Error(`Failed to locate WhatsApp chat input for +${phoneNumber}.`);
+      }
     }
 
     // Snapshot outgoing bubbles before sending so we can reliably verify the new bubble afterwards
@@ -1077,6 +1106,39 @@ export class WhatsAppNode implements IPlatformNode {
    */
   private async dismissBlockingModals(page: Page, onProgress?: (msg: string) => void): Promise<void> {
     try {
+      // NEVER dismiss WhatsApp's own "Starting chat..." loader or "isn't on WhatsApp" alert dialogs!
+      const dialogState = await page.evaluate(() => {
+        const d = document.querySelector('div[role="dialog"][aria-modal="true"], div[data-animate-modal-popup="true"], div[role="dialog"]');
+        if (!d) return { present: false, protected: false, text: '' };
+        const text = (d.textContent || '').trim();
+        const lower = text.toLowerCase();
+        const isStartingChat =
+          lower.includes('starting chat') ||
+          lower.includes('opening chat') ||
+          lower.includes('loading chat') ||
+          text.includes('جاري بدء') ||
+          text.includes('جارٍ بدء') ||
+          text.includes('بدء الدردشة') ||
+          text.includes('جارٍ الفتح') ||
+          text.includes('جاري الفتح');
+        const isNotOnWa =
+          lower.includes("isn't on whatsapp") ||
+          lower.includes('not on whatsapp') ||
+          lower.includes('is not on whatsapp') ||
+          lower.includes('phone number shared via url is invalid') ||
+          lower.includes('invalid phone number') ||
+          text.includes('غير مسجل في واتساب') ||
+          text.includes('ليس لديه حساب على واتساب') ||
+          text.includes('ليس مسجلاً في واتساب') ||
+          text.includes('رقم الهاتف الذي تمت مشاركته عبر');
+        return { present: true, protected: isStartingChat || isNotOnWa, text: text.slice(0, 120) };
+      }).catch(() => ({ present: false, protected: false, text: '' }));
+
+      if (dialogState.present && dialogState.protected) {
+        if (onProgress) onProgress('[WhatsAppNode] Protected WhatsApp chat/validation dialog detected — leaving open.');
+        return;
+      }
+
       const modalButtons = [
         'div[role="dialog"] button:has-text("Continue")',
         'div[role="dialog"] button:has-text("متابعة")',
