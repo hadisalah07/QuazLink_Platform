@@ -270,6 +270,7 @@ export interface AdCopyOptions {
   includeCta?: boolean;
   includeUrgency?: boolean;
   length?: "short" | "medium" | "detailed";
+  fixedHashtags?: string;
 }
 
 export interface GenerateAdInput {

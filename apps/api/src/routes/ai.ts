@@ -110,8 +110,38 @@ export const DEFAULT_PRESETS: DefaultPreset[] = [
   },
 ];
 
+// Helper: Normalize user-entered fixed/brand hashtags
+function parseFixedHashtags(raw?: string): string[] {
+  if (!raw || typeof raw !== 'string') return [];
+  const tokens = raw
+    .split(/[\s,،;|]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const tok of tokens) {
+    const clean = tok.replace(/^#+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '');
+    if (!clean) continue;
+    const tag = `#${clean}`;
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(tag);
+    }
+  }
+  return out;
+}
+
+function ensureFixedHashtags(copy: string, fixedTags: string[]): string {
+  if (!fixedTags.length) return copy;
+  const lowerCopy = copy.toLowerCase();
+  const missing = fixedTags.filter((t) => !lowerCopy.includes(t.toLowerCase()));
+  if (!missing.length) return copy;
+  return `${copy.trim()}\n\n${missing.join(' ')}`.trim();
+}
+
 // Helper: Build relevant hashtags from product title
-function buildProductHashtags(title: string): string {
+function buildProductHashtags(title: string, fixedTags: string[] = []): string {
   const cleanTitle = (title || '')
     .replace(/^[\s/\\-]+|[\s/\\-]+$/g, '')
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
@@ -121,16 +151,27 @@ function buildProductHashtags(title: string): string {
     .filter((w) => w.length >= 2)
     .slice(0, 3);
   const tags: string[] = [];
+  const seen = new Set<string>();
+  const addTag = (t: string) => {
+    const k = t.toLowerCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      tags.push(t);
+    }
+  };
+  for (const ft of fixedTags) addTag(ft);
   if (words.length >= 2) {
-    tags.push(`#${words.slice(0, 2).join('_')}`);
+    addTag(`#${words.slice(0, 2).join('_')}`);
   }
   for (const w of words) {
-    const t = `#${w}`;
-    if (!tags.includes(t)) tags.push(t);
+    addTag(`#${w}`);
   }
+  let addedDynamic = 0;
   for (const generic of ['#عروض_مصر', '#تسوق_اونلاين', '#أفضل_سعر', '#شحن_سريع']) {
-    if (tags.length >= 6) break;
-    if (!tags.includes(generic)) tags.push(generic);
+    if (addedDynamic >= 4 && tags.length >= fixedTags.length + 4) break;
+    const before = tags.length;
+    addTag(generic);
+    if (tags.length > before) addedDynamic++;
   }
   return tags.join(' ');
 }
@@ -144,6 +185,7 @@ export interface AdCopyOptions {
   includeCta?: boolean;
   includeUrgency?: boolean;
   length?: 'short' | 'medium' | 'detailed';
+  fixedHashtags?: string;
 }
 
 function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOptions> {
@@ -159,21 +201,33 @@ function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOptions> {
       raw?.length === 'short' || raw?.length === 'detailed'
         ? raw.length
         : 'medium',
+    fixedHashtags: typeof raw?.fixedHashtags === 'string' ? raw.fixedHashtags.trim() : '',
   };
 }
 
 function buildOptionsPromptBlock(opts: Required<AdCopyOptions>): string {
+  const fixedTags = parseFixedHashtags(opts.fixedHashtags);
   const rules: string[] = [];
   rules.push(
     opts.includePrice
       ? '- السعر: يجب ذكر السعر بوضوح داخل الإعلان.'
       : '- السعر: ممنوع تماماً ذكر أي سعر أو أرقام أسعار داخل الإعلان.'
   );
-  rules.push(
-    opts.includeHashtags
-      ? '- الهاشتاجات: أضف في نهاية الإعلان 4 إلى 6 هاشتاجات عربية مناسبة ورائجة للمنتج.'
-      : '- الهاشتاجات: ممنوع إضافة أي هاشتاجات (#) في الإعلان.'
-  );
+  if (fixedTags.length > 0 && opts.includeHashtags) {
+    rules.push(
+      `- الهاشتاجات: يجب إدراج هذه الهاشتاجات الثابتة الأساسية حرفياً في نهاية الإعلان بدون أي تعديل: ${fixedTags.join(' ')} ثم أضف معها 4 إلى 6 هاشتاجات إضافية مناسبة لنوع المنتج ومميزاته.`
+    );
+  } else if (fixedTags.length > 0 && !opts.includeHashtags) {
+    rules.push(
+      `- الهاشتاجات: أضف في نهاية الإعلان هذه الهاشتاجات الثابتة فقط بدون إضافة هاشتاجات أخرى: ${fixedTags.join(' ')}`
+    );
+  } else {
+    rules.push(
+      opts.includeHashtags
+        ? '- الهاشتاجات: أضف في نهاية الإعلان 4 إلى 6 هاشتاجات عربية مناسبة ورائجة حسب نوع المنتج.'
+        : '- الهاشتاجات: ممنوع إضافة أي هاشتاجات (#) في الإعلان.'
+    );
+  }
   rules.push(
     opts.includeEmojis
       ? '- الإيموجيز: استخدم إيموجيز مناسبة ومنظمة لتحسين القراءة.'
@@ -335,9 +389,13 @@ function generateDirectResponseFallback(
     }
   }
 
+  const fixedTags = parseFixedHashtags(opts.fixedHashtags);
   if (opts.includeHashtags) {
     lines.push('');
-    lines.push(buildProductHashtags(title));
+    lines.push(buildProductHashtags(title, fixedTags));
+  } else if (fixedTags.length > 0) {
+    lines.push('');
+    lines.push(fixedTags.join(' '));
   }
 
   let output = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -491,7 +549,9 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
         const response = await result.response;
         const copy = response.text()?.trim();
         if (copy) {
-          return res.json({ copy, source: 'gemini-3.8-flash', presetKey });
+          const fixedTags = parseFixedHashtags(normalizedOpts.fixedHashtags);
+          const finalCopy = ensureFixedHashtags(copy, fixedTags);
+          return res.json({ copy: finalCopy, source: 'gemini-3.8-flash', presetKey });
         }
       } catch (geminiError: any) {
         console.warn(`⚠️ [AI Gateway] Gemini call failed (${geminiError.message}). Engaging smart fallback.`);

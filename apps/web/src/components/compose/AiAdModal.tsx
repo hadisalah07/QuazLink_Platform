@@ -48,6 +48,7 @@ const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   includeCta: true,
   includeUrgency: false,
   length: "medium",
+  fixedHashtags: "",
 };
 
 const COPY_OPTIONS_STORAGE_KEY = "quazlink_ai_ad_copy_options_v1";
@@ -128,6 +129,33 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
       return next;
     });
   };
+
+  const setFixedHashtags = (value: string) => {
+    setCopyOptions((prev) => {
+      const next = { ...prev, fixedHashtags: value };
+      try {
+        localStorage.setItem(COPY_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const parsedFixedTags = React.useMemo(() => {
+    const raw = copyOptions.fixedHashtags || "";
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const tok of raw.split(/[\s,،;|]+/)) {
+      const clean = tok.trim().replace(/^#+/, "").replace(/[^\p{L}\p{N}_-]+/gu, "");
+      if (!clean) continue;
+      const tag = `#${clean}`;
+      const k = tag.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(tag);
+      }
+    }
+    return out;
+  }, [copyOptions.fixedHashtags]);
 
   // Load catalogs and presets on mount
   React.useEffect(() => {
@@ -536,6 +564,65 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Fixed / Essential Brand Hashtags */}
+              <div className="space-y-1.5 pt-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-semibold text-cyan-300 flex items-center gap-1">
+                    <Hash className="w-3 h-3 text-cyan-400" />
+                    {isAr
+                      ? "هاشتاجات ثابتة (تُضاف تلقائياً لكل بوست)"
+                      : "Fixed Brand Hashtags (Always included)"}
+                  </label>
+                  {parsedFixedTags.length > 0 && (
+                    <span className="text-[10px] text-gray-500 font-mono">
+                      {parsedFixedTags.length} {isAr ? "ثابت" : "fixed"}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={copyOptions.fixedHashtags}
+                  onChange={(e) => setFixedHashtags(e.target.value)}
+                  placeholder={
+                    isAr
+                      ? "مثال: #HouseOfGlass #آل_عاشور #Hyalos"
+                      : "e.g. #HouseOfGlass #YourBrand #Egypt"
+                  }
+                  className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 focus:border-cyan-500/60 text-xs text-white placeholder-gray-500 focus:outline-none transition-colors"
+                />
+                {parsedFixedTags.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {parsedFixedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-[10px] font-semibold text-cyan-200"
+                      >
+                        {tag}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFixedHashtags(parsedFixedTags.filter((t) => t !== tag).join(" "))
+                          }
+                          className="text-cyan-400/70 hover:text-rose-300 cursor-pointer leading-none"
+                          title={isAr ? "إزالة" : "Remove"}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[10px] text-gray-500 leading-tight">
+                  {copyOptions.includeHashtags
+                    ? isAr
+                      ? "+ الذكاء الاصطناعي هيضيف معاها هاشتاجات ديناميكية حسب نوع كل منتج."
+                      : "+ AI will also generate extra hashtags tailored to each product."
+                    : isAr
+                      ? "سيتم إضافة الهاشتاجات الثابتة فقط (لأن زر Hashtags متوقف)."
+                      : "Only your fixed hashtags will be appended (dynamic Hashtags toggle is off)."}
+                </p>
               </div>
             </div>
 
