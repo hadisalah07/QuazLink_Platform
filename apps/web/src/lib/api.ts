@@ -1043,6 +1043,86 @@ export async function testTelegramSettings(input?: {
   return jsonOrThrow(res);
 }
 
+// ── Automated Workflows ──────────────────────────────────────────────
+export interface WorkflowItem {
+  id: string;
+  name: string;
+  description: string | null;
+  catalogId: string;
+  socialAccountIds: string[];
+  presetKey: string;
+  copyOptions: AdCopyOptions | null;
+  selectionMode: "rotate" | "random" | string;
+  scheduleType: "daily" | "interval" | "manual" | string;
+  scheduleTime: string;
+  intervalMinutes: number;
+  active: boolean;
+  lastProductIndex: number;
+  lastRunAt: string | null;
+  lastStatus: string | null;
+  lastError: string | null;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertWorkflowInput {
+  name: string;
+  description?: string;
+  catalogId: string;
+  socialAccountIds: string[];
+  presetKey?: string;
+  copyOptions?: AdCopyOptions;
+  selectionMode?: "rotate" | "random";
+  scheduleType?: "daily" | "interval" | "manual";
+  scheduleTime?: string;
+  intervalMinutes?: number;
+  active?: boolean;
+}
+
+export async function getWorkflows(): Promise<WorkflowItem[]> {
+  const res = await apiFetch("/api/workflows", { cache: "no-store" });
+  return jsonOrThrow(res);
+}
+
+export async function createWorkflow(input: UpsertWorkflowInput): Promise<WorkflowItem> {
+  const res = await apiFetch("/api/workflows", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function updateWorkflow(
+  id: string,
+  input: Partial<UpsertWorkflowInput>
+): Promise<WorkflowItem> {
+  const res = await apiFetch(`/api/workflows/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function deleteWorkflow(id: string): Promise<{ success: boolean }> {
+  const res = await apiFetch(`/api/workflows/${id}`, { method: "DELETE" });
+  return jsonOrThrow(res);
+}
+
+export async function runWorkflowNow(id: string): Promise<{
+  success: boolean;
+  workflowId: string;
+  productTitle: string;
+  copySource: string;
+  postId: string;
+  jobs: Array<{ id: string; platform: string; dispatched: boolean }>;
+}> {
+  const res = await apiFetch(`/api/workflows/${id}/run`, { method: "POST" });
+  return jsonOrThrow(res);
+}
+
 
 
 

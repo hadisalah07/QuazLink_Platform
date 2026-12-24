@@ -481,6 +481,83 @@ router.post('/presets', async (req: Request, res: Response) => {
   }
 });
 
+export async function generateAdCopyForProduct(params: {
+  userId?: string;
+  product: any;
+  presetKey?: string;
+  customPrompt?: string;
+  tone?: string;
+  language?: string;
+  options?: AdCopyOptions;
+}): Promise<{ copy: string; source: string; presetKey: string }> {
+  const {
+    userId,
+    product,
+    presetKey = 'fb_ig_feed',
+    customPrompt,
+    tone = 'Egyptian Commercial',
+    language = 'Arabic',
+    options,
+  } = params;
+
+  const normalizedOpts = normalizeCopyOptions(options);
+
+  let systemPrompt = customPrompt?.trim();
+  if (!systemPrompt) {
+    if (userId) {
+      const customPreset = await prisma.aiAdPreset.findUnique({
+        where: { userId_presetKey: { userId, presetKey } },
+      });
+      if (customPreset?.systemPrompt) {
+        systemPrompt = customPreset.systemPrompt;
+      }
+    }
+    if (!systemPrompt) {
+      const def = DEFAULT_PRESETS.find((p) => p.presetKey === presetKey) || DEFAULT_PRESETS[0];
+      systemPrompt = def.systemPrompt;
+    }
+  }
+
+  const titleVal = product.title || '';
+  const priceVal = `${product.price || ''} ${product.currency || 'EGP'}`.trim();
+  const descVal = product.description || 'عالي الجودة وتصميم مميز';
+
+  const interpolatedPrompt =
+    systemPrompt
+      .replace(/{title}/gi, titleVal)
+      .replace(/{product_name}/gi, titleVal)
+      .replace(/{price}/gi, priceVal)
+      .replace(/{description}/gi, descVal)
+      .replace(/{tone}/gi, tone)
+      .replace(/{language}/gi, language) +
+    buildOptionsPromptBlock(normalizedOpts);
+
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const model = genAI.getGenerativeModel({ model: AI_MODEL_NAME });
+      const result = await model.generateContent({
+        contents: [{ role: 'user', parts: [{ text: interpolatedPrompt }] }],
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 1024,
+        },
+      });
+      const response = await result.response;
+      const copy = response.text()?.trim();
+      if (copy) {
+        const fixedTags = parseFixedHashtags(normalizedOpts.fixedHashtags);
+        const finalCopy = ensureFixedHashtags(copy, fixedTags);
+        return { copy: finalCopy, source: AI_MODEL_NAME, presetKey };
+      }
+    } catch (geminiError: any) {
+      console.warn(`⚠️ [AI Gateway] Gemini call failed (${geminiError.message}). Engaging smart fallback.`);
+    }
+  }
+
+  const fallbackCopy = generateDirectResponseFallback(product, presetKey, normalizedOpts);
+  return { copy: fallbackCopy, source: 'smart-fallback', presetKey };
+}
+
 // ── POST /api/ai/generate-ad ──────────────────────────────────────────
 router.post('/generate-ad', async (req: Request, res: Response) => {
   try {
@@ -494,73 +571,20 @@ router.post('/generate-ad', async (req: Request, res: Response) => {
       options,
     } = req.body;
 
-    const normalizedOpts = normalizeCopyOptions(options);
-
     if (!product || !product.title) {
       return res.status(400).json({ error: 'Product title and data are required' });
     }
 
-    // 1. Resolve prompt template
-    let systemPrompt = customPrompt?.trim();
-
-    if (!systemPrompt) {
-      if (userId) {
-        const customPreset = await prisma.aiAdPreset.findUnique({
-          where: { userId_presetKey: { userId, presetKey } },
-        });
-        if (customPreset?.systemPrompt) {
-          systemPrompt = customPreset.systemPrompt;
-        }
-      }
-
-      if (!systemPrompt) {
-        const def = DEFAULT_PRESETS.find((p) => p.presetKey === presetKey) || DEFAULT_PRESETS[0];
-        systemPrompt = def.systemPrompt;
-      }
-    }
-
-    // 2. Interpolate product tokens
-    const titleVal = product.title || '';
-    const priceVal = `${product.price || ''} ${product.currency || 'EGP'}`.trim();
-    const descVal = product.description || 'عالي الجودة وتصميم مميز';
-
-    const interpolatedPrompt =
-      systemPrompt
-        .replace(/{title}/gi, titleVal)
-        .replace(/{product_name}/gi, titleVal)
-        .replace(/{price}/gi, priceVal)
-        .replace(/{description}/gi, descVal)
-        .replace(/{tone}/gi, tone)
-        .replace(/{language}/gi, language) +
-      buildOptionsPromptBlock(normalizedOpts);
-
-    // 3. Try Gemini Generation (Strictly gemini-3.8-flash)
-    if (process.env.GEMINI_API_KEY) {
-      try {
-        const model = genAI.getGenerativeModel({ model: AI_MODEL_NAME });
-        const result = await model.generateContent({
-          contents: [{ role: 'user', parts: [{ text: interpolatedPrompt }] }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 1024,
-          },
-        });
-
-        const response = await result.response;
-        const copy = response.text()?.trim();
-        if (copy) {
-          const fixedTags = parseFixedHashtags(normalizedOpts.fixedHashtags);
-          const finalCopy = ensureFixedHashtags(copy, fixedTags);
-          return res.json({ copy: finalCopy, source: 'gemini-3.8-flash', presetKey });
-        }
-      } catch (geminiError: any) {
-        console.warn(`⚠️ [AI Gateway] Gemini call failed (${geminiError.message}). Engaging smart fallback.`);
-      }
-    }
-
-    // 4. Zero-Latency High-Converting Direct Response Engine Fallback
-    const fallbackCopy = generateDirectResponseFallback(product, presetKey, normalizedOpts);
-    res.json({ copy: fallbackCopy, source: 'smart-fallback', presetKey });
+    const result = await generateAdCopyForProduct({
+      userId,
+      product,
+      presetKey,
+      customPrompt,
+      tone,
+      language,
+      options,
+    });
+    res.json(result);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

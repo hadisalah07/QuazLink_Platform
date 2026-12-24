@@ -5,6 +5,7 @@ import http from 'http';
 import 'dotenv/config';
 import apiRoutes from './routes';
 import { setupWebSocketGateway } from './ws/gateway';
+import { startWorkflowScheduler } from './lib/workflow-engine';
 import prisma from './prisma';
 
 process.on('uncaughtException', (err) => {
@@ -55,4 +56,5 @@ server.listen(Number(port), '0.0.0.0', () => {
   prisma.$connect()
     .then(() => console.log('✅ PostgreSQL Database Connected via Prisma.'))
     .catch((err) => console.warn('PostgreSQL Connect Notice (non-fatal):', err.message));
+  startWorkflowScheduler();
 });

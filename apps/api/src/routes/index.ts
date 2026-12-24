@@ -15,6 +15,7 @@ import contactsRouter from './contacts';
 import notificationsRouter from './notifications';
 import telegramRouter from './telegram';
 import tvRouter from './tv';
+import workflowsRouter from './workflows';
 import { requireAuth } from '../middleware/auth';
 
 const router = Router();
@@ -51,5 +52,6 @@ router.use('/catalogs', requireAuth, catalogsRouter);
 router.use('/ai', requireAuth, aiRouter);
 router.use('/devices', requireAuth, devicesRouter);
 router.use('/integrations', requireAuth, integrationsRouter);
+router.use('/workflows', requireAuth, workflowsRouter);
 
 export default router;

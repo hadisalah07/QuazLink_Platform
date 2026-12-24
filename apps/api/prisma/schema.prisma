@@ -31,6 +31,7 @@ model User {
   aiPresets      AiAdPreset[]
   contactMessages ContactMessage[]
   notifications  Notification[]
+  workflows      Workflow[]
 }
 
 model SocialAccount {
@@ -329,6 +330,32 @@ model TelegramMessageMapping {
   createdAt        DateTime @default(now())
 
   @@index([contactMessageId])
+}
+
+model Workflow {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  description      String?
+  catalogId        String
+  socialAccountIds String[]
+  presetKey        String    @default("fb_ig_feed")
+  copyOptions      Json?
+  selectionMode    String    @default("rotate") // 'rotate' | 'random'
+  scheduleType     String    @default("daily")  // 'daily' | 'interval' | 'manual'
+  scheduleTime     String    @default("12:00")  // HH:mm (Africa/Cairo)
+  intervalMinutes  Int       @default(1440)
+  active           Boolean   @default(true)
+  lastProductIndex Int       @default(0)
+  lastRunAt        DateTime?
+  lastStatus       String?   // 'success' | 'failed'
+  lastError        String?   @db.Text
+  runCount         Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([userId, active])
 }
 
 

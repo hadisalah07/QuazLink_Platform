@@ -1,82 +1,273 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Play, MoreVertical, Workflow, Sparkles, Clock, CheckCircle2, Pause, ArrowRight, Zap, RefreshCw } from "lucide-react";
-import Link from "next/link";
-import { motion } from "framer-motion";
+import {
+  Plus,
+  Play,
+  Workflow,
+  Clock,
+  CheckCircle2,
+  Pause,
+  ArrowRight,
+  Zap,
+  RefreshCw,
+  Trash2,
+  Pencil,
+  X,
+  AlertCircle,
+  Loader2,
+  Hash,
+  Check,
+  Sliders,
+} from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  getWorkflows,
+  createWorkflow,
+  updateWorkflow,
+  deleteWorkflow,
+  runWorkflowNow,
+  getCatalogs,
+  getAccounts,
+  type WorkflowItem,
+  type Catalog,
+  type Account,
+  type AdCopyOptions,
+} from "@/lib/api";
 
-interface WorkflowItem {
-  id: string;
-  name: string;
-  description: string;
-  trigger: string;
-  schedule: string;
-  active: boolean;
-  lastRun?: string;
-  category: string;
-}
+const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
+  includePrice: true,
+  includeHashtags: true,
+  includeEmojis: true,
+  includeBullets: true,
+  includeShippingCod: true,
+  includeCta: true,
+  includeUrgency: false,
+  length: "medium",
+  fixedHashtags: "",
+};
 
-const INITIAL_WORKFLOWS: WorkflowItem[] = [
-  {
-    id: "wf-1",
-    name: "Facebook Daily Catalog Publisher",
-    description: "Generates high-converting Arabic ad copy from synced catalog products and prepares Facebook draft.",
-    trigger: "Cron Schedule",
-    schedule: "Every day at 12:00 PM",
-    active: true,
-    lastRun: "Today, 12:00 PM",
-    category: "Social Automation",
-  },
-  {
-    id: "wf-2",
-    name: "Shopify New Product Announcer",
-    description: "Detects new products added to the store catalog and creates an engaging visual announcement post.",
-    trigger: "Webhook",
-    schedule: "Real-time on product creation",
-    active: true,
-    lastRun: "Yesterday, 4:30 PM",
-    category: "E-commerce",
-  },
-  {
-    id: "wf-3",
-    name: "Weekend Special Discount Campaign",
-    description: "Prepares weekend marketing campaigns with discount codes and target audience tags.",
-    trigger: "Manual Trigger",
-    schedule: "On demand",
-    active: false,
-    lastRun: "3 days ago",
-    category: "Promotions",
-  },
+const PRESET_OPTIONS = [
+  { key: "fb_ig_feed", labelAr: "Facebook & Instagram Feed (AIDA)", labelEn: "Facebook & Instagram Feed (AIDA)" },
+  { key: "flash_sale", labelAr: "عرض خاطف وكمية محدودة (FOMO)", labelEn: "Flash Sale & Limited Stock (FOMO)" },
+  { key: "tiktok_reels", labelAr: "سكريبت Reels / TikTok", labelEn: "TikTok & Reels Script" },
+  { key: "b2b_wholesale", labelAr: "جملة وتجار (B2B)", labelEn: "B2B Wholesale" },
+  { key: "whatsapp_direct", labelAr: "رسالة واتساب مباشرة", labelEn: "WhatsApp Direct Close" },
 ];
 
 export default function WorkflowsPage() {
-  const [workflows, setWorkflows] = React.useState<WorkflowItem[]>(INITIAL_WORKFLOWS);
-  const [filter, setFilter] = React.useState<"all" | "active" | "draft">("all");
+  const { isAr } = useLanguage();
+  const [workflows, setWorkflows] = React.useState<WorkflowItem[]>([]);
+  const [catalogs, setCatalogs] = React.useState<Catalog[]>([]);
+  const [accounts, setAccounts] = React.useState<Account[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [filter, setFilter] = React.useState<"all" | "active" | "paused">("all");
   const [runningId, setRunningId] = React.useState<string | null>(null);
-  const [successToast, setSuccessToast] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Modal state
+  const [modalOpen, setModalOpen] = React.useState(false);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const [formName, setFormName] = React.useState("");
+  const [formDesc, setFormDesc] = React.useState("");
+  const [formCatalogId, setFormCatalogId] = React.useState("");
+  const [formAccountIds, setFormAccountIds] = React.useState<string[]>([]);
+  const [formPresetKey, setFormPresetKey] = React.useState("fb_ig_feed");
+  const [formSelectionMode, setFormSelectionMode] = React.useState<"rotate" | "random">("rotate");
+  const [formScheduleType, setFormScheduleType] = React.useState<"daily" | "interval" | "manual">("daily");
+  const [formScheduleTime, setFormScheduleTime] = React.useState("12:00");
+  const [formIntervalHours, setFormIntervalHours] = React.useState(6);
+  const [formCopyOptions, setFormCopyOptions] = React.useState<Required<AdCopyOptions>>(DEFAULT_COPY_OPTIONS);
+
+  const showToast = (type: "success" | "error", text: string) => {
+    setToast({ type, text });
+    setTimeout(() => setToast(null), 5000);
+  };
+
+  const loadAll = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const [wfs, cats, accs] = await Promise.all([
+        getWorkflows(),
+        getCatalogs().catch(() => []),
+        getAccounts().catch(() => []),
+      ]);
+      setWorkflows(wfs);
+      setCatalogs(cats);
+      setAccounts(accs);
+    } catch (e: any) {
+      showToast("error", e.message || "Failed to load workflows");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const openCreateModal = (template?: {
+    name: string;
+    desc: string;
+    scheduleType: "daily" | "interval" | "manual";
+    scheduleTime?: string;
+    intervalHours?: number;
+    presetKey?: string;
+  }) => {
+    setEditingId(null);
+    setFormName(template?.name || "");
+    setFormDesc(template?.desc || "");
+    setFormCatalogId(catalogs[0]?.id || "");
+    setFormAccountIds(accounts.filter((a) => a.status === "active").slice(0, 1).map((a) => a.id));
+    setFormPresetKey(template?.presetKey || "fb_ig_feed");
+    setFormSelectionMode("rotate");
+    setFormScheduleType(template?.scheduleType || "daily");
+    setFormScheduleTime(template?.scheduleTime || "12:00");
+    setFormIntervalHours(template?.intervalHours || 6);
+    setFormCopyOptions(DEFAULT_COPY_OPTIONS);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (wf: WorkflowItem) => {
+    setEditingId(wf.id);
+    setFormName(wf.name);
+    setFormDesc(wf.description || "");
+    setFormCatalogId(wf.catalogId);
+    setFormAccountIds(wf.socialAccountIds || []);
+    setFormPresetKey(wf.presetKey || "fb_ig_feed");
+    setFormSelectionMode(wf.selectionMode === "random" ? "random" : "rotate");
+    setFormScheduleType(
+      wf.scheduleType === "interval" || wf.scheduleType === "manual" ? wf.scheduleType : "daily"
+    );
+    setFormScheduleTime(wf.scheduleTime || "12:00");
+    setFormIntervalHours(Math.max(1, Math.round((wf.intervalMinutes || 360) / 60)));
+    setFormCopyOptions({ ...DEFAULT_COPY_OPTIONS, ...(wf.copyOptions || {}) });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formName.trim()) {
+      showToast("error", isAr ? "اكتب اسم الـ Workflow" : "Please enter a workflow name");
+      return;
+    }
+    if (!formCatalogId) {
+      showToast("error", isAr ? "اختر الكتالوج" : "Please select a catalog");
+      return;
+    }
+    if (formAccountIds.length === 0) {
+      showToast("error", isAr ? "اختر حساب واحد على الأقل للنشر" : "Select at least one social account");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: formName.trim(),
+        description: formDesc.trim(),
+        catalogId: formCatalogId,
+        socialAccountIds: formAccountIds,
+        presetKey: formPresetKey,
+        selectionMode: formSelectionMode,
+        scheduleType: formScheduleType,
+        scheduleTime: formScheduleTime,
+        intervalMinutes: Math.max(15, formIntervalHours * 60),
+        copyOptions: formCopyOptions,
+      };
+      if (editingId) {
+        const updated = await updateWorkflow(editingId, payload);
+        setWorkflows((prev) => prev.map((w) => (w.id === editingId ? updated : w)));
+        showToast("success", isAr ? "تم تحديث الـ Workflow بنجاح!" : "Workflow updated!");
+      } else {
+        const created = await createWorkflow({ ...payload, active: true });
+        setWorkflows((prev) => [created, ...prev]);
+        showToast("success", isAr ? "تم إنشاء الـ Workflow وتفعيله بنجاح!" : "Workflow created & activated!");
+      }
+      setModalOpen(false);
+    } catch (err: any) {
+      showToast("error", err.message || "Failed to save workflow");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (wf: WorkflowItem) => {
+    try {
+      const updated = await updateWorkflow(wf.id, { active: !wf.active });
+      setWorkflows((prev) => prev.map((w) => (w.id === wf.id ? updated : w)));
+      showToast(
+        "success",
+        updated.active
+          ? isAr
+            ? `تم تفعيل "${wf.name}"`
+            : `Activated "${wf.name}"`
+          : isAr
+          ? `تم إيقاف "${wf.name}" مؤقتاً`
+          : `Paused "${wf.name}"`
+      );
+    } catch (err: any) {
+      showToast("error", err.message || "Failed to update status");
+    }
+  };
+
+  const handleDelete = async (wf: WorkflowItem) => {
+    if (!confirm(isAr ? `هل أنت متأكد من حذف "${wf.name}"؟` : `Delete "${wf.name}"?`)) return;
+    try {
+      await deleteWorkflow(wf.id);
+      setWorkflows((prev) => prev.filter((w) => w.id !== wf.id));
+      showToast("success", isAr ? "تم حذف الـ Workflow" : "Workflow deleted");
+    } catch (err: any) {
+      showToast("error", err.message || "Failed to delete");
+    }
+  };
+
+  const handleRunNow = async (wf: WorkflowItem) => {
+    setRunningId(wf.id);
+    try {
+      const res = await runWorkflowNow(wf.id);
+      const dispatchedCount = res.jobs.filter((j) => j.dispatched).length;
+      showToast(
+        "success",
+        isAr
+          ? `✅ تم تشغيل "${wf.name}" — المنتج: ${res.productTitle} | أُرسل ${dispatchedCount}/${res.jobs.length} مهمة للرانر (${res.copySource})`
+          : `✅ Triggered "${wf.name}" — Product: ${res.productTitle} | Dispatched ${dispatchedCount}/${res.jobs.length} job(s) (${res.copySource})`
+      );
+      await loadAll();
+    } catch (err: any) {
+      showToast("error", err.message || "Execution failed");
+      await loadAll();
+    } finally {
+      setRunningId(null);
+    }
+  };
+
+  const toggleAccount = (id: string) => {
+    setFormAccountIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleCopyOption = (key: Exclude<keyof AdCopyOptions, "length" | "fixedHashtags">) => {
+    setFormCopyOptions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const filteredWorkflows = workflows.filter((w) => {
     if (filter === "active") return w.active;
-    if (filter === "draft") return !w.active;
+    if (filter === "paused") return !w.active;
     return true;
   });
 
-  function toggleStatus(id: string) {
-    setWorkflows((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, active: !w.active } : w))
-    );
-  }
-
-  async function handleRunNow(w: WorkflowItem) {
-    setRunningId(w.id);
-    // Simulate trigger execution
-    setTimeout(() => {
-      setRunningId(null);
-      setSuccessToast(`Workflow "${w.name}" triggered successfully!`);
-      setTimeout(() => setSuccessToast(null), 4000);
-    }, 1200);
-  }
+  const formatSchedule = (wf: WorkflowItem) => {
+    if (wf.scheduleType === "manual") return isAr ? "يدوي (عند الطلب)" : "Manual (On demand)";
+    if (wf.scheduleType === "interval") {
+      const hrs = Math.round((wf.intervalMinutes || 60) / 60);
+      return isAr ? `كل ${hrs} ساعة تلقائياً` : `Every ${hrs} hour(s)`;
+    }
+    return isAr ? `يومياً الساعة ${wf.scheduleTime} (بتوقيت القاهرة)` : `Daily at ${wf.scheduleTime} (Cairo)`;
+  };
 
   return (
     <div className="flex flex-col space-y-8 max-w-7xl mx-auto">
@@ -85,60 +276,138 @@ export default function WorkflowsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-2.5">
             <Workflow className="w-8 h-8 text-[var(--color-quaz-cyan)]" />
-            Automated Workflows
+            {isAr ? "الأتمتة التلقائية (Workflows)" : "Automated Workflows"}
           </h1>
           <p className="text-sm text-gray-400 mt-1">
-            Build, monitor, and automate repetitive social publishing &amp; catalog syncing agents.
+            {isAr
+              ? "جدولة حقيقية للنشر التلقائي من الكتالوج باستخدام Gemini 3.8 Flash وإرساله مباشرةً للرانر."
+              : "Real scheduled auto-publishing from your catalogs using Gemini 3.8 Flash & your Desktop Runner."}
           </p>
         </div>
-        
-        <div className="flex items-center gap-3">
-          <Link
-            href="/compose"
-            className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-bold rounded-xl hover:shadow-[0_0_25px_rgba(34,211,238,0.4)] transition-all flex items-center space-x-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Workflow</span>
-          </Link>
-        </div>
+
+        <button
+          type="button"
+          onClick={() => openCreateModal()}
+          className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-bold rounded-xl hover:shadow-[0_0_25px_rgba(34,211,238,0.4)] transition-all flex items-center gap-2 cursor-pointer self-start md:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>{isAr ? "إنشاء Workflow جديد" : "Create Workflow"}</span>
+        </button>
       </div>
 
-      {/* Success Notification Toast */}
-      {successToast && (
+      {/* Toast */}
+      {toast && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0 }}
-          className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-3 shadow-lg"
+          className={`p-4 rounded-xl border flex items-center gap-3 shadow-lg ${
+            toast.type === "success"
+              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+              : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+          }`}
         >
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-          <span className="text-sm font-medium">{successToast}</span>
+          {toast.type === "success" ? (
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          ) : (
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+          )}
+          <span className="text-sm font-medium">{toast.text}</span>
         </motion.div>
       )}
 
-      {/* Quick Templates Banner */}
+      {/* Quick Templates */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <TemplateCard
-          title="Daily Auto-Post from Catalog"
-          desc="Pick 1 product every day, write AI copy, and push to Facebook."
-          badge="Popular"
-        />
-        <TemplateCard
-          title="Weekly Promo Broadcast"
-          desc="Schedule weekly discount campaigns with customized images."
-          badge="Scheduled"
-        />
-        <TemplateCard
-          title="Catalog Auto-Sync Agent"
-          desc="Keep Shopify/WooCommerce catalog in sync every 6 hours."
-          badge="Data Sync"
-        />
+        <button
+          type="button"
+          onClick={() =>
+            openCreateModal({
+              name: isAr ? "نشر يومي تلقائي من الكتالوج" : "Daily Auto-Post from Catalog",
+              desc: isAr
+                ? "يسحب منتجاً يومياً بالترتيب، يكتب كابشن بالذكاء الاصطناعي، وينشره تلقائياً."
+                : "Picks 1 product daily in order, writes AI copy, and publishes automatically.",
+              scheduleType: "daily",
+              scheduleTime: "12:00",
+              presetKey: "fb_ig_feed",
+            })
+          }
+          className="text-start p-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-cyan-500/40 transition-all flex flex-col justify-between group cursor-pointer"
+        >
+          <div className="flex justify-between items-start mb-2 w-full">
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+              {isAr ? "الأكثر استخداماً" : "Popular"}
+            </span>
+            <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-cyan-400 transition-all" />
+          </div>
+          <h4 className="font-semibold text-sm text-white mb-1">
+            {isAr ? "نشر يومي تلقائي من الكتالوج" : "Daily Auto-Post from Catalog"}
+          </h4>
+          <p className="text-xs text-gray-400">
+            {isAr ? "منتج جديد كل يوم الساعة 12:00 مع الهاشتاجات الثابتة." : "1 product every day at 12:00 PM with your fixed hashtags."}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            openCreateModal({
+              name: isAr ? "حملة عروض خاطفة كل 6 ساعات" : "Flash Offer Every 6 Hours",
+              desc: isAr
+                ? "ينشر عرضاً ترويجياً بأسلوب الاستعجال (FOMO) كل 6 ساعات."
+                : "Publishes an urgent FOMO promo campaign every 6 hours.",
+              scheduleType: "interval",
+              intervalHours: 6,
+              presetKey: "flash_sale",
+            })
+          }
+          className="text-start p-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-cyan-500/40 transition-all flex flex-col justify-between group cursor-pointer"
+        >
+          <div className="flex justify-between items-start mb-2 w-full">
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              {isAr ? "مجدول" : "Scheduled"}
+            </span>
+            <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-cyan-400 transition-all" />
+          </div>
+          <h4 className="font-semibold text-sm text-white mb-1">
+            {isAr ? "حملة عروض خاطفة (كل 6 ساعات)" : "Flash Offer Campaign (6h)"}
+          </h4>
+          <p className="text-xs text-gray-400">
+            {isAr ? "تدوير المنتجات تلقائياً لزيادة التفاعل والمبيعات." : "Auto-rotates catalog products for continuous engagement."}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            openCreateModal({
+              name: isAr ? "نشر يدوي فوري (بضغطة زر)" : "1-Click On-Demand Publisher",
+              desc: isAr
+                ? "يختار منتجاً عشوائياً وينشره فقط عند الضغط على Run Now."
+                : "Picks a random product and publishes whenever you click Run Now.",
+              scheduleType: "manual",
+              presetKey: "fb_ig_feed",
+            })
+          }
+          className="text-start p-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-cyan-500/40 transition-all flex flex-col justify-between group cursor-pointer"
+        >
+          <div className="flex justify-between items-start mb-2 w-full">
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">
+              {isAr ? "عند الطلب" : "On Demand"}
+            </span>
+            <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-cyan-400 transition-all" />
+          </div>
+          <h4 className="font-semibold text-sm text-white mb-1">
+            {isAr ? "نشر فوري عند الطلب" : "1-Click On-Demand Publisher"}
+          </h4>
+          <p className="text-xs text-gray-400">
+            {isAr ? "بضغطة Run Now يولّد الكابشن والصور ويبعت للرانر فوراً." : "Instant AI copy + image + dispatch to your Runner."}
+          </p>
+        </button>
       </div>
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between border-b border-white/10 pb-4">
-        <div className="flex items-center space-x-2">
-          {(["all", "active", "draft"] as const).map((t) => (
+        <div className="flex items-center gap-2">
+          {(["all", "active", "paused"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setFilter(t)}
@@ -148,99 +417,408 @@ export default function WorkflowsPage() {
                   : "text-gray-400 hover:text-white hover:bg-white/5"
               }`}
             >
-              {t === "all" ? `All Workflows (${workflows.length})` : t}
+              {t === "all"
+                ? `${isAr ? "الكل" : "All Workflows"} (${workflows.length})`
+                : t === "active"
+                ? isAr ? "النشطة" : "Active"
+                : isAr ? "المتوقفة" : "Paused"}
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={() => void loadAll()}
+          className="text-xs text-gray-400 hover:text-white flex items-center gap-1.5 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+          <span>{isAr ? "تحديث" : "Refresh"}</span>
+        </button>
       </div>
 
-      {/* Workflows List Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {filteredWorkflows.map((wf) => (
-          <SpotlightCard
-            key={wf.id}
-            className="p-6 rounded-2xl border border-white/10 bg-[var(--color-quaz-bg)] hover:border-cyan-500/30 transition-all flex flex-col justify-between space-y-5 group"
-          >
-            <div>
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
-                    <Zap className="w-5 h-5 text-cyan-400 group-hover:scale-110 transition-transform" />
+      {/* Workflows Grid */}
+      {loading ? (
+        <div className="py-16 flex items-center justify-center gap-2 text-gray-400 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
+          <span>{isAr ? "جاري تحميل الـ Workflows..." : "Loading workflows..."}</span>
+        </div>
+      ) : filteredWorkflows.length === 0 ? (
+        <div className="p-12 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-center space-y-3">
+          <Workflow className="w-10 h-10 text-cyan-500/40 mx-auto" />
+          <h3 className="text-base font-bold text-gray-200">
+            {isAr ? "لا توجد Workflows بعد" : "No workflows yet"}
+          </h3>
+          <p className="text-xs text-gray-500 max-w-md mx-auto">
+            {isAr
+              ? "اضغط على «إنشاء Workflow جديد» أو اختر أحد القوالب بالأعلى لتفعيل النشر التلقائي الحقيقي."
+              : "Click Create Workflow or pick one of the templates above to start real automated publishing."}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {filteredWorkflows.map((wf) => {
+            const catName = catalogs.find((c) => c.id === wf.catalogId)?.name || wf.catalogId.slice(0, 8);
+            const accNames = (wf.socialAccountIds || [])
+              .map((id) => accounts.find((a) => a.id === id)?.platform)
+              .filter(Boolean);
+            return (
+              <SpotlightCard
+                key={wf.id}
+                className="p-6 rounded-2xl border border-white/10 bg-[var(--color-quaz-bg)] hover:border-cyan-500/30 transition-all flex flex-col justify-between space-y-5 group"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0">
+                        <Zap className="w-5 h-5 text-cyan-400" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-semibold text-cyan-400 uppercase tracking-wider block truncate">
+                          {catName} • {accNames.join(" + ") || "No accounts"}
+                        </span>
+                        <h3 className="font-bold text-lg text-white truncate">{wf.name}</h3>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => handleToggleActive(wf)}
+                      className={`px-3 py-1 text-xs font-semibold rounded-full border transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
+                        wf.active
+                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                          : "bg-gray-500/10 border-gray-500/30 text-gray-400"
+                      }`}
+                    >
+                      {wf.active ? <CheckCircle2 className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                      {wf.active ? (isAr ? "نشط" : "Active") : (isAr ? "متوقف" : "Paused")}
+                    </button>
                   </div>
-                  <div>
-                    <span className="text-[11px] font-semibold text-cyan-400 uppercase tracking-wider">
-                      {wf.category}
-                    </span>
-                    <h3 className="font-bold text-lg text-white group-hover:text-cyan-300 transition-colors">
-                      {wf.name}
-                    </h3>
-                  </div>
-                </div>
 
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => toggleStatus(wf.id)}
-                    className={`px-3 py-1 text-xs font-semibold rounded-full border transition-colors flex items-center gap-1 cursor-pointer ${
-                      wf.active
-                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                        : "bg-gray-500/10 border-gray-500/30 text-gray-400"
-                    }`}
-                  >
-                    {wf.active ? <CheckCircle2 className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-                    {wf.active ? "Active" : "Paused"}
-                  </button>
-                </div>
-              </div>
-
-              <p className="text-sm text-gray-400 leading-relaxed">
-                {wf.description}
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-400">
-              <div className="flex items-center space-x-4">
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-gray-500" />
-                  {wf.schedule}
-                </span>
-                {wf.lastRun && (
-                  <span className="text-gray-500">Last: {wf.lastRun}</span>
-                )}
-              </div>
-
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => handleRunNow(wf)}
-                  disabled={runningId === wf.id}
-                  className="px-3.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white hover:bg-cyan-500/20 hover:border-cyan-500/40 hover:text-cyan-300 transition-all flex items-center gap-1.5 font-medium cursor-pointer disabled:opacity-50"
-                >
-                  {runningId === wf.id ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 fill-current" />
+                  {wf.description && (
+                    <p className="text-sm text-gray-400 leading-relaxed">{wf.description}</p>
                   )}
-                  <span>{runningId === wf.id ? "Running..." : "Run Now"}</span>
+
+                  {wf.lastError && (
+                    <div className="text-[11px] px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300">
+                      {wf.lastError}
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-400">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-cyan-400/80" />
+                      {formatSchedule(wf)}
+                    </span>
+                    <span className="text-gray-500">
+                      {isAr ? `التشغيلات: ${wf.runCount}` : `Runs: ${wf.runCount}`}
+                    </span>
+                    {wf.lastRunAt && (
+                      <span className="text-gray-500">
+                        {isAr ? "آخر تشغيل: " : "Last: "}
+                        {new Date(wf.lastRunAt).toLocaleString(isAr ? "ar-EG" : "en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => openEditModal(wf)}
+                      className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer"
+                      title={isAr ? "تعديل" : "Edit"}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(wf)}
+                      className="p-2 rounded-lg bg-white/5 hover:bg-rose-500/20 border border-white/10 text-gray-400 hover:text-rose-300 cursor-pointer"
+                      title={isAr ? "حذف" : "Delete"}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleRunNow(wf)}
+                      disabled={runningId === wf.id}
+                      className="px-3.5 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-200 hover:bg-cyan-500/25 transition-all flex items-center gap-1.5 font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {runningId === wf.id ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      )}
+                      <span>{runningId === wf.id ? (isAr ? "جاري..." : "Running...") : (isAr ? "تشغيل الآن" : "Run Now")}</span>
+                    </button>
+                  </div>
+                </div>
+              </SpotlightCard>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create / Edit Modal */}
+      <AnimatePresence>
+        {modalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
+            <motion.form
+              onSubmit={handleSave}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="w-full max-w-2xl bg-[#090d16] border border-cyan-500/25 rounded-2xl shadow-2xl overflow-hidden my-auto"
+            >
+              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Workflow className="w-4 h-4 text-cyan-400" />
+                  <span>
+                    {editingId
+                      ? isAr ? "تعديل الـ Workflow" : "Edit Workflow"
+                      : isAr ? "إنشاء Workflow تلقائي جديد" : "Create Automated Workflow"}
+                  </span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </div>
-          </SpotlightCard>
-        ))}
-      </div>
-    </div>
-  );
-}
 
-function TemplateCard({ title, desc, badge }: { title: string; desc: string; badge: string }) {
-  return (
-    <Link href="/compose" className="p-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-cyan-500/40 transition-all flex flex-col justify-between group cursor-pointer">
-      <div className="flex justify-between items-start mb-2">
-        <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-          {badge}
-        </span>
-        <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-cyan-400 group-hover:translate-x-1 transition-all" />
-      </div>
-      <h4 className="font-semibold text-sm text-white mb-1">{title}</h4>
-      <p className="text-xs text-gray-400 line-clamp-2">{desc}</p>
-    </Link>
+              <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-gray-300">
+                      {isAr ? "اسم الـ Workflow *" : "Workflow Name *"}
+                    </label>
+                    <input
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      required
+                      placeholder={isAr ? "مثال: نشر يومي انستجرام" : "e.g. Daily Instagram Auto-Post"}
+                      className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-gray-300">
+                      {isAr ? "الكتالوج *" : "Catalog *"}
+                    </label>
+                    <select
+                      value={formCatalogId}
+                      onChange={(e) => setFormCatalogId(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      {catalogs.length === 0 && (
+                        <option value="">{isAr ? "لا توجد كتالوجات" : "No catalogs found"}</option>
+                      )}
+                      {catalogs.map((c) => (
+                        <option key={c.id} value={c.id} className="bg-[#090d16]">
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-gray-300">
+                    {isAr ? "وصف مختصر (اختياري)" : "Description (optional)"}
+                  </label>
+                  <input
+                    value={formDesc}
+                    onChange={(e) => setFormDesc(e.target.value)}
+                    placeholder={isAr ? "مثال: يسحب منتجاً كل يوم وينشره مع هاشتاجات البراند" : "Brief description..."}
+                    className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+
+                {/* Target Accounts */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-gray-300">
+                    {isAr ? "حسابات النشر المستهدفة *" : "Target Social Accounts *"}
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {accounts.length === 0 && (
+                      <span className="text-xs text-gray-500">
+                        {isAr ? "لا توجد حسابات مرتبطة بعد." : "No connected accounts yet."}
+                      </span>
+                    )}
+                    {accounts.map((acc) => {
+                      const selected = formAccountIds.includes(acc.id);
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => toggleAccount(acc.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                            selected
+                              ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200"
+                              : "bg-white/[0.03] border-white/10 text-gray-400 hover:text-gray-200"
+                          }`}
+                        >
+                          <span className="capitalize">{acc.platform}</span>
+                          {selected && <Check className="w-3 h-3 text-cyan-400" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Schedule & Selection */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/10">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-gray-300">
+                      {isAr ? "الجدول الزمني" : "Schedule Type"}
+                    </label>
+                    <select
+                      value={formScheduleType}
+                      onChange={(e) => setFormScheduleType(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      <option value="daily" className="bg-[#090d16]">{isAr ? "يومياً في ساعة محددة" : "Daily at time"}</option>
+                      <option value="interval" className="bg-[#090d16]">{isAr ? "كل عدد ساعات" : "Every X hours"}</option>
+                      <option value="manual" className="bg-[#090d16]">{isAr ? "يدوي (Run Now فقط)" : "Manual only"}</option>
+                    </select>
+                  </div>
+
+                  {formScheduleType === "daily" && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-gray-300">
+                        {isAr ? "الساعة (توقيت القاهرة)" : "Time (Cairo)"}
+                      </label>
+                      <input
+                        type="time"
+                        value={formScheduleTime}
+                        onChange={(e) => setFormScheduleTime(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                  )}
+
+                  {formScheduleType === "interval" && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-gray-300">
+                        {isAr ? "كل (ساعات)" : "Every (hours)"}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={168}
+                        value={formIntervalHours}
+                        onChange={(e) => setFormIntervalHours(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                        className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-gray-300">
+                      {isAr ? "اختيار المنتج" : "Product Selection"}
+                    </label>
+                    <select
+                      value={formSelectionMode}
+                      onChange={(e) => setFormSelectionMode(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      <option value="rotate" className="bg-[#090d16]">{isAr ? "بالدور (واحد ورا التاني)" : "Rotate in order"}</option>
+                      <option value="random" className="bg-[#090d16]">{isAr ? "عشوائي" : "Random"}</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Preset + Copy Options */}
+                <div className="space-y-2.5 pt-2 border-t border-white/10">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+                      {isAr ? "إعدادات محتوى الإعلان (Gemini 3.8 Flash)" : "AI Ad Copy Settings (Gemini 3.8 Flash)"}
+                    </span>
+                    <select
+                      value={formPresetKey}
+                      onChange={(e) => setFormPresetKey(e.target.value)}
+                      className="px-2.5 py-1 rounded-md bg-black/50 border border-white/10 text-[11px] text-cyan-300 focus:outline-none"
+                    >
+                      {PRESET_OPTIONS.map((p) => (
+                        <option key={p.key} value={p.key} className="bg-[#090d16]">
+                          {isAr ? p.labelAr : p.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      { key: "includePrice", icon: "💰", ar: "السعر", en: "Price" },
+                      { key: "includeHashtags", icon: "#", ar: "هاشتاجات", en: "Hashtags" },
+                      { key: "includeEmojis", icon: "✨", ar: "إيموجيز", en: "Emojis" },
+                      { key: "includeBullets", icon: "•", ar: "نقاط", en: "Bullets" },
+                      { key: "includeShippingCod", icon: "🚚", ar: "شحن ومعاينة", en: "Shipping" },
+                      { key: "includeCta", icon: "📩", ar: "دعوة للطلب", en: "CTA" },
+                      { key: "includeUrgency", icon: "🔥", ar: "عرض محدود", en: "Urgency" },
+                    ] as const).map((item) => {
+                      const active = formCopyOptions[item.key];
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => toggleCopyOption(item.key)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all flex items-center gap-1 cursor-pointer ${
+                            active
+                              ? "bg-cyan-500/15 border-cyan-500/50 text-cyan-200"
+                              : "bg-white/[0.03] border-white/10 text-gray-400"
+                          }`}
+                        >
+                          <span>{item.icon}</span>
+                          <span>{isAr ? item.ar : item.en}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-semibold text-cyan-300 flex items-center gap-1">
+                      <Hash className="w-3 h-3 text-cyan-400" />
+                      {isAr ? "هاشتاجات ثابتة (أساسية في كل بوست)" : "Fixed Brand Hashtags (Always included)"}
+                    </label>
+                    <input
+                      value={formCopyOptions.fixedHashtags}
+                      onChange={(e) =>
+                        setFormCopyOptions((prev) => ({ ...prev, fixedHashtags: e.target.value }))
+                      }
+                      placeholder="#HouseOfGlass #آل_عاشور #Hyalos"
+                      className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-white/10 flex items-center justify-end gap-2 bg-black/30">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium cursor-pointer"
+                >
+                  {isAr ? "إلغاء" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{editingId ? (isAr ? "حفظ التعديلات" : "Save Changes") : (isAr ? "إنشاء وتفعيل" : "Create & Activate")}</span>
+                </button>
+              </div>
+            </motion.form>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
