@@ -103,6 +103,15 @@ export default function RunsPage() {
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [filter, setFilter] = React.useState<"all" | "completed" | "running" | "failed">("all");
+
+  React.useEffect(() => {
+    try {
+      const f = new URLSearchParams(window.location.search).get("filter");
+      if (f === "failed" || f === "completed" || f === "running" || f === "all") {
+        setFilter(f);
+      }
+    } catch {}
+  }, []);
   const [selectedDate, setSelectedDate] = React.useState<string>("");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [previewJob, setPreviewJob] = React.useState<Job | null>(null);
