@@ -120,7 +120,7 @@ export function Sidebar({ user }: { user: AuthUser }) {
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-6 px-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto no-scrollbar py-6 px-4 space-y-1">
         {navItems.map((item) => {
           const isActive = pathname === item.href;
           const label = isAr ? item.arName : item.enName;
