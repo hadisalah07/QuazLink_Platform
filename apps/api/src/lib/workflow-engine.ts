@@ -155,15 +155,20 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     }
 
     // Update workflow telemetry
+    const now = new Date();
+    const updateData: any = {
+      lastProductIndex: nextIndex,
+      lastRunAt: now,
+      lastStatus: 'success',
+      lastError: null,
+      runCount: { increment: 1 },
+    };
+    if (trigger === 'schedule') {
+      updateData.lastScheduledRunAt = now;
+    }
     await prisma.workflow.update({
       where: { id: workflow.id },
-      data: {
-        lastProductIndex: nextIndex,
-        lastRunAt: new Date(),
-        lastStatus: 'success',
-        lastError: null,
-        runCount: { increment: 1 },
-      },
+      data: updateData,
     });
 
     console.log(
@@ -219,10 +224,14 @@ export function startWorkflowScheduler() {
           const [hhStr, mmStr] = String(wf.scheduleTime || '12:00').split(':');
           const targetMinutes = (parseInt(hhStr, 10) || 0) * 60 + (parseInt(mmStr, 10) || 0);
           const diff = cairoNow.minutesOfDay - targetMinutes;
-          // Fire within a 5-minute window starting at scheduleTime, once per Cairo calendar day
+          // Fire within a 5-minute window starting at scheduleTime, ignoring manual Run Now tests!
           if (diff >= 0 && diff <= 5) {
-            const lastYmd = wf.lastRunAt ? getCairoNowParts(wf.lastRunAt).ymd : null;
-            if (lastYmd !== cairoNow.ymd) {
+            const lastSched = wf.lastScheduledRunAt ? getCairoNowParts(wf.lastScheduledRunAt) : null;
+            const alreadyRanThisSlotToday =
+              lastSched !== null &&
+              lastSched.ymd === cairoNow.ymd &&
+              lastSched.minutesOfDay >= targetMinutes;
+            if (!alreadyRanThisSlotToday) {
               shouldRun = true;
             }
           }

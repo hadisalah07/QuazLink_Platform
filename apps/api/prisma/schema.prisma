@@ -348,9 +348,10 @@ model Workflow {
   scheduleTime     String    @default("12:00")  // HH:mm (Africa/Cairo)
   intervalMinutes  Int       @default(1440)
   active           Boolean   @default(true)
-  lastProductIndex Int       @default(0)
-  lastRunAt        DateTime?
-  lastStatus       String?   // 'success' | 'failed'
+  lastProductIndex   Int       @default(0)
+  lastRunAt          DateTime?
+  lastScheduledRunAt DateTime?
+  lastStatus         String?   // 'success' | 'failed'
   lastError        String?   @db.Text
   runCount         Int       @default(0)
   createdAt        DateTime  @default(now())
