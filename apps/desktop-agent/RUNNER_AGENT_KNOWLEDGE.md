@@ -90,3 +90,12 @@
 - **الحل (2)**:
   1. تفعيل خيار `Automatic Background Updates` افتراضياً مع ربطه في الواجهة و`System Tray`.
   2. فحص واجهة السحابة `https://api.quazlink.site/api/downloads/info` أولاً (مع `Fallback` لـ GitHub Releases) عند الإقلاع وكل 15 دقيقة، وتأجيل التحديث إذا كان `wsClient.isBusy()` نشطاً، ثم تنزيل وتثبيت التحديث بصمت عبر `/S` وإعادة تشغيل الرانر تلقائياً.
+
+### الدرس #7: جلسة واتساب الدافئة الاختيارية (`Keep WhatsApp Ready`) ودرع الحماية ضد الحظر (`v26.10.26`)
+- **الهدف**: تسريع مهام الواتساب المتتالية عبر خيار `keepSessionReady` (مغلق افتراضياً للحفاظ على الرام) مع حماية كاملة لرقم الحساب ومنع تضارب البروفايل أو العمليات الشبحية.
+- **المعايير الهندسية والأمنية المطبّقة**:
+  1. **عزل الجلسات الدافئة (`Warm Session Pool`)**: تجميع جلسات واتساب فقط لكل حساب (`${socialAccountId}_whatsapp`، حد أقصى حسابين، تدوير كسول بعد 6 ساعات أو 50 مهمة، وفحص حي `!page.isClosed()` + `evaluate(() => 1)` قبل الاستخدام).
+  2. **منع تضارب قفل البروفايل (`Profile Lock Safety`)**: استدعاء `beginLoginSession` / `endLoginSession` لإغلاق أي جلسة دافئة قبل `openLoginBrowser`، وحظر تنفيذ مهام لنفس الحساب أثناء فتح نافذة مسح الـ QR.
+  3. **إغلاق غير متزامن نظيف (`Async Teardown`)**: `wsClient.cleanupAsync()` يوقف الطابور (`queue.clear()`) ويغلق كافة الجلسات الدافئة (بمهلة 4 ثوانٍ) قبل `before-quit` و `SIGINT`/`SIGTERM` و `reinitializeRunnerClient` و `AppUpdater`.
+  4. **منع تسريب المستمعات وتداخل المهلة (`Listener & Timeout Hygiene`)**: تسجيل `page.on('dialog')` مرة واحدة لكل `Page` عبر `WeakSet`، وتمرير `AbortSignal` في مهلة 120 ثانية لإيقاف المهمة المعلّقة وإخلاء الجلسة الدافئة فوراً.
+  5. **درع الحماية ضد الحظر (`WhatsApp Safety Shield`)**: كشف صريح لإشعارات الحظر وتسجيل الخروج، `Circuit Breaker` معزول لكل حساب واتساب فقط (لا يعطل Facebook/Instagram/TikTok ولا يُحسب عليه أخطاء تحميل الصور أو `whatsappless`)، وتهدئة تكيفية في `LocalJobQueue` (`5-12s` عادي و `15-30s` عند ضغط ≥10 رسائل خلال 10 دقائق) حتى للرسائل الفردية المتتابعة.

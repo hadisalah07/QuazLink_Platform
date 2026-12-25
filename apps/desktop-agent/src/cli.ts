@@ -14,6 +14,7 @@ interface LocalConfig {
   pairingToken?: string;
   keepAwake?: boolean;
   showBrowser?: boolean;
+  keepSessionReady?: boolean;
 }
 
 function loadConfig(): LocalConfig {
@@ -24,6 +25,7 @@ function loadConfig(): LocalConfig {
     try {
       const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
       if (cfg.showBrowser === undefined) cfg.showBrowser = false;
+      if (cfg.keepSessionReady === undefined) cfg.keepSessionReady = false;
       return cfg;
     } catch {}
   }
@@ -31,6 +33,7 @@ function loadConfig(): LocalConfig {
     serverUrl: process.env.CLOUD_GATEWAY_URL || 'wss://api.quazlink.site',
     keepAwake: true,
     showBrowser: false,
+    keepSessionReady: false,
   };
 }
 
@@ -45,7 +48,7 @@ async function main() {
   console.clear();
   console.log('\x1b[36m%s\x1b[0m', '=====================================================');
   console.log('\x1b[36m%s\x1b[0m', '   🚀 QuazLink Local Desktop Automation Runner       ');
-  console.log('\x1b[36m%s\x1b[0m', '   Version: v.26.9.5 • Zero-Ban Node Engine           ');
+  console.log('\x1b[36m%s\x1b[0m', '   Version: v26.10.26 • Zero-Ban Node Engine          ');
   console.log('\x1b[36m%s\x1b[0m', '   Zero-Proxy • Military-Grade Secure Browser Node   ');
   console.log('\x1b[36m%s\x1b[0m', '=====================================================\n');
 
@@ -90,6 +93,8 @@ async function main() {
   const client = new RunnerWSClient(config.serverUrl, {
     token: config.deviceToken,
     pairingToken: config.pairingToken,
+    showBrowser: !!config.showBrowser,
+    keepSessionReady: !!config.keepSessionReady,
     onStatusChange: (status, info) => {
       if (status === 'online') {
         console.log('\x1b[32m%s\x1b[0m', '🟢 [STATUS] Machine is ONLINE & READY to receive jobs!');
@@ -105,7 +110,12 @@ async function main() {
     },
     onConnectRequest: (platform, accountId) => {
       console.log(`\n🔑 [CLI] Received account connection request for ${platform.toUpperCase()} (${accountId})`);
-      openLoginBrowser(platform, accountId, client, (msg) => console.log(`[LOGIN] ${msg}`));
+      void (async () => {
+        await client.beginLoginSession(platform, accountId);
+        void openLoginBrowser(platform, accountId, client, (msg) => console.log(`[LOGIN] ${msg}`), (success) => {
+          client.endLoginSession(platform, accountId, success);
+        });
+      })();
     },
     // §14: inject headless approval so the WS client never touches Electron dialogs (which threw
     // in plain Node — require('electron') returns a path string — and silently blocked all jobs).
@@ -130,11 +140,18 @@ async function main() {
   client.connect();
 
   // §7: register signal handlers once, here in the entry point (removed from RunnerWSClient to
-  // stop per-instance listener leaks). Ensures Ctrl+C still tears down the WS connection cleanly.
+  // stop per-instance listener leaks). Ensures Ctrl+C tears down WS and warm sessions cleanly.
+  let shuttingDown = false;
   const shutdown = (signal: string) => {
-    console.log(`\n🛑 [CLI] Received ${signal}. Cleaning up and exiting...`);
-    client.cleanup();
-    process.exit(0);
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`\n🛑 [CLI] Received ${signal}. Cleaning up warm sessions and exiting...`);
+    Promise.race([
+      client.cleanupAsync(),
+      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+    ]).finally(() => {
+      process.exit(0);
+    });
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));

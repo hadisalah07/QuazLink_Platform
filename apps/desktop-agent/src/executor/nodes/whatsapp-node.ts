@@ -1,11 +1,12 @@
 import { Page, Locator } from 'playwright';
-import { IPlatformNode, NodeExecutionParams, NodeExecutionResult } from './base-node';
+import { IPlatformNode, NodeExecutionParams, NodeExecutionResult, WhatsAppSafetySignal } from './base-node';
 import { MacroCache, MacroAction } from '../macro-cache';
 import { captureInteractiveDomSnapshot, tryExecuteSnapshotAction } from '../dom-snapshot';
 import { WhatsapplessStore, extractPhoneNumber, normalizePhoneNumber } from '../whatsappless-store';
 
 export class WhatsAppNode implements IPlatformNode {
   readonly platform = 'whatsapp';
+  private static dialogAttachedPages = new WeakSet<Page>();
   private macroCache: MacroCache;
   private whatsapplessStore: WhatsapplessStore;
 
@@ -14,8 +15,85 @@ export class WhatsAppNode implements IPlatformNode {
     this.whatsapplessStore = whatsapplessStore || new WhatsapplessStore();
   }
 
+  private createSafetyError(message: string, signal: WhatsAppSafetySignal, isDirectMessage = false): Error {
+    const err = new Error(message) as any;
+    err.safetySignal = signal;
+    if (isDirectMessage) err.isDirectMessage = true;
+    return err;
+  }
+
+  private checkAborted(abortSignal?: AbortSignal): void {
+    if (abortSignal?.aborted) {
+      throw new Error('WhatsApp task aborted due to runner timeout or shutdown.');
+    }
+  }
+
+  /**
+   * Anti-Ban Shield: Inspect WhatsApp Web DOM for explicit ban, restriction, or logged-out notices.
+   */
+  public async detectAccountSafetyAlert(page: Page): Promise<{ signal: WhatsAppSafetySignal; detail: string } | null> {
+    try {
+      const finding = await page.evaluate(() => {
+        const bodyText = (document.body?.innerText || '').trim();
+        const lower = bodyText.toLowerCase();
+
+        const banPatterns = [
+          'this account can no longer use whatsapp',
+          'this account is not allowed to use whatsapp',
+          'your phone number is banned',
+          'temporarily banned',
+          'account has been banned',
+          'لا يُسمح لهذا الحساب باستخدام واتساب',
+          'لا يسمح لهذا الحساب باستخدام واتساب',
+          'تم حظر هذا الحساب',
+          'محظور مؤقتاً',
+          'محظور مؤقتا',
+          'تم حظر رقم هاتفك',
+        ];
+        for (const p of banPatterns) {
+          if (lower.includes(p.toLowerCase()) || bodyText.includes(p)) {
+            return { signal: 'banned' as const, detail: p };
+          }
+        }
+
+        const logoutPatterns = [
+          "you've been logged out",
+          'logged out',
+          'تم تسجيل خروجك',
+          'تم تسجيل الخروج',
+        ];
+        for (const p of logoutPatterns) {
+          if (lower.includes(p.toLowerCase()) || bodyText.includes(p)) {
+            return { signal: 'logged_out' as const, detail: p };
+          }
+        }
+
+        return null;
+      }).catch(() => null);
+      return finding;
+    } catch {
+      return null;
+    }
+  }
+
   async execute(params: NodeExecutionParams): Promise<NodeExecutionResult> {
-    const { page, content, images, targetUrl, onProgress, requestDriverAction } = params;
+    const { page, content, images, targetUrl, onProgress, requestDriverAction, abortSignal, isWarmSession } = params;
+    this.checkAborted(abortSignal);
+
+    // Pre-task safety check when reusing a warm standby page
+    if (isWarmSession && page.url().includes('web.whatsapp.com')) {
+      const safetyAlert = await this.detectAccountSafetyAlert(page);
+      if (safetyAlert) {
+        throw this.createSafetyError(
+          `[SAFETY SHIELD] WhatsApp account alert detected before task (${safetyAlert.signal}: "${safetyAlert.detail}").`,
+          safetyAlert.signal,
+          true
+        );
+      }
+      // Clear any leftover clipboard text from prior tasks
+      await page.evaluate(() => navigator.clipboard.writeText('').catch(() => {})).catch(() => {});
+    }
+
     const dest = targetUrl?.trim() || 'https://web.whatsapp.com';
     const goal = `Publish a WhatsApp update (Status or Direct Message) with the provided content and ${images.length} images.`;
 
@@ -54,10 +132,10 @@ export class WhatsAppNode implements IPlatformNode {
     // 2. Direct Built-In WhatsApp Native Automation Flow (Ultra-Reliable Native Engine)
     try {
       onProgress('[WhatsAppNode] Executing native WhatsApp automation engine...');
-      const result = await this.runNativeWhatsAppFlow(page, content, images, dest, onProgress);
+      const result = await this.runNativeWhatsAppFlow(page, content, images, dest, onProgress, abortSignal, isWarmSession);
       return result;
     } catch (nativeErr: any) {
-      if (isDirectMessage || nativeErr?.isDirectMessage) {
+      if (isDirectMessage || nativeErr?.isDirectMessage || nativeErr?.safetySignal || abortSignal?.aborted) {
         onProgress(`❌ [WhatsAppNode] Direct Message aborted cleanly (AI Status Driver fallback blocked): ${nativeErr.message}`);
         throw nativeErr;
       }
@@ -160,17 +238,19 @@ export class WhatsAppNode implements IPlatformNode {
     content: string,
     images: string[],
     dest: string,
-    onProgress: (msg: string) => void
+    onProgress: (msg: string) => void,
+    abortSignal?: AbortSignal,
+    isWarmSession?: boolean
   ): Promise<NodeExecutionResult> {
     // Check if target is a Direct Phone Number message or WhatsApp Status
     const isDirectPhone = this.detectDirectPhoneTarget(dest);
 
     if (isDirectPhone) {
       onProgress(`[WhatsAppNode:Native] Mode: Direct Message to recipient (${isDirectPhone})...`);
-      return await this.sendDirectMessage(page, isDirectPhone, content, images, onProgress);
+      return await this.sendDirectMessage(page, isDirectPhone, content, images, onProgress, abortSignal);
     } else {
       onProgress('[WhatsAppNode:Native] Mode: WhatsApp Status (Story / قصة)...');
-      return await this.publishWhatsAppStatus(page, content, images, onProgress);
+      return await this.publishWhatsAppStatus(page, content, images, onProgress, abortSignal, isWarmSession);
     }
   }
 
@@ -189,8 +269,10 @@ export class WhatsAppNode implements IPlatformNode {
     rawPhoneNumber: string,
     content: string,
     images: string[],
-    onProgress: (msg: string) => void
+    onProgress: (msg: string) => void,
+    abortSignal?: AbortSignal
   ): Promise<NodeExecutionResult> {
+    this.checkAborted(abortSignal);
     const phoneNumber = normalizePhoneNumber(rawPhoneNumber);
 
     // 0. Fast-path check: Is this number cached in whatsappless list?
@@ -211,9 +293,14 @@ export class WhatsAppNode implements IPlatformNode {
     await page.waitForTimeout(3000);
 
     // Check if session is logged in (not on QR screen) — never press blind Escape in Direct Message mode
-    const isReady = await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false });
+    const isReady = await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false, abortSignal });
     if (!isReady) {
-      throw new Error('WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.');
+      const safetyAlert = await this.detectAccountSafetyAlert(page);
+      const signal: WhatsAppSafetySignal = safetyAlert?.signal || 'logged_out';
+      const detail = safetyAlert
+        ? `WhatsApp account alert (${safetyAlert.signal}: "${safetyAlert.detail}")`
+        : 'WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.';
+      throw this.createSafetyError(detail, signal, true);
     }
 
     // Helper to check for WhatsApp's "Number isn't on WhatsApp" modal popup
@@ -295,6 +382,7 @@ export class WhatsAppNode implements IPlatformNode {
     const waitForChatInput = async (timeoutMs: number): Promise<any | null> => {
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
+        this.checkAborted(abortSignal);
         for (const sel of chatInputSelectors) {
           const loc = page.locator(sel).first();
           if (await loc.isVisible().catch(() => false)) {
@@ -606,10 +694,21 @@ export class WhatsAppNode implements IPlatformNode {
       }
 
       await page.waitForTimeout(1000);
+      this.checkAborted(abortSignal);
     }
 
-    // Capture visual proof screenshot
-    await page.waitForTimeout(1000);
+    // Check for any post-send account restriction/ban popup
+    const postSafety = await this.detectAccountSafetyAlert(page);
+    if (postSafety) {
+      throw this.createSafetyError(
+        `[SAFETY SHIELD] WhatsApp account alert after send (${postSafety.signal}: "${postSafety.detail}").`,
+        postSafety.signal,
+        true
+      );
+    }
+
+    // Natural human settle pause before capturing proof screenshot (no redundant reload!)
+    await this.humanDelay(1200, 2200);
     const proofBuffer = await page.screenshot({ type: 'jpeg', quality: 65 });
 
     if (!transmissionConfirmed) {
@@ -619,6 +718,9 @@ export class WhatsAppNode implements IPlatformNode {
           ? `Message remained queued locally (🕒 clock icon detected: ${lastObservedDiag}) after ${MAX_CONFIRM_SECONDS}s without leaving the device. Please verify your phone is online and WhatsApp is syncing.`
           : `Delivery confirmation timed out after ${MAX_CONFIRM_SECONDS}s without detecting a checkmark or new outgoing bubble (${lastObservedDiag}).`);
       onProgress(`❌ [WhatsAppNode:Direct] Delivery check failed: ${errDetail}`);
+      if (failureReason) {
+        throw this.createSafetyError(errDetail, 'whatsapp_rejected', true);
+      }
       throw new Error(errDetail);
     }
 
@@ -638,14 +740,30 @@ export class WhatsAppNode implements IPlatformNode {
     page: Page,
     content: string,
     images: string[],
-    onProgress: (msg: string) => void
+    onProgress: (msg: string) => void,
+    abortSignal?: AbortSignal,
+    isWarmSession?: boolean
   ): Promise<NodeExecutionResult> {
-    onProgress('[WhatsAppNode:Status] Navigating to WhatsApp Web main interface...');
-    await page.goto('https://web.whatsapp.com', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    this.checkAborted(abortSignal);
+    const alreadyOnMain = isWarmSession && page.url().startsWith('https://web.whatsapp.com') && !page.url().includes('/send');
+    if (!alreadyOnMain) {
+      onProgress('[WhatsAppNode:Status] Navigating to WhatsApp Web main interface...');
+      await page.goto('https://web.whatsapp.com', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    } else {
+      onProgress('[WhatsAppNode:Status] Reusing warm WhatsApp Web standby session...');
+    }
 
-    const isReady = await this.waitForWhatsAppReady(page, onProgress);
+    const isReady = await this.waitForWhatsAppReady(page, onProgress, { abortSignal });
     if (!isReady) {
-      throw new Error('WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.');
+      const safetyAlert = await this.detectAccountSafetyAlert(page);
+      const signal: WhatsAppSafetySignal = safetyAlert?.signal || 'logged_out';
+      throw this.createSafetyError(
+        safetyAlert
+          ? `WhatsApp account alert (${safetyAlert.signal}: "${safetyAlert.detail}")`
+          : 'WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.',
+        signal,
+        false
+      );
     }
 
     onProgress('[WhatsAppNode:Status] Opening WhatsApp Status tab...');
@@ -1200,16 +1318,26 @@ export class WhatsAppNode implements IPlatformNode {
   private async waitForWhatsAppReady(
     page: Page,
     onProgress: (msg: string) => void,
-    options?: { allowEscape?: boolean }
+    options?: { allowEscape?: boolean; abortSignal?: AbortSignal }
   ): Promise<boolean> {
-    // Auto-dismiss any native browser dialogs (confirm, alert, beforeunload) so Playwright never hangs
-    page.on('dialog', async (d) => {
-      await d.dismiss().catch(() => {});
-    });
+    // Attach dialog auto-dismiss ONCE per Page (prevents listener leak across warm session reuse)
+    if (!WhatsAppNode.dialogAttachedPages.has(page)) {
+      WhatsAppNode.dialogAttachedPages.add(page);
+      page.on('dialog', async (d) => {
+        await d.dismiss().catch(() => {});
+      });
+    }
 
     const MAX_WAIT = 20;
     for (let i = 0; i < MAX_WAIT; i++) {
+      this.checkAborted(options?.abortSignal);
       await this.dismissBlockingModals(page, onProgress, options);
+
+      const safetyAlert = await this.detectAccountSafetyAlert(page);
+      if (safetyAlert) {
+        onProgress(`⛔ [WhatsAppNode] Safety Shield detected ${safetyAlert.signal}: "${safetyAlert.detail}"`);
+        return false;
+      }
 
       const status = await page.evaluate(() => {
         const hasQr =

@@ -605,7 +605,7 @@
   <div class="header">
     <div class="brand">
       <img src="../assets/icon.png" class="brand-logo" alt="QuazLink Logo" />
-      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.25</span></div>
+      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.26</span></div>
     </div>
     <div class="header-actions">
       <button class="update-check-btn" id="checkUpdateBtn" title="Check for Updates">
@@ -711,6 +711,18 @@
       </label>
     </div>
 
+    <!-- Keep WhatsApp Session Ready (Standby Mode + Anti-Ban Shield) -->
+    <div class="toggle-card">
+      <div class="toggle-info">
+        <div class="toggle-title">Keep WhatsApp Ready</div>
+        <div class="toggle-desc" id="keepSessionDesc">Keeps WhatsApp browser standby for fast sending + Anti-Ban Shield</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="keepSessionToggle">
+        <span class="slider"></span>
+      </label>
+    </div>
+
     <!-- Auto-Launch on Windows Startup Toggle -->
     <div class="toggle-card">
       <div class="toggle-info">
@@ -770,6 +782,8 @@
     const pairBtn = document.getElementById('pairBtn');
     const keepAwakeToggle = document.getElementById('keepAwakeToggle');
     const showBrowserToggle = document.getElementById('showBrowserToggle');
+    const keepSessionToggle = document.getElementById('keepSessionToggle');
+    const keepSessionDesc = document.getElementById('keepSessionDesc');
     const autoLaunchToggle = document.getElementById('autoLaunchToggle');
     const autoLaunchDesc = document.getElementById('autoLaunchDesc');
     const autoUpdateToggle = document.getElementById('autoUpdateToggle');
@@ -808,6 +822,11 @@
       addLog(`[SETTINGS] Browser window set to ${e.target.checked ? 'VISIBLE (Foreground)' : 'SILENT (Background)'}`, 'warn');
     });
 
+    keepSessionToggle?.addEventListener('change', (e) => {
+      q.toggleKeepSession(e.target.checked);
+      addLog(`[SETTINGS] Keep WhatsApp Ready set to ${e.target.checked ? 'ENABLED (Standby + Anti-Ban Shield)' : 'DISABLED (Closes after each task)'}`, 'warn');
+    });
+
     autoLaunchToggle.addEventListener('change', (e) => {
       q.toggleAutoLaunch(e.target.checked);
       addLog(`[SETTINGS] Launch on Windows Startup set to ${e.target.checked ? 'ENABLED (Background Mode)' : 'DISABLED'}`, 'warn');
@@ -841,7 +860,7 @@
       }
     });
 
-    q.onStatusUpdated(({ status, info, config, version, autoLaunchStatus }) => {
+    q.onStatusUpdated(({ status, info, config, version, autoLaunchStatus, warmSessionCount }) => {
       if (version) {
         const badge = document.querySelector('.version-badge');
         if (badge) badge.textContent = `v${version}`;
@@ -883,6 +902,23 @@
 
       if (config?.showBrowser !== undefined) {
         showBrowserToggle.checked = !!config.showBrowser;
+      }
+
+      if (keepSessionToggle) {
+        const keepOn = !!config?.keepSessionReady;
+        keepSessionToggle.checked = keepOn;
+        if (keepSessionDesc) {
+          if (keepOn && warmSessionCount > 0) {
+            keepSessionDesc.textContent = `⚡ Standby Active (${warmSessionCount} session warm) • Anti-Ban Shield ON`;
+            keepSessionDesc.style.color = '#34d399';
+          } else if (keepOn) {
+            keepSessionDesc.textContent = '✅ Standby armed (stays open after next WhatsApp task)';
+            keepSessionDesc.style.color = '#38bdf8';
+          } else {
+            keepSessionDesc.textContent = 'Closes WhatsApp browser after each task (saves RAM)';
+            keepSessionDesc.style.color = '';
+          }
+        }
       }
 
       if (config?.autoLaunch !== undefined) {
@@ -964,7 +1000,7 @@
           showUpdateBanner(res);
           addLog(`[UPDATE] 🚀 Found newer version: ${res.latestVersion}! Click 'Update Now'.`, 'success');
         } else {
-          addLog(`[UPDATE] ✅ You are currently running the latest version (v${res?.currentVersion || '26.9.5'}).`, 'success');
+          addLog(`[UPDATE] ✅ You are currently running the latest version (v${res?.currentVersion || '26.10.26'}).`, 'success');
         }
       } catch (err) {
         addLog(`[UPDATE ERROR] ${err?.message || err}`, 'red');

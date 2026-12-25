@@ -6,10 +6,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('quazlink', {
   // ── fire-and-forget commands ──────────────────────────────────────────────
   closeWindow: () => ipcRenderer.send('close-window'),
-  toggleKeepAwake: (enabled: boolean) => ipcRenderer.send('toggle-keep-awake', enabled),
-  toggleShowBrowser: (enabled: boolean) => ipcRenderer.send('toggle-show-browser', enabled),
-  toggleAutoLaunch: (enabled: boolean) => ipcRenderer.send('toggle-auto-launch', enabled),
-  toggleAutoUpdate: (enabled: boolean) => ipcRenderer.send('toggle-auto-update', enabled),
+  toggleKeepAwake: (enabled: boolean) => ipcRenderer.send('toggle-keep-awake', Boolean(enabled)),
+  toggleShowBrowser: (enabled: boolean) => ipcRenderer.send('toggle-show-browser', Boolean(enabled)),
+  toggleKeepSession: (enabled: boolean) => ipcRenderer.send('toggle-keep-session', Boolean(enabled)),
+  toggleAutoLaunch: (enabled: boolean) => ipcRenderer.send('toggle-auto-launch', Boolean(enabled)),
+  toggleAutoUpdate: (enabled: boolean) => ipcRenderer.send('toggle-auto-update', Boolean(enabled)),
   pairDevice: (code: string) => ipcRenderer.send('pair-device', code),
   unpairDevice: () => ipcRenderer.send('unpair-device'),
   getState: () => ipcRenderer.send('get-state'),

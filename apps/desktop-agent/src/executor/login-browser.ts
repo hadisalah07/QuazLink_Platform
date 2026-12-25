@@ -16,9 +16,18 @@ export async function openLoginBrowser(
   platform: string,
   accountId: string,
   client: WSClientMessenger | null,
-  logger?: LogCallback
+  logger?: LogCallback,
+  onFinished?: (success: boolean) => void
 ): Promise<void> {
   const targetPlatform = platform.toLowerCase();
+  let finishedNotified = false;
+  const notifyFinished = (success: boolean) => {
+    if (finishedNotified) return;
+    finishedNotified = true;
+    try {
+      onFinished?.(success);
+    } catch {}
+  };
   try {
     console.log(`\n🔑 [LoginBrowser] Launching interactive login window for ${targetPlatform.toUpperCase()} (Account ID: ${accountId})...`);
     logger?.(`🔑 [Login] Launching login window for ${targetPlatform.toUpperCase()}...`, 'highlight');
@@ -98,6 +107,7 @@ export async function openLoginBrowser(
     const closeBrowser = async () => {
       if (browser) await browser.close().catch(() => {});
       else if (context) await context.close().catch(() => {});
+      notifyFinished(isSuccess);
     };
 
     // 10-Minute Timeout logic
@@ -223,6 +233,7 @@ export async function openLoginBrowser(
           error: 'User manually closed the browser before completing login.',
         });
       }
+      notifyFinished(isSuccess);
     };
 
     if (browser) {
@@ -241,5 +252,6 @@ export async function openLoginBrowser(
         error: `Browser launch failed: ${err.message}`,
       });
     }
+    notifyFinished(false);
   }
 }

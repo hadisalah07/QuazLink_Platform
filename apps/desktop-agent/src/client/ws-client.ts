@@ -7,7 +7,9 @@ export interface RunnerWSOptions {
   token?: string;
   pairingToken?: string;
   showBrowser?: boolean;
+  keepSessionReady?: boolean;
   onStatusChange?: (status: 'online' | 'offline' | 'pairing', info?: any) => void;
+  onWarmStateChange?: (activeCount: number) => void;
   onConnectRequest?: (platform: string, accountId: string) => void;
   onLog?: (message: string, type?: 'highlight' | 'success' | 'warn' | 'red') => void;
   // Interactive prompts are injected by the host so this client stays Electron-free
@@ -66,11 +68,12 @@ export class RunnerWSClient {
     this.confirmJob = options.confirmJob;
     this.confirmSync = options.confirmSync;
 
-    this.runner = new PlaywrightRunner();
-    if (options.showBrowser !== undefined) {
-      this.runner.setShowBrowser(options.showBrowser);
-    }
-    this.queue = new LocalJobQueue(this.handleTaskExecution.bind(this));
+    this.runner = new PlaywrightRunner({
+      showBrowser: options.showBrowser,
+      keepSessionReady: options.keepSessionReady,
+      onWarmStateChange: options.onWarmStateChange,
+    });
+    this.queue = new LocalJobQueue(this.handleTaskExecution.bind(this), this.onLog);
 
     // NOTE: process-signal (SIGINT/SIGTERM/exit) handlers are intentionally NOT registered
     // here. A new RunnerWSClient is created on every (re)pair, and per-instance process
@@ -80,6 +83,26 @@ export class RunnerWSClient {
 
   public setShowBrowser(show: boolean) {
     this.runner.setShowBrowser(show);
+  }
+
+  public setKeepSessionReady(enabled: boolean) {
+    this.runner.setKeepSessionReady(enabled);
+  }
+
+  public getWarmSessionCount(): number {
+    return this.runner.getWarmSessionCount();
+  }
+
+  public async beginLoginSession(platform: string, accountId: string): Promise<void> {
+    await this.runner.beginLoginSession(platform, accountId);
+  }
+
+  public endLoginSession(platform: string, accountId: string, success: boolean): void {
+    this.runner.endLoginSession(platform, accountId, success);
+  }
+
+  public resetSafetyBreaker(accountId?: string): void {
+    this.runner.resetSafetyBreaker(accountId);
   }
 
   public connect() {
@@ -334,11 +357,16 @@ export class RunnerWSClient {
       });
     }, 8000);
 
+    const abortController = new AbortController();
+    let timedOut = false;
+
     try {
       const HARD_TASK_TIMEOUT_MS = 120_000; // 2 minutes hard limit per task
       let timeoutId: NodeJS.Timeout;
       const timeoutPromise = new Promise<ExecutionResult>((_, reject) => {
         timeoutId = setTimeout(() => {
+          timedOut = true;
+          abortController.abort();
           reject(new Error(`Automation execution timed out after ${HARD_TASK_TIMEOUT_MS / 1000}s on local runner.`));
         }, HARD_TASK_TIMEOUT_MS);
       });
@@ -347,6 +375,7 @@ export class RunnerWSClient {
         jobData,
         this.otaSelectors,
         (progressMsg) => {
+          if (abortController.signal.aborted) return;
           this.onLog?.(progressMsg, 'highlight');
           this.send({
             type: 'job:progress',
@@ -355,6 +384,9 @@ export class RunnerWSClient {
           });
         },
         async (screenshotBase64: string, goal: string, stepIndex: number, history: any[], domSnapshot?: any) => {
+          if (abortController.signal.aborted) {
+            throw new Error('Task aborted before AI driver request.');
+          }
           // Capture the current socket so cleanup targets the right instance across reconnects.
           const ws = this.ws;
           if (!ws) {
@@ -364,10 +396,20 @@ export class RunnerWSClient {
             let settled = false;
             let timer: NodeJS.Timeout;
 
+            const onAbort = () => {
+              if (settled) return;
+              settled = true;
+              finish();
+              reject(new Error('AI driver request aborted due to task timeout.'));
+            };
+
             const finish = () => {
               ws.off('message', aiResponseHandler);
+              abortController.signal.removeEventListener('abort', onAbort);
               clearTimeout(timer);
             };
+
+            abortController.signal.addEventListener('abort', onAbort, { once: true });
 
             const aiResponseHandler = (raw: WebSocket.RawData) => {
               try {
@@ -403,7 +445,8 @@ export class RunnerWSClient {
               domSnapshot: domSnapshot || undefined,
             });
           });
-        }
+        },
+        abortController.signal
       );
 
       const result = await Promise.race([executionPromise, timeoutPromise]).finally(() => {
@@ -425,6 +468,9 @@ export class RunnerWSClient {
         });
       }
     } catch (err: any) {
+      if (timedOut && jobData?.socialAccountId) {
+        await this.runner.releaseWarmSession(jobData.socialAccountId).catch(() => {});
+      }
       console.error(`❌ [WSClient] Task #${id} failed:`, err.message);
       this.send({
         type: 'job:failed',
@@ -458,9 +504,12 @@ export class RunnerWSClient {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
   }
 
-  public cleanup() {
-    console.log('🧹 [WSClient] Cleaning up runner and closing connection...');
+  public async cleanupAsync(): Promise<void> {
+    if (!this.isCleanedUp) {
+      console.log('🧹 [WSClient] Cleaning up runner, queue, and warm sessions...');
+    }
     this.isCleanedUp = true;
+    this.queue.clear();
     this.stopHeartbeat();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -468,8 +517,15 @@ export class RunnerWSClient {
     }
     this.onStatusChange = undefined; // prevent sending events after cleanup
     if (this.ws) {
-      this.ws.terminate();
+      try {
+        this.ws.terminate();
+      } catch {}
       this.ws = null;
     }
+    await this.runner.closeAllWarmSessions('ws-client cleanup');
+  }
+
+  public cleanup() {
+    void this.cleanupAsync();
   }
 }

@@ -75,6 +75,7 @@ interface LocalConfig {
   pairingToken?: string;
   keepAwake?: boolean;
   showBrowser?: boolean;
+  keepSessionReady?: boolean;
   autoLaunch?: boolean;
   autoUpdate?: boolean;
 }
@@ -87,6 +88,7 @@ function loadConfig(): LocalConfig {
     try {
       const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
       if (cfg.showBrowser === undefined) cfg.showBrowser = false;
+      if (cfg.keepSessionReady === undefined) cfg.keepSessionReady = false;
       if (cfg.autoLaunch === undefined) cfg.autoLaunch = true;
       if (cfg.autoUpdate === undefined) cfg.autoUpdate = true;
       return cfg;
@@ -96,6 +98,7 @@ function loadConfig(): LocalConfig {
     serverUrl: process.env.CLOUD_GATEWAY_URL || 'wss://api.quazlink.site',
     keepAwake: true,
     showBrowser: false,
+    keepSessionReady: false,
     autoLaunch: true,
     autoUpdate: true,
   };
@@ -115,6 +118,58 @@ let powerBlockerId: number | null = null;
 let appConfig = loadConfig();
 let currentStatus: 'online' | 'offline' | 'pairing' = 'offline';
 let autoLaunchStatus: AutoLaunchStatus = { enabled: !!appConfig.autoLaunch, registeredInOs: false, disabledByTaskManager: false };
+let clientTransitionChain: Promise<void> = Promise.resolve();
+let isTeardownComplete = false;
+
+function broadcastStatus(info?: any) {
+  updateTrayMenu();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('status-updated', {
+      status: currentStatus,
+      info,
+      config: appConfig,
+      version: app.getVersion(),
+      autoLaunchStatus,
+      warmSessionCount: wsClient?.getWarmSessionCount() || 0,
+    });
+  }
+}
+
+function reinitializeRunnerClient(statusOverride?: 'pairing' | 'offline'): Promise<void> {
+  clientTransitionChain = clientTransitionChain
+    .catch(() => {})
+    .then(async () => {
+      if (wsClient) {
+        await wsClient.cleanupAsync();
+        wsClient = null;
+      }
+      if (statusOverride) {
+        currentStatus = statusOverride;
+        broadcastStatus();
+      }
+      initializeRunnerClient();
+    });
+  return clientTransitionChain;
+}
+
+async function launchCoordinatedLoginBrowser(platform: string, accountId: string) {
+  const activeClient = wsClient;
+  if (!activeClient) return;
+  try {
+    await activeClient.beginLoginSession(platform, accountId);
+    broadcastStatus();
+  } catch {}
+  void openLoginBrowser(
+    platform,
+    accountId,
+    activeClient,
+    (msg, type) => logToTerminal(msg, type),
+    (success) => {
+      activeClient.endLoginSession(platform, accountId, success);
+      broadcastStatus();
+    }
+  );
+}
 
 function showAppWindow() {
   logToFile(`🪟 [Window] showAppWindow invoked (hasWindow=${!!mainWindow})`);
@@ -152,11 +207,7 @@ function handleDeepLink(urlStr: string) {
       appConfig.deviceToken = undefined;
       appConfig.pairingToken = token;
       saveConfig(appConfig);
-      wsClient?.cleanup();
-      initializeRunnerClient();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('status-updated', { status: 'pairing', config: appConfig });
-      }
+      void reinitializeRunnerClient('pairing');
     }
   } catch (e: any) {
     logToFile(`❌ [DeepLink] Parse error: ${e.message}`);
@@ -230,7 +281,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     title: 'QuazLink Desktop Runner',
     width: 420,
-    height: 670,
+    height: 725,
     show: !isHiddenLaunch, // Visible immediately only if NOT launched silently in background
     frame: true,
     resizable: true,
@@ -376,6 +427,18 @@ function updateTrayMenu() {
           appConfig.keepAwake = item.checked;
           saveConfig(appConfig);
           applyPowerManagement();
+          broadcastStatus();
+        },
+      },
+      {
+        label: 'Keep WhatsApp Ready (Standby)',
+        type: 'checkbox',
+        checked: !!appConfig.keepSessionReady,
+        click: (item) => {
+          appConfig.keepSessionReady = item.checked;
+          saveConfig(appConfig);
+          wsClient?.setKeepSessionReady(appConfig.keepSessionReady);
+          broadcastStatus();
         },
       },
       {
@@ -384,15 +447,7 @@ function updateTrayMenu() {
         checked: !!appConfig.autoLaunch,
         click: (item) => {
           applyAutoLaunch(item.checked);
-          updateTrayMenu();
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('status-updated', {
-              status: currentStatus,
-              config: appConfig,
-              version: app.getVersion(),
-              autoLaunchStatus,
-            });
-          }
+          broadcastStatus();
         },
       },
       {
@@ -402,15 +457,7 @@ function updateTrayMenu() {
         click: (item) => {
           appConfig.autoUpdate = item.checked;
           saveConfig(appConfig);
-          updateTrayMenu();
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('status-updated', {
-              status: currentStatus,
-              config: appConfig,
-              version: app.getVersion(),
-              autoLaunchStatus,
-            });
-          }
+          broadcastStatus();
         },
       },
       {
@@ -421,9 +468,7 @@ function updateTrayMenu() {
           appConfig.showBrowser = item.checked;
           saveConfig(appConfig);
           wsClient?.setShowBrowser(appConfig.showBrowser);
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('status-updated', { status: currentStatus, config: appConfig, version: app.getVersion() });
-          }
+          broadcastStatus();
         },
       },
       { type: 'separator' },
@@ -431,7 +476,6 @@ function updateTrayMenu() {
         label: 'Quit Agent',
         click: () => {
           (app as any).isQuitting = true;
-          wsClient?.cleanup();
           app.quit();
         },
       },
@@ -504,17 +548,21 @@ function initializeRunnerClient() {
       token: appConfig.deviceToken,
       pairingToken: appConfig.pairingToken,
       showBrowser: !!appConfig.showBrowser,
+      keepSessionReady: !!appConfig.keepSessionReady,
       onLog: (msg, type) => {
         logToTerminal(msg, type);
       },
+      onWarmStateChange: () => {
+        broadcastStatus();
+      },
       onStatusChange: (status, info) => {
         currentStatus = status;
-        updateTrayMenu();
 
         if (info?.forceUnpair) {
           appConfig.deviceToken = undefined;
           appConfig.pairingToken = undefined;
           saveConfig(appConfig);
+          void wsClient?.cleanupAsync();
         } else if (info?.deviceToken) {
           appConfig.deviceToken = info.deviceToken;
           appConfig.pairingToken = undefined;
@@ -524,13 +572,11 @@ function initializeRunnerClient() {
           saveConfig(appConfig);
         }
 
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('status-updated', { status, info, config: appConfig });
-        }
+        broadcastStatus(info);
       },
       onConnectRequest: (platform, accountId) => {
         logToTerminal(`[CONNECT] Received request to connect ${platform.toUpperCase()}`, 'highlight');
-        openLoginBrowser(platform, accountId, wsClient, (msg, type) => logToTerminal(msg, type));
+        void launchCoordinatedLoginBrowser(platform, accountId);
       },
       // Auto-approve publishing jobs dispatched from paired cloud account
       confirmJob: async (payload) => {
@@ -572,16 +618,17 @@ if (gotTheLock) {
         config: appConfig,
         version: app.getVersion(),
         autoLaunchStatus,
+        warmSessionCount: wsClient?.getWarmSessionCount() || 0,
       });
     });
 
     ipcMain.on('pair-device', (_, pairingCode) => {
+      if (typeof pairingCode !== 'string' || !pairingCode.trim()) return;
       logToFile(`🔑 [Main] Received pair-device request with code: ${pairingCode}`);
       appConfig.deviceToken = undefined; // Crucial: clear old rejected token so ws-client pairs with new code
       appConfig.pairingToken = pairingCode.trim();
       saveConfig(appConfig);
-      wsClient?.cleanup();
-      initializeRunnerClient();
+      void reinitializeRunnerClient('pairing');
     });
 
     ipcMain.on('unpair-device', () => {
@@ -589,42 +636,32 @@ if (gotTheLock) {
       appConfig.deviceToken = undefined;
       appConfig.pairingToken = undefined;
       saveConfig(appConfig);
-      wsClient?.cleanup();
-      initializeRunnerClient();
+      void reinitializeRunnerClient('offline');
     });
 
     ipcMain.on('toggle-keep-awake', (_, enabled) => {
-      appConfig.keepAwake = enabled;
+      appConfig.keepAwake = Boolean(enabled);
       saveConfig(appConfig);
       applyPowerManagement();
-      updateTrayMenu();
+      broadcastStatus();
+    });
+
+    ipcMain.on('toggle-keep-session', (_, enabled) => {
+      appConfig.keepSessionReady = Boolean(enabled);
+      saveConfig(appConfig);
+      wsClient?.setKeepSessionReady(appConfig.keepSessionReady);
+      broadcastStatus();
     });
 
     ipcMain.on('toggle-auto-launch', (_, enabled) => {
-      applyAutoLaunch(enabled);
-      updateTrayMenu();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('status-updated', {
-          status: currentStatus,
-          config: appConfig,
-          version: app.getVersion(),
-          autoLaunchStatus,
-        });
-      }
+      applyAutoLaunch(Boolean(enabled));
+      broadcastStatus();
     });
 
     ipcMain.on('toggle-auto-update', (_, enabled) => {
-      appConfig.autoUpdate = !!enabled;
+      appConfig.autoUpdate = Boolean(enabled);
       saveConfig(appConfig);
-      updateTrayMenu();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('status-updated', {
-          status: currentStatus,
-          config: appConfig,
-          version: app.getVersion(),
-          autoLaunchStatus,
-        });
-      }
+      broadcastStatus();
       if (appConfig.autoUpdate) {
         setTimeout(() => {
           void runAutomaticUpdateCheck('toggle');
@@ -633,13 +670,10 @@ if (gotTheLock) {
     });
 
     ipcMain.on('toggle-show-browser', (_, enabled) => {
-      appConfig.showBrowser = enabled;
+      appConfig.showBrowser = Boolean(enabled);
       saveConfig(appConfig);
-      wsClient?.setShowBrowser(enabled);
-      updateTrayMenu();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('status-updated', { status: currentStatus, config: appConfig, version: app.getVersion() });
-      }
+      wsClient?.setShowBrowser(appConfig.showBrowser);
+      broadcastStatus();
     });
 
     ipcMain.on('close-window', () => {
@@ -673,10 +707,10 @@ if (gotTheLock) {
       }
     });
 
-    ipcMain.on('open-login-window', async (event, payload: { platform: string; accountId: string }) => {
+    ipcMain.on('open-login-window', async (_event, payload: { platform: string; accountId: string }) => {
       // Optional manual fallback from the desktop UI itself
-      if (wsClient) {
-        openLoginBrowser(payload.platform, payload.accountId, wsClient, (msg, type) => logToTerminal(msg, type));
+      if (wsClient && payload?.platform && payload?.accountId) {
+        void launchCoordinatedLoginBrowser(payload.platform, payload.accountId);
       }
     });
 
@@ -707,7 +741,7 @@ if (gotTheLock) {
           },
           (msg, type) => logToTerminal(msg, type),
           async () => {
-            wsClient?.cleanup();
+            await wsClient?.cleanupAsync();
             if (powerBlockerId) {
               try {
                 powerSaveBlocker.stop(powerBlockerId);
@@ -760,7 +794,7 @@ if (gotTheLock) {
           },
           (msg, type) => logToTerminal(msg, type),
           async () => {
-            wsClient?.cleanup();
+            await wsClient?.cleanupAsync();
             if (powerBlockerId) {
               try {
                 powerSaveBlocker.stop(powerBlockerId);
@@ -793,9 +827,27 @@ app.on('window-all-closed', () => {
   // Keep alive in system tray on all platforms
 });
 
+app.on('before-quit', (event) => {
+  if (isTeardownComplete) return;
+  event.preventDefault();
+  isTeardownComplete = true;
+  (app as any).isQuitting = true;
+  Promise.race([
+    wsClient ? wsClient.cleanupAsync() : Promise.resolve(),
+    new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+  ]).finally(() => {
+    if (powerBlockerId) {
+      try {
+        powerSaveBlocker.stop(powerBlockerId);
+      } catch {}
+    }
+    app.quit();
+  });
+});
+
 const shutdown = (signal: string) => {
   logToFile(`🛑 [Main] Received ${signal}. Cleaning up runner and quitting...`);
-  wsClient?.cleanup();
+  (app as any).isQuitting = true;
   app.quit();
 };
 process.on('SIGINT', () => shutdown('SIGINT'));
