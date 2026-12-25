@@ -45,7 +45,8 @@ export function Sidebar({ user }: { user: AuthUser }) {
   const pathname = usePathname();
   const router = useRouter();
   const [signingOut, setSigningOut] = React.useState(false);
-  const [isExpanded, setIsExpanded] = React.useState(true);
+  const [isHovered, setIsHovered] = React.useState(false);
+  const isExpanded = isHovered;
 
   const isAdmin = user.role === "admin" || user.email.toLowerCase() === "hadisalah07@gmail.com";
   const navItems: NavItem[] = React.useMemo(() => {
@@ -94,31 +95,30 @@ export function Sidebar({ user }: { user: AuthUser }) {
   }
 
   return (
-    <aside 
-      className={cn(
-        "border-r border-white/10 bg-[var(--color-quaz-bg)] flex flex-col h-full flex-shrink-0 transition-all duration-300 relative",
-        isExpanded ? "w-64" : "w-20 cursor-pointer"
-      )}
-      onClick={() => { if (!isExpanded) setIsExpanded(true); }}
-    >
-      <div className="h-16 flex items-center justify-between px-6 border-b border-white/10">
-        <Link href="/" className="flex items-center space-x-2.5 group">
-          <img src="/logo.png" alt="QuazLink Logo" className="w-8 h-8 flex-shrink-0 object-contain drop-shadow-[0_0_8px_rgba(34,211,238,0.4)] group-hover:drop-shadow-[0_0_20px_rgba(34,211,238,0.9)] transition-all duration-300" />
-          {isExpanded && (
-            <div className="flex items-center space-x-2">
-              <span className="font-semibold text-lg text-white tracking-tight whitespace-nowrap">QuazLink</span>
-              <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 tracking-wider">
-                {PLATFORM_VERSION}
-              </span>
-            </div>
-          )}
-        </Link>
-        {isExpanded && (
-          <button onClick={(e) => { e.stopPropagation(); setIsExpanded(false); }} className="text-gray-400 hover:text-white cursor-pointer">
-            {isAr ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
-          </button>
+    <div className="relative w-20 h-full flex-shrink-0 z-40">
+      <aside
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        className={cn(
+          "absolute inset-y-0 start-0 border-e border-white/10 bg-[var(--color-quaz-bg)]/95 backdrop-blur-xl flex flex-col h-full transition-all duration-200 ease-out",
+          isExpanded
+            ? "w-64 shadow-[12px_0_36px_rgba(0,0,0,0.65)] border-cyan-500/20"
+            : "w-20"
         )}
-      </div>
+      >
+        <div className="h-16 flex items-center justify-between px-6 border-b border-white/10">
+          <Link href="/" className="flex items-center space-x-2.5 group">
+            <img src="/logo.png" alt="QuazLink Logo" className="w-8 h-8 flex-shrink-0 object-contain drop-shadow-[0_0_8px_rgba(34,211,238,0.4)] group-hover:drop-shadow-[0_0_20px_rgba(34,211,238,0.9)] transition-all duration-300" />
+            {isExpanded && (
+              <div className="flex items-center space-x-2">
+                <span className="font-semibold text-lg text-white tracking-tight whitespace-nowrap">QuazLink</span>
+                <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 tracking-wider">
+                  {PLATFORM_VERSION}
+                </span>
+              </div>
+            )}
+          </Link>
+        </div>
 
       <nav className="flex-1 overflow-y-auto no-scrollbar py-6 px-4 space-y-1">
         {navItems.map((item) => {
@@ -191,6 +191,7 @@ export function Sidebar({ user }: { user: AuthUser }) {
           </div>
         )}
       </div>
-    </aside>
+      </aside>
+    </div>
   );
 }
