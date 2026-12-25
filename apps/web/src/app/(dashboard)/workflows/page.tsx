@@ -19,6 +19,8 @@ import {
   Hash,
   Check,
   Sliders,
+  Package,
+  Shuffle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
@@ -609,6 +611,96 @@ export default function WorkflowsPage() {
                       </div>
                     );
                   })()}
+
+                  {/* Last Run Post Image & Next Run Queued Product */}
+                  {(wf.lastProductSnapshot || wf.nextProduct) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      {wf.lastProductSnapshot && (
+                        <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-2.5 min-w-0">
+                          {wf.lastProductSnapshot.imageUrl ? (
+                            <img
+                              src={wf.lastProductSnapshot.imageUrl}
+                              alt={wf.lastProductSnapshot.title || "Last post"}
+                              className="w-11 h-11 rounded-lg object-cover bg-black/50 border border-white/10 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                              <Package className="w-4 h-4 text-gray-500" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                              {isAr ? "آخر منشور" : "Last Run"}
+                            </span>
+                            <p className="text-xs font-semibold text-white truncate">
+                              {wf.lastProductSnapshot.title || (isAr ? "منشور من الكتالوج" : "Catalog Post")}
+                            </p>
+                            {wf.lastProductSnapshot.price !== null && wf.lastProductSnapshot.price !== undefined && (
+                              <span className="text-[10px] font-mono text-gray-400">
+                                {wf.lastProductSnapshot.price} {wf.lastProductSnapshot.currency || "EGP"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {wf.nextProduct && (
+                        <div className="p-2.5 rounded-xl bg-cyan-500/[0.04] border border-cyan-500/20 flex items-center gap-2.5 min-w-0">
+                          {wf.nextProduct.mode === "random" ? (
+                            <>
+                              <div className="w-11 h-11 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0">
+                                <Shuffle className="w-4 h-4 text-cyan-400" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 block">
+                                  {isAr ? "القادم (Next Run)" : "Up Next"}
+                                </span>
+                                <p className="text-xs font-semibold text-white truncate">
+                                  {isAr
+                                    ? `اختيار عشوائي (${wf.nextProduct.totalProducts} منتج)`
+                                    : `Random (${wf.nextProduct.totalProducts} items)`}
+                                </p>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              {wf.nextProduct.imageUrl ? (
+                                <img
+                                  src={wf.nextProduct.imageUrl}
+                                  alt={wf.nextProduct.title || "Next product"}
+                                  className="w-11 h-11 rounded-lg object-cover bg-black/50 border border-cyan-500/25 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-11 h-11 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0">
+                                  <Package className="w-4 h-4 text-cyan-400" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                                    {isAr ? "المنتج القادم" : "Up Next"}
+                                  </span>
+                                  {wf.nextProduct.index && wf.nextProduct.totalProducts && (
+                                    <span className="text-[9px] font-mono text-gray-400">
+                                      #{wf.nextProduct.index}/{wf.nextProduct.totalProducts}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs font-semibold text-white truncate">
+                                  {wf.nextProduct.title}
+                                </p>
+                                {wf.nextProduct.price !== null && wf.nextProduct.price !== undefined && (
+                                  <span className="text-[10px] font-mono text-cyan-300/80">
+                                    {wf.nextProduct.price} {wf.nextProduct.currency || "EGP"}
+                                  </span>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {wf.lastError && (
                     <div className="text-[11px] px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300">

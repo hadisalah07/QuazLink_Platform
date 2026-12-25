@@ -1044,6 +1044,18 @@ export async function testTelegramSettings(input?: {
 }
 
 // ── Automated Workflows ──────────────────────────────────────────────
+export interface WorkflowProductPreview {
+  title?: string;
+  price?: number | string | null;
+  currency?: string;
+  imageUrl?: string | null;
+  postId?: string;
+  excerpt?: string | null;
+  mode?: "rotate" | "random";
+  index?: number;
+  totalProducts?: number;
+}
+
 export interface WorkflowItem {
   id: string;
   name: string;
@@ -1059,6 +1071,8 @@ export interface WorkflowItem {
   intervalMinutes: number;
   active: boolean;
   lastProductIndex: number;
+  lastProductSnapshot?: WorkflowProductPreview | null;
+  nextProduct?: WorkflowProductPreview | null;
   lastRunAt: string | null;
   lastScheduledRunAt?: string | null;
   lastStatus: string | null;

@@ -349,6 +349,7 @@ model Workflow {
   intervalMinutes  Int       @default(1440)
   active           Boolean   @default(true)
   lastProductIndex   Int       @default(0)
+  lastProductSnapshot Json?
   lastRunAt          DateTime?
   lastScheduledRunAt DateTime?
   lastStatus         String?   // 'success' | 'failed'

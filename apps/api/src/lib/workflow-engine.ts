@@ -156,8 +156,16 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
 
     // Update workflow telemetry
     const now = new Date();
+    const productSnapshot = {
+      title: selectedProduct.title || 'Untitled Product',
+      price: selectedProduct.price ?? null,
+      currency: selectedProduct.currency || 'EGP',
+      imageUrl: mediaUrls[0] || null,
+      postId: post.id,
+    };
     const updateData: any = {
       lastProductIndex: nextIndex,
+      lastProductSnapshot: productSnapshot,
       lastRunAt: now,
       lastStatus: 'success',
       lastError: null,

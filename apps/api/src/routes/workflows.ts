@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { executeWorkflow } from '../lib/workflow-engine';
+import { fetchProducts } from '../lib/catalog/fetchProducts';
 
 const router = Router();
 
@@ -12,7 +13,107 @@ router.get('/', async (req: Request, res: Response) => {
       where: { userId },
       orderBy: { createdAt: 'desc' },
     });
-    res.json(workflows);
+
+    // Fetch products once per unique catalogId so cards can show Next Product & fallback Last Product
+    const uniqueCatalogIds = Array.from(new Set(workflows.map((w) => w.catalogId)));
+    const catalogProductsMap = new Map<string, any[]>();
+    if (uniqueCatalogIds.length > 0) {
+      const catalogs = await prisma.catalog.findMany({
+        where: { id: { in: uniqueCatalogIds }, userId },
+      });
+      await Promise.all(
+        catalogs.map(async (cat) => {
+          try {
+            const prods = await Promise.race<any[]>([
+              fetchProducts(cat),
+              new Promise<any[]>((_, rej) => setTimeout(() => rej(new Error('Catalog timeout')), 4500)),
+            ]);
+            catalogProductsMap.set(cat.id, Array.isArray(prods) ? prods : []);
+          } catch {
+            catalogProductsMap.set(cat.id, []);
+          }
+        })
+      );
+    }
+
+    const enriched = await Promise.all(
+      workflows.map(async (wf) => {
+        const products = catalogProductsMap.get(wf.catalogId) || [];
+        let lastSnapshot = wf.lastProductSnapshot as any;
+
+        // Backfill preview for workflows that ran before lastProductSnapshot column existed
+        if (!lastSnapshot && wf.lastRunAt) {
+          try {
+            const camp = await prisma.campaign.findFirst({
+              where: { userId, name: `Workflow: ${wf.name}` },
+              select: { id: true },
+            });
+            if (camp) {
+              const lastPost = await prisma.post.findFirst({
+                where: { campaignId: camp.id },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true, content: true, mediaUrls: true },
+              });
+              if (lastPost) {
+                const firstImg = Array.isArray(lastPost.mediaUrls) ? lastPost.mediaUrls[0] || null : null;
+                let fallbackTitle = 'Published Post';
+                if (wf.selectionMode !== 'random' && products.length > 0) {
+                  const prevIdx = (wf.lastProductIndex - 1 + products.length) % products.length;
+                  fallbackTitle = products[prevIdx]?.title || fallbackTitle;
+                } else if (lastPost.content) {
+                  fallbackTitle = lastPost.content.split('\n')[0].replace(/[*_]/g, '').trim().slice(0, 60);
+                }
+                const matchedProd = products.find((p) => p.title === fallbackTitle);
+                lastSnapshot = {
+                  title: fallbackTitle,
+                  price: matchedProd?.price ?? null,
+                  currency: matchedProd?.currency || 'EGP',
+                  imageUrl: firstImg || matchedProd?.imageUrl || (matchedProd?.images?.[0] ?? null),
+                  postId: lastPost.id,
+                  excerpt: lastPost.content ? lastPost.content.slice(0, 90) : null,
+                };
+              }
+            }
+          } catch {}
+        }
+
+        let nextProduct: any = null;
+        if (products.length > 0) {
+          if (wf.selectionMode === 'random') {
+            nextProduct = {
+              mode: 'random',
+              totalProducts: products.length,
+            };
+          } else {
+            const nextIdx = wf.lastProductIndex % products.length;
+            const np = products[nextIdx];
+            if (np) {
+              const img =
+                (Array.isArray(np.images) && np.images[0]) ||
+                np.imageUrl ||
+                null;
+              nextProduct = {
+                mode: 'rotate',
+                index: nextIdx + 1,
+                totalProducts: products.length,
+                title: np.title || 'Product',
+                price: np.price ?? null,
+                currency: np.currency || 'EGP',
+                imageUrl: img,
+              };
+            }
+          }
+        }
+
+        return {
+          ...wf,
+          lastProductSnapshot: lastSnapshot || null,
+          nextProduct,
+        };
+      })
+    );
+
+    res.json(enriched);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
