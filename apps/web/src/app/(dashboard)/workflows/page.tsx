@@ -628,7 +628,14 @@ export default function WorkflowsPage() {
                           </span>
                         )}
                         {hasCycle && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border bg-purple-500/10 border-purple-500/30 text-purple-200">
+                          <span
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border bg-purple-500/10 border-purple-500/30 text-purple-200"
+                            title={
+                              isAr
+                                ? "تتبع ذكي بالصورة/الشكل: يمنع تكرار نفس الصورة بدون تجاهل الأشكال والألوان المختلفة حتى لو لها نفس الاسم أو الـ ID"
+                                : "Visual/image-aware deduplication: prevents repeating the same product photo while keeping all distinct shapes/colors even with identical ID or title"
+                            }
+                          >
                             <span>
                               {isAr
                                 ? `🛡️ منشور: ${wf.publishedCountInCycle || 0}/${wf.totalCatalogProducts} (دورة #${wf.currentCycle || 1})`

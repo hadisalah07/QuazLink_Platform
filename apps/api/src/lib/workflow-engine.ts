@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import prisma from '../prisma';
 import { fetchProducts } from './catalog/fetchProducts';
 import { generateAdCopyForProduct, type AdCopyOptions } from '../routes/ai';
@@ -14,11 +15,43 @@ export function normalizeProductTitle(title: string): string {
     .toLowerCase();
 }
 
+export function getPrimaryProductImage(product: any): string {
+  if (Array.isArray(product?.images)) {
+    for (const img of product.images) {
+      if (typeof img === 'string' && img.trim()) return img.trim();
+    }
+  }
+  if (typeof product?.imageUrl === 'string' && product.imageUrl.trim()) {
+    return product.imageUrl.trim();
+  }
+  return '';
+}
+
+export function normalizeImageSignature(imageUrl: string): string {
+  const raw = String(imageUrl || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return `${parsed.origin}${parsed.pathname}`.toLowerCase();
+  } catch {
+    return raw.split('?')[0].split('#')[0].trim().toLowerCase();
+  }
+}
+
 export function buildProductKey(product: any): string {
   const normTitle = normalizeProductTitle(product?.title || '');
   const idStr = product?.id ? String(product.id).trim() : '';
-  // Prefer stable title+id when present, falling back cleanly
-  return normTitle || idStr || 'unknown-product';
+  const imgSig = normalizeImageSignature(getPrimaryProductImage(product));
+
+  // Distinguish primarily by image/shape so same-ID or same-title variants with different images are never ignored
+  if (imgSig) {
+    const imgHash = crypto.createHash('sha1').update(imgSig).digest('hex').slice(0, 12);
+    return `${normTitle || 'item'}::img:${imgHash}`;
+  }
+  if (idStr) {
+    return `${normTitle || 'item'}::id:${idStr}`;
+  }
+  return normTitle || 'unknown-product';
 }
 
 export async function pickNextUnpublishedProduct(workflow: {
@@ -30,22 +63,38 @@ export async function pickNextUnpublishedProduct(workflow: {
   const currentCycle = workflow.currentCycle || 1;
   const history = await prisma.workflowPublishedProduct.findMany({
     where: { workflowId: workflow.id, cycle: currentCycle },
-    select: { productKey: true, productId: true, productTitle: true },
+    select: { productKey: true, productId: true, productTitle: true, imageUrl: true },
   });
 
   const doneKeys = new Set<string>();
-  const doneTitles = new Set<string>();
+  const doneImageSigs = new Set<string>();
+  const doneImagelessIds = new Set<string>();
+  const doneImagelessTitles = new Set<string>();
+
   for (const h of history) {
     if (h.productKey) doneKeys.add(h.productKey);
-    if (h.productId) doneKeys.add(String(h.productId));
-    if (h.productTitle) doneTitles.add(normalizeProductTitle(h.productTitle));
+    const hImgSig = normalizeImageSignature(h.imageUrl || '');
+    if (hImgSig) {
+      doneImageSigs.add(hImgSig);
+    } else {
+      if (h.productId) doneImagelessIds.add(String(h.productId).trim());
+      if (h.productTitle) doneImagelessTitles.add(normalizeProductTitle(h.productTitle));
+    }
   }
 
   const isPublished = (p: any) => {
     const key = buildProductKey(p);
+    if (doneKeys.has(key)) return true;
+
+    const imgSig = normalizeImageSignature(getPrimaryProductImage(p));
+    if (imgSig) {
+      // Visual-first dedup: same image is deduped even across IDs; different image/shape is never skipped even if ID/title matches
+      return doneImageSigs.has(imgSig);
+    }
+
     const idStr = p?.id ? String(p.id).trim() : '';
     const normTitle = normalizeProductTitle(p?.title || '');
-    return doneKeys.has(key) || (idStr ? doneKeys.has(idStr) : false) || (normTitle ? doneTitles.has(normTitle) : false);
+    return (idStr ? doneImagelessIds.has(idStr) : false) || (normTitle ? doneImagelessTitles.has(normTitle) : false);
   };
 
   let activeCycle = currentCycle;
@@ -168,11 +217,12 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
 
     // Gather media attachments
     const mediaUrls: string[] = [];
-    if (Array.isArray(selectedProduct.images) && selectedProduct.images.length > 0) {
+    if (Array.isArray(selectedProduct.images)) {
       for (const img of selectedProduct.images) {
         if (typeof img === 'string' && img.trim()) mediaUrls.push(img.trim());
       }
-    } else if (typeof selectedProduct.imageUrl === 'string' && selectedProduct.imageUrl.trim()) {
+    }
+    if (mediaUrls.length === 0 && typeof selectedProduct.imageUrl === 'string' && selectedProduct.imageUrl.trim()) {
       mediaUrls.push(selectedProduct.imageUrl.trim());
     }
 
