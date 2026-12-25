@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
-import { executeWorkflow, pickNextUnpublishedProduct } from '../lib/workflow-engine';
+import { executeWorkflow, pickNextUnpublishedProduct, syncWorkflowNewArrivals } from '../lib/workflow-engine';
 import { fetchProducts } from '../lib/catalog/fetchProducts';
 
 const router = Router();
@@ -79,17 +79,25 @@ router.get('/', async (req: Request, res: Response) => {
 
         let nextProduct: any = null;
         let publishedCount = 0;
+        let newArrivalsCount = 0;
         let totalCatalogProducts = products.length;
         const activeCycle = wf.currentCycle || 1;
         if (products.length > 0) {
           try {
-            const picked = await pickNextUnpublishedProduct(wf, products);
+            const syncedArrivals = await syncWorkflowNewArrivals(wf, products);
+            const picked = await pickNextUnpublishedProduct(
+              { ...wf, priorityQueueKeys: syncedArrivals.priorityQueueKeys },
+              products
+            );
             publishedCount = picked.publishedCountInCycle;
-            if (wf.selectionMode === 'random') {
+            newArrivalsCount = picked.newArrivalsQueued;
+            if (wf.selectionMode === 'random' && !picked.isNewArrival) {
               nextProduct = {
                 mode: 'random',
                 totalProducts: products.length,
                 remainingInCycle: picked.remainingInCycle,
+                isNewArrival: false,
+                newArrivalsQueued: 0,
               };
             } else if (picked.selectedProduct) {
               const np = picked.selectedProduct;
@@ -98,10 +106,12 @@ router.get('/', async (req: Request, res: Response) => {
                 np.imageUrl ||
                 null;
               nextProduct = {
-                mode: 'rotate',
+                mode: wf.selectionMode === 'random' ? 'random' : 'rotate',
                 index: picked.selectedIndex + 1,
                 totalProducts: products.length,
                 remainingInCycle: picked.remainingInCycle,
+                isNewArrival: picked.isNewArrival,
+                newArrivalsQueued: picked.newArrivalsQueued,
                 title: np.title || 'Product',
                 price: np.price ?? null,
                 currency: np.currency || 'EGP',
@@ -111,11 +121,13 @@ router.get('/', async (req: Request, res: Response) => {
           } catch {}
         }
 
+        const { knownProductKeys: _omitKnown, ...safeWf } = wf as any;
         return {
-          ...wf,
+          ...safeWf,
           lastProductSnapshot: lastSnapshot || null,
           nextProduct,
           publishedCountInCycle: publishedCount,
+          newArrivalsCount,
           totalCatalogProducts,
           currentCycle: activeCycle,
         };
@@ -280,6 +292,7 @@ router.post('/:id/reset-history', async (req: Request, res: Response) => {
       data: {
         currentCycle: (existing.currentCycle || 1) + 1,
         lastProductIndex: 0,
+        priorityQueueKeys: [],
       },
     });
     res.json({ success: true, currentCycle: updated.currentCycle });

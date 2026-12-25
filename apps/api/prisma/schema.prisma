@@ -351,6 +351,8 @@ model Workflow {
   lastProductIndex   Int       @default(0)
   currentCycle       Int       @default(1)
   lastProductSnapshot Json?
+  knownProductKeys   Json?
+  priorityQueueKeys  Json?
   lastRunAt          DateTime?
   lastScheduledRunAt DateTime?
   lastStatus         String?   // 'success' | 'failed'

@@ -1062,6 +1062,8 @@ export interface WorkflowProductPreview {
   index?: number;
   totalProducts?: number;
   remainingInCycle?: number;
+  isNewArrival?: boolean;
+  newArrivalsQueued?: number;
 }
 
 export interface WorkflowItem {
@@ -1081,6 +1083,7 @@ export interface WorkflowItem {
   lastProductIndex: number;
   currentCycle?: number;
   publishedCountInCycle?: number;
+  newArrivalsCount?: number;
   totalCatalogProducts?: number;
   lastProductSnapshot?: WorkflowProductPreview | null;
   nextProduct?: WorkflowProductPreview | null;

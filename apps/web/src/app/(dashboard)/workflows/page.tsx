@@ -690,8 +690,14 @@ export default function WorkflowsPage() {
                       )}
 
                       {wf.nextProduct && (
-                        <div className="p-2.5 rounded-xl bg-cyan-500/[0.04] border border-cyan-500/20 flex items-center gap-2.5 min-w-0">
-                          {wf.nextProduct.mode === "random" ? (
+                        <div
+                          className={`p-2.5 rounded-xl flex items-center gap-2.5 min-w-0 border ${
+                            wf.nextProduct.isNewArrival
+                              ? "bg-amber-500/[0.08] border-amber-400/40 shadow-[0_0_15px_rgba(251,191,36,0.12)]"
+                              : "bg-cyan-500/[0.04] border-cyan-500/20"
+                          }`}
+                        >
+                          {wf.nextProduct.mode === "random" && !wf.nextProduct.isNewArrival ? (
                             <>
                               <div className="w-11 h-11 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0">
                                 <Shuffle className="w-4 h-4 text-cyan-400" />
@@ -713,7 +719,9 @@ export default function WorkflowsPage() {
                                 <img
                                   src={wf.nextProduct.imageUrl}
                                   alt={wf.nextProduct.title || "Next product"}
-                                  className="w-11 h-11 rounded-lg object-cover bg-black/50 border border-cyan-500/25 shrink-0"
+                                  className={`w-11 h-11 rounded-lg object-cover bg-black/50 border shrink-0 ${
+                                    wf.nextProduct.isNewArrival ? "border-amber-400/50" : "border-cyan-500/25"
+                                  }`}
                                 />
                               ) : (
                                 <div className="w-11 h-11 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0">
@@ -722,9 +730,22 @@ export default function WorkflowsPage() {
                               )}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                                    {isAr ? "المنتج القادم" : "Up Next"}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      className={`text-[10px] font-bold uppercase tracking-wider ${
+                                        wf.nextProduct.isNewArrival ? "text-amber-300" : "text-cyan-400"
+                                      }`}
+                                    >
+                                      {wf.nextProduct.isNewArrival
+                                        ? isAr ? "🆕 منتج جديد" : "🆕 New Up Next"
+                                        : isAr ? "المنتج القادم" : "Up Next"}
+                                    </span>
+                                    {wf.nextProduct.isNewArrival && (wf.nextProduct.newArrivalsQueued || 0) > 1 && (
+                                      <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-200 text-[9px] font-mono">
+                                        +{((wf.nextProduct.newArrivalsQueued || 1) - 1)}
+                                      </span>
+                                    )}
+                                  </div>
                                   {wf.nextProduct.index && wf.nextProduct.totalProducts && (
                                     <span className="text-[9px] font-mono text-gray-400">
                                       #{wf.nextProduct.index}/{wf.nextProduct.totalProducts}

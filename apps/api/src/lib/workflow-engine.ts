@@ -54,11 +54,97 @@ export function buildProductKey(product: any): string {
   return normTitle || 'unknown-product';
 }
 
+export async function syncWorkflowNewArrivals(workflow: {
+  id: string;
+  knownProductKeys?: unknown;
+  priorityQueueKeys?: unknown;
+}, products: any[]): Promise<{ knownProductKeys: string[]; priorityQueueKeys: string[]; newlyDiscoveredCount: number }> {
+  if (!Array.isArray(products) || products.length === 0) {
+    const existingKnown = Array.isArray(workflow.knownProductKeys)
+      ? workflow.knownProductKeys.filter((k): k is string => typeof k === 'string')
+      : [];
+    const existingPriority = Array.isArray(workflow.priorityQueueKeys)
+      ? workflow.priorityQueueKeys.filter((k): k is string => typeof k === 'string')
+      : [];
+    return { knownProductKeys: existingKnown, priorityQueueKeys: existingPriority, newlyDiscoveredCount: 0 };
+  }
+
+  const catalogKeys: string[] = [];
+  const catalogKeySet = new Set<string>();
+  for (const p of products) {
+    const key = buildProductKey(p);
+    if (!catalogKeySet.has(key)) {
+      catalogKeySet.add(key);
+      catalogKeys.push(key);
+    }
+  }
+
+  // First-time baseline initialization for existing/new workflows: treat current catalog as known
+  if (!Array.isArray(workflow.knownProductKeys)) {
+    await prisma.workflow.update({
+      where: { id: workflow.id },
+      data: {
+        knownProductKeys: catalogKeys,
+        priorityQueueKeys: [],
+      },
+    }).catch(() => {});
+    return { knownProductKeys: catalogKeys, priorityQueueKeys: [], newlyDiscoveredCount: 0 };
+  }
+
+  const knownSet = new Set<string>(
+    workflow.knownProductKeys.filter((k): k is string => typeof k === 'string')
+  );
+  const existingPriority = Array.isArray(workflow.priorityQueueKeys)
+    ? workflow.priorityQueueKeys.filter((k): k is string => typeof k === 'string' && catalogKeySet.has(k))
+    : [];
+  const prioritySet = new Set<string>(existingPriority);
+
+  const newlyDiscovered: string[] = [];
+  for (const key of catalogKeys) {
+    if (!knownSet.has(key)) {
+      knownSet.add(key);
+      if (!prioritySet.has(key)) {
+        prioritySet.add(key);
+        existingPriority.push(key);
+      }
+      newlyDiscovered.push(key);
+    }
+  }
+
+  const updatedKnown = Array.from(knownSet);
+  const prevPriorityArr = Array.isArray(workflow.priorityQueueKeys)
+    ? workflow.priorityQueueKeys.filter((k): k is string => typeof k === 'string')
+    : [];
+  const priorityChanged =
+    existingPriority.length !== prevPriorityArr.length ||
+    existingPriority.some((k, idx) => prevPriorityArr[idx] !== k);
+
+  if (newlyDiscovered.length > 0 || priorityChanged) {
+    await prisma.workflow.update({
+      where: { id: workflow.id },
+      data: {
+        knownProductKeys: updatedKnown,
+        priorityQueueKeys: existingPriority,
+      },
+    }).catch(() => {});
+    if (newlyDiscovered.length > 0) {
+      console.log(`🆕 [WorkflowEngine] Queued ${newlyDiscovered.length} new product(s) as Up Next for workflow ${workflow.id}`);
+    }
+  }
+
+  return {
+    knownProductKeys: updatedKnown,
+    priorityQueueKeys: existingPriority,
+    newlyDiscoveredCount: newlyDiscovered.length,
+  };
+}
+
 export async function pickNextUnpublishedProduct(workflow: {
   id: string;
   currentCycle: number;
   lastProductIndex: number;
   selectionMode: string;
+  priorityQueueKeys?: unknown;
 }, products: any[]) {
   const currentCycle = workflow.currentCycle || 1;
   const history = await prisma.workflowPublishedProduct.findMany({
@@ -107,13 +193,39 @@ export async function pickNextUnpublishedProduct(workflow: {
   }
 
   const unpublishedSet = new Set(unpublished);
+  const unpublishedByKey = new Map<string, { product: any; index: number }>();
+  for (let i = 0; i < products.length; i++) {
+    const p = products[i];
+    if (unpublishedSet.has(p)) {
+      const k = buildProductKey(p);
+      if (!unpublishedByKey.has(k)) {
+        unpublishedByKey.set(k, { product: p, index: i });
+      }
+    }
+  }
+
+  const rawPriority = Array.isArray(workflow.priorityQueueKeys) ? workflow.priorityQueueKeys : [];
+  const activePriorityKeys = rawPriority.filter(
+    (k): k is string => typeof k === 'string' && unpublishedByKey.has(k)
+  );
+
   let selectedProduct: any;
   let selectedIdx = 0;
+  let nextIndex = 0;
+  let isNewArrival = false;
 
-  if (workflow.selectionMode === 'random') {
+  if (activePriorityKeys.length > 0) {
+    const pickedNew = unpublishedByKey.get(activePriorityKeys[0])!;
+    selectedProduct = pickedNew.product;
+    selectedIdx = pickedNew.index;
+    // Keep normal rotation pointer untouched so regular queue resumes seamlessly after new arrivals!
+    nextIndex = products.length > 0 ? (workflow.lastProductIndex || 0) % products.length : 0;
+    isNewArrival = true;
+  } else if (workflow.selectionMode === 'random') {
     const rIdx = Math.floor(Math.random() * unpublished.length);
     selectedProduct = unpublished[rIdx];
     selectedIdx = Math.max(0, products.indexOf(selectedProduct));
+    nextIndex = (selectedIdx + 1) % products.length;
   } else {
     const startIdx = (workflow.lastProductIndex || 0) % products.length;
     for (let offset = 0; offset < products.length; offset++) {
@@ -128,13 +240,16 @@ export async function pickNextUnpublishedProduct(workflow: {
       selectedProduct = unpublished[0];
       selectedIdx = Math.max(0, products.indexOf(selectedProduct));
     }
+    nextIndex = (selectedIdx + 1) % products.length;
   }
 
   return {
     selectedProduct,
     selectedIndex: selectedIdx,
-    nextIndex: (selectedIdx + 1) % products.length,
+    nextIndex,
     activeCycle,
+    isNewArrival,
+    newArrivalsQueued: activePriorityKeys.length,
     publishedCountInCycle: activeCycle > currentCycle ? 0 : history.length,
     remainingInCycle: unpublished.length,
     totalProducts: products.length,
@@ -200,8 +315,14 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       throw new Error(`Catalog "${catalog.name}" returned 0 products.`);
     }
 
-    // Choose next unpublished product (guaranteed zero repeats within cycle!)
-    const picked = await pickNextUnpublishedProduct(workflow, products);
+    // Detect any newly added catalog products and queue them as Up Next
+    const syncedArrivals = await syncWorkflowNewArrivals(workflow, products);
+
+    // Choose next unpublished product (new arrivals first, guaranteed zero repeats within cycle!)
+    const picked = await pickNextUnpublishedProduct(
+      { ...workflow, priorityQueueKeys: syncedArrivals.priorityQueueKeys },
+      products
+    );
     const selectedProduct = picked.selectedProduct;
     const nextIndex = picked.nextIndex;
     const activeCycle = picked.activeCycle;
@@ -318,9 +439,11 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       },
     });
 
+    const remainingPriorityKeys = syncedArrivals.priorityQueueKeys.filter((k) => k !== productKey);
     const updateData: any = {
       lastProductIndex: nextIndex,
       currentCycle: activeCycle,
+      priorityQueueKeys: remainingPriorityKeys,
       lastProductSnapshot: productSnapshot,
       lastRunAt: now,
       lastStatus: 'success',
