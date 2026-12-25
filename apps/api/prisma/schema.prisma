@@ -349,6 +349,7 @@ model Workflow {
   intervalMinutes  Int       @default(1440)
   active           Boolean   @default(true)
   lastProductIndex   Int       @default(0)
+  currentCycle       Int       @default(1)
   lastProductSnapshot Json?
   lastRunAt          DateTime?
   lastScheduledRunAt DateTime?
@@ -358,7 +359,25 @@ model Workflow {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
+  publishedProducts WorkflowPublishedProduct[]
+
   @@index([userId, active])
+}
+
+model WorkflowPublishedProduct {
+  id           String   @id @default(uuid())
+  workflowId   String
+  workflow     Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  cycle        Int      @default(1)
+  productKey   String
+  productId    String?
+  productTitle String
+  imageUrl     String?
+  postId       String?
+  publishedAt  DateTime @default(now())
+
+  @@unique([workflowId, cycle, productKey])
+  @@index([workflowId, cycle, publishedAt(sort: Desc)])
 }
 
 

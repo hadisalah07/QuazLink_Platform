@@ -31,6 +31,7 @@ import {
   updateWorkflow,
   deleteWorkflow,
   runWorkflowNow,
+  resetWorkflowHistory,
   getCatalogs,
   getAccounts,
   type WorkflowItem,
@@ -229,6 +230,21 @@ export default function WorkflowsPage() {
       );
     } catch (err: any) {
       showToast("error", err.message || "Failed to update status");
+    }
+  };
+
+  const handleResetHistory = async (wf: WorkflowItem) => {
+    try {
+      const res = await resetWorkflowHistory(wf.id);
+      showToast(
+        "success",
+        isAr
+          ? `🔄 تم بدء دورة نشر جديدة (#${res.currentCycle}) لـ "${wf.name}" بدون تكرار`
+          : `🔄 Started fresh cycle #${res.currentCycle} for "${wf.name}"`
+      );
+      await loadAll();
+    } catch (err: any) {
+      showToast("error", err.message || "Failed to reset cycle");
     }
   };
 
@@ -596,18 +612,40 @@ export default function WorkflowsPage() {
 
                   {(() => {
                     const cd = getRemainingLabel(wf);
-                    if (!cd) return null;
+                    const hasCycle = (wf.totalCatalogProducts || 0) > 0;
+                    if (!cd && !hasCycle) return null;
                     return (
-                      <div className="pt-1">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
-                            cd.isDueSoon
-                              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 animate-pulse"
-                              : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
-                          }`}
-                        >
-                          {cd.text}
-                        </span>
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        {cd && (
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
+                              cd.isDueSoon
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 animate-pulse"
+                                : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+                            }`}
+                          >
+                            {cd.text}
+                          </span>
+                        )}
+                        {hasCycle && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border bg-purple-500/10 border-purple-500/30 text-purple-200">
+                            <span>
+                              {isAr
+                                ? `🛡️ منشور: ${wf.publishedCountInCycle || 0}/${wf.totalCatalogProducts} (دورة #${wf.currentCycle || 1})`
+                                : `🛡️ Deduped: ${wf.publishedCountInCycle || 0}/${wf.totalCatalogProducts} (Cycle #${wf.currentCycle || 1})`}
+                            </span>
+                            {(wf.publishedCountInCycle || 0) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void handleResetHistory(wf)}
+                                className="text-purple-300 hover:text-white underline text-[10px] cursor-pointer ml-1"
+                                title={isAr ? "بدء دورة جديدة من الأول" : "Start new cycle"}
+                              >
+                                {isAr ? "تصفير" : "Reset"}
+                              </button>
+                            )}
+                          </span>
+                        )}
                       </div>
                     );
                   })()}

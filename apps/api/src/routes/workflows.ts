@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
-import { executeWorkflow } from '../lib/workflow-engine';
+import { executeWorkflow, pickNextUnpublishedProduct } from '../lib/workflow-engine';
 import { fetchProducts } from '../lib/catalog/fetchProducts';
 
 const router = Router();
@@ -78,37 +78,46 @@ router.get('/', async (req: Request, res: Response) => {
         }
 
         let nextProduct: any = null;
+        let publishedCount = 0;
+        let totalCatalogProducts = products.length;
+        const activeCycle = wf.currentCycle || 1;
         if (products.length > 0) {
-          if (wf.selectionMode === 'random') {
-            nextProduct = {
-              mode: 'random',
-              totalProducts: products.length,
-            };
-          } else {
-            const nextIdx = wf.lastProductIndex % products.length;
-            const np = products[nextIdx];
-            if (np) {
+          try {
+            const picked = await pickNextUnpublishedProduct(wf, products);
+            publishedCount = picked.publishedCountInCycle;
+            if (wf.selectionMode === 'random') {
+              nextProduct = {
+                mode: 'random',
+                totalProducts: products.length,
+                remainingInCycle: picked.remainingInCycle,
+              };
+            } else if (picked.selectedProduct) {
+              const np = picked.selectedProduct;
               const img =
                 (Array.isArray(np.images) && np.images[0]) ||
                 np.imageUrl ||
                 null;
               nextProduct = {
                 mode: 'rotate',
-                index: nextIdx + 1,
+                index: picked.selectedIndex + 1,
                 totalProducts: products.length,
+                remainingInCycle: picked.remainingInCycle,
                 title: np.title || 'Product',
                 price: np.price ?? null,
                 currency: np.currency || 'EGP',
                 imageUrl: img,
               };
             }
-          }
+          } catch {}
         }
 
         return {
           ...wf,
           lastProductSnapshot: lastSnapshot || null,
           nextProduct,
+          publishedCountInCycle: publishedCount,
+          totalCatalogProducts,
+          currentCycle: activeCycle,
         };
       })
     );
@@ -251,6 +260,29 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
     await prisma.workflow.delete({ where: { id: existing.id } });
     res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/workflows/:id/reset-history - Start a fresh product publishing cycle
+router.post('/:id/reset-history', async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId!;
+    const existing = await prisma.workflow.findFirst({
+      where: { id: req.params.id, userId },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: 'Workflow not found' });
+    }
+    const updated = await prisma.workflow.update({
+      where: { id: existing.id },
+      data: {
+        currentCycle: (existing.currentCycle || 1) + 1,
+        lastProductIndex: 0,
+      },
+    });
+    res.json({ success: true, currentCycle: updated.currentCycle });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

@@ -6,6 +6,92 @@ import { dispatchJobToLocalRunner } from '../ws/gateway';
 const runningWorkflows = new Set<string>();
 let schedulerStarted = false;
 
+export function normalizeProductTitle(title: string): string {
+  return String(title || '')
+    .replace(/^[\s/\\-]+|[\s/\\-]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function buildProductKey(product: any): string {
+  const normTitle = normalizeProductTitle(product?.title || '');
+  const idStr = product?.id ? String(product.id).trim() : '';
+  // Prefer stable title+id when present, falling back cleanly
+  return normTitle || idStr || 'unknown-product';
+}
+
+export async function pickNextUnpublishedProduct(workflow: {
+  id: string;
+  currentCycle: number;
+  lastProductIndex: number;
+  selectionMode: string;
+}, products: any[]) {
+  const currentCycle = workflow.currentCycle || 1;
+  const history = await prisma.workflowPublishedProduct.findMany({
+    where: { workflowId: workflow.id, cycle: currentCycle },
+    select: { productKey: true, productId: true, productTitle: true },
+  });
+
+  const doneKeys = new Set<string>();
+  const doneTitles = new Set<string>();
+  for (const h of history) {
+    if (h.productKey) doneKeys.add(h.productKey);
+    if (h.productId) doneKeys.add(String(h.productId));
+    if (h.productTitle) doneTitles.add(normalizeProductTitle(h.productTitle));
+  }
+
+  const isPublished = (p: any) => {
+    const key = buildProductKey(p);
+    const idStr = p?.id ? String(p.id).trim() : '';
+    const normTitle = normalizeProductTitle(p?.title || '');
+    return doneKeys.has(key) || (idStr ? doneKeys.has(idStr) : false) || (normTitle ? doneTitles.has(normTitle) : false);
+  };
+
+  let activeCycle = currentCycle;
+  let unpublished = products.filter((p) => !isPublished(p));
+
+  // If 100% of catalog products have been published in this cycle, automatically roll to next cycle!
+  if (unpublished.length === 0 && products.length > 0) {
+    activeCycle = currentCycle + 1;
+    unpublished = products;
+  }
+
+  const unpublishedSet = new Set(unpublished);
+  let selectedProduct: any;
+  let selectedIdx = 0;
+
+  if (workflow.selectionMode === 'random') {
+    const rIdx = Math.floor(Math.random() * unpublished.length);
+    selectedProduct = unpublished[rIdx];
+    selectedIdx = Math.max(0, products.indexOf(selectedProduct));
+  } else {
+    const startIdx = (workflow.lastProductIndex || 0) % products.length;
+    for (let offset = 0; offset < products.length; offset++) {
+      const idx = (startIdx + offset) % products.length;
+      if (unpublishedSet.has(products[idx])) {
+        selectedProduct = products[idx];
+        selectedIdx = idx;
+        break;
+      }
+    }
+    if (!selectedProduct) {
+      selectedProduct = unpublished[0];
+      selectedIdx = Math.max(0, products.indexOf(selectedProduct));
+    }
+  }
+
+  return {
+    selectedProduct,
+    selectedIndex: selectedIdx,
+    nextIndex: (selectedIdx + 1) % products.length,
+    activeCycle,
+    publishedCountInCycle: activeCycle > currentCycle ? 0 : history.length,
+    remainingInCycle: unpublished.length,
+    totalProducts: products.length,
+  };
+}
+
 function getCairoNowParts(date = new Date()) {
   const fmt = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Cairo',
@@ -65,18 +151,11 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       throw new Error(`Catalog "${catalog.name}" returned 0 products.`);
     }
 
-    // Choose product
-    let nextIndex = workflow.lastProductIndex;
-    let selectedProduct: any;
-    if (workflow.selectionMode === 'random') {
-      const randIdx = Math.floor(Math.random() * products.length);
-      selectedProduct = products[randIdx];
-      nextIndex = (randIdx + 1) % products.length;
-    } else {
-      const idx = workflow.lastProductIndex % products.length;
-      selectedProduct = products[idx];
-      nextIndex = (idx + 1) % products.length;
-    }
+    // Choose next unpublished product (guaranteed zero repeats within cycle!)
+    const picked = await pickNextUnpublishedProduct(workflow, products);
+    const selectedProduct = picked.selectedProduct;
+    const nextIndex = picked.nextIndex;
+    const activeCycle = picked.activeCycle;
 
     // Generate AI ad copy using the exact same pipeline as /compose
     const copyOptions = (workflow.copyOptions || {}) as AdCopyOptions;
@@ -154,7 +233,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       createdJobs.push({ id: job.id, platform: acc.platform, targetUrl, dispatched });
     }
 
-    // Update workflow telemetry
+    // Update workflow telemetry & persist published product dedup record
     const now = new Date();
     const productSnapshot = {
       title: selectedProduct.title || 'Untitled Product',
@@ -163,8 +242,35 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       imageUrl: mediaUrls[0] || null,
       postId: post.id,
     };
+    const productKey = buildProductKey(selectedProduct);
+    await prisma.workflowPublishedProduct.upsert({
+      where: {
+        workflowId_cycle_productKey: {
+          workflowId: workflow.id,
+          cycle: activeCycle,
+          productKey,
+        },
+      },
+      update: {
+        postId: post.id,
+        imageUrl: mediaUrls[0] || null,
+        publishedAt: now,
+      },
+      create: {
+        workflowId: workflow.id,
+        cycle: activeCycle,
+        productKey,
+        productId: selectedProduct.id ? String(selectedProduct.id) : null,
+        productTitle: selectedProduct.title || 'Untitled Product',
+        imageUrl: mediaUrls[0] || null,
+        postId: post.id,
+        publishedAt: now,
+      },
+    });
+
     const updateData: any = {
       lastProductIndex: nextIndex,
+      currentCycle: activeCycle,
       lastProductSnapshot: productSnapshot,
       lastRunAt: now,
       lastStatus: 'success',

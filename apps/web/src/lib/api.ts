@@ -1054,6 +1054,7 @@ export interface WorkflowProductPreview {
   mode?: "rotate" | "random";
   index?: number;
   totalProducts?: number;
+  remainingInCycle?: number;
 }
 
 export interface WorkflowItem {
@@ -1071,6 +1072,9 @@ export interface WorkflowItem {
   intervalMinutes: number;
   active: boolean;
   lastProductIndex: number;
+  currentCycle?: number;
+  publishedCountInCycle?: number;
+  totalCatalogProducts?: number;
   lastProductSnapshot?: WorkflowProductPreview | null;
   nextProduct?: WorkflowProductPreview | null;
   lastRunAt: string | null;
@@ -1125,6 +1129,11 @@ export async function updateWorkflow(
 
 export async function deleteWorkflow(id: string): Promise<{ success: boolean }> {
   const res = await apiFetch(`/api/workflows/${id}`, { method: "DELETE" });
+  return jsonOrThrow(res);
+}
+
+export async function resetWorkflowHistory(id: string): Promise<{ success: boolean; currentCycle: number }> {
+  const res = await apiFetch(`/api/workflows/${id}/reset-history`, { method: "POST" });
   return jsonOrThrow(res);
 }
 
