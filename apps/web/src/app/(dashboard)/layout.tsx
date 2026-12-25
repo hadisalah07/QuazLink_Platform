@@ -19,7 +19,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div 
       className="flex bg-[var(--color-quaz-bg)] text-white overflow-hidden" 
-      style={{ zoom: 0.85, width: "calc(100vw / 0.85)", height: "calc(100vh / 0.85)" }}
+      style={{ zoom: 0.88, width: "calc(100vw / 0.88)", height: "calc(100vh / 0.88)" }}
     >
       <Sidebar user={user} />
       <div className="flex flex-col flex-1 min-w-0">

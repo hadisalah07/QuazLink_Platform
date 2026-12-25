@@ -25,6 +25,13 @@
     overflow-x: hidden;
     max-width: 100vw;
   }
+
+  /* Comfortable desktop breathing room (~87.5% rem scale across entire platform) */
+  @media (min-width: 1024px) {
+    html {
+      font-size: 14px;
+    }
+  }
 }
 
 .no-scrollbar {

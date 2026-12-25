@@ -131,47 +131,47 @@ function DownloadPageContent() {
   return (
     <div className={`flex flex-col space-y-8 max-w-6xl mx-auto pb-20 ${isAr ? "text-right" : "text-left"}`}>
       {/* Header & Product Switcher Tabs */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/10 pb-6">
-        <div className="space-y-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-mono font-bold">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
             <span>{t.dlDashTag} • {PLATFORM_VERSION}</span>
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-white">
+          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
             {t.dlDashTitle}{" "}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">QuazLink</span>
           </h1>
-          <p className="text-sm text-gray-400 max-w-2xl leading-relaxed">
+          <p className="text-xs md:text-sm text-gray-400 max-w-xl leading-relaxed">
             {t.dlDashSubtitle}
           </p>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="inline-flex p-1.5 rounded-2xl bg-white/5 border border-white/10 self-start md:self-auto backdrop-blur-md">
+        {/* Sleek Single-Line Tab Switcher */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10 self-start lg:self-auto shrink-0 backdrop-blur-md">
           <button
             onClick={() => handleSelectTab("pos")}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
               activeTab === "pos"
-                ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_0_20px_rgba(16,185,129,0.4)]"
+                ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_0_16px_rgba(16,185,129,0.35)]"
                 : "text-gray-400 hover:text-white hover:bg-white/5"
             }`}
           >
-            <Store className="w-4 h-4" />
+            <Store className="w-3.5 h-3.5 shrink-0" />
             <span>{t.dlTabPos}</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-black/40 text-emerald-200 border border-emerald-400/30 whitespace-nowrap">
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-black/40 text-emerald-200 border border-emerald-400/30 whitespace-nowrap">
               {isAr ? "جديد" : "NEW"}
             </span>
           </button>
 
           <button
             onClick={() => handleSelectTab("runner")}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
               activeTab === "runner"
-                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-[0_0_20px_rgba(34,211,238,0.4)]"
+                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-[0_0_16px_rgba(34,211,238,0.35)]"
                 : "text-gray-400 hover:text-white hover:bg-white/5"
             }`}
           >
-            <Zap className="w-4 h-4" />
+            <Zap className="w-3.5 h-3.5 shrink-0" />
             <span>{t.dlTabRunner}</span>
           </button>
         </div>
