@@ -124,9 +124,13 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     });
 
     // Create & immediately dispatch a Job for each selected social account
-    const createdJobs: Array<{ id: string; platform: string; dispatched: boolean }> = [];
+    const customDestMap = (workflow.targetDestinations || {}) as Record<string, string>;
+    const createdJobs: Array<{ id: string; platform: string; targetUrl: string; dispatched: boolean }> = [];
     for (const acc of accounts) {
-      const targetUrl = getDefaultTargetUrl(acc.platform, acc.destinations);
+      const configuredUrl = typeof customDestMap[acc.id] === 'string' && customDestMap[acc.id].trim()
+        ? customDestMap[acc.id].trim()
+        : '';
+      const targetUrl = configuredUrl || getDefaultTargetUrl(acc.platform, acc.destinations);
       const job = await prisma.job.create({
         data: {
           postId: post.id,
@@ -147,7 +151,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         socialAccountId: acc.id,
       }).catch(() => false);
 
-      createdJobs.push({ id: job.id, platform: acc.platform, dispatched });
+      createdJobs.push({ id: job.id, platform: acc.platform, targetUrl, dispatched });
     }
 
     // Update workflow telemetry

@@ -340,6 +340,7 @@ model Workflow {
   description      String?
   catalogId        String
   socialAccountIds String[]
+  targetDestinations Json?
   presetKey        String    @default("fb_ig_feed")
   copyOptions      Json?
   selectionMode    String    @default("rotate") // 'rotate' | 'random'

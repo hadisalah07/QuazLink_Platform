@@ -1050,6 +1050,7 @@ export interface WorkflowItem {
   description: string | null;
   catalogId: string;
   socialAccountIds: string[];
+  targetDestinations?: Record<string, string> | null;
   presetKey: string;
   copyOptions: AdCopyOptions | null;
   selectionMode: "rotate" | "random" | string;
@@ -1071,6 +1072,7 @@ export interface UpsertWorkflowInput {
   description?: string;
   catalogId: string;
   socialAccountIds: string[];
+  targetDestinations?: Record<string, string>;
   presetKey?: string;
   copyOptions?: AdCopyOptions;
   selectionMode?: "rotate" | "random";

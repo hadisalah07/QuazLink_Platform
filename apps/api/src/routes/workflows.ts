@@ -27,6 +27,7 @@ router.post('/', async (req: Request, res: Response) => {
       description,
       catalogId,
       socialAccountIds,
+      targetDestinations,
       presetKey,
       copyOptions,
       selectionMode,
@@ -64,6 +65,8 @@ router.post('/', async (req: Request, res: Response) => {
         description: description ? String(description).trim() : null,
         catalogId,
         socialAccountIds: accounts.map((a) => a.id),
+        targetDestinations:
+          targetDestinations && typeof targetDestinations === 'object' ? targetDestinations : {},
         presetKey: presetKey || 'fb_ig_feed',
         copyOptions: copyOptions || {},
         selectionMode: selectionMode === 'random' ? 'random' : 'rotate',
@@ -108,6 +111,9 @@ router.patch('/:id', async (req: Request, res: Response) => {
       data.socialAccountIds = accs.map((a) => a.id);
     }
     if (req.body.presetKey !== undefined) data.presetKey = String(req.body.presetKey);
+    if (req.body.targetDestinations !== undefined && typeof req.body.targetDestinations === 'object') {
+      data.targetDestinations = req.body.targetDestinations;
+    }
     if (req.body.copyOptions !== undefined) data.copyOptions = req.body.copyOptions;
     if (req.body.selectionMode !== undefined) data.selectionMode = req.body.selectionMode === 'random' ? 'random' : 'rotate';
     if (req.body.scheduleType !== undefined && ['daily', 'interval', 'manual'].includes(req.body.scheduleType)) {

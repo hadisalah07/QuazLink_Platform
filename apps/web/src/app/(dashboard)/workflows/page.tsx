@@ -75,6 +75,7 @@ export default function WorkflowsPage() {
   const [formDesc, setFormDesc] = React.useState("");
   const [formCatalogId, setFormCatalogId] = React.useState("");
   const [formAccountIds, setFormAccountIds] = React.useState<string[]>([]);
+  const [formTargetDestinations, setFormTargetDestinations] = React.useState<Record<string, string>>({});
   const [formPresetKey, setFormPresetKey] = React.useState("fb_ig_feed");
   const [formSelectionMode, setFormSelectionMode] = React.useState<"rotate" | "random">("rotate");
   const [formScheduleType, setFormScheduleType] = React.useState<"daily" | "interval" | "manual">("daily");
@@ -121,7 +122,15 @@ export default function WorkflowsPage() {
     setFormName(template?.name || "");
     setFormDesc(template?.desc || "");
     setFormCatalogId(catalogs[0]?.id || "");
-    setFormAccountIds(accounts.filter((a) => a.status === "active").slice(0, 1).map((a) => a.id));
+    const defaultAccs = accounts.filter((a) => a.status === "active").slice(0, 1);
+    setFormAccountIds(defaultAccs.map((a) => a.id));
+    const initDest: Record<string, string> = {};
+    for (const acc of defaultAccs) {
+      if (acc.destinations && acc.destinations.length > 0) {
+        initDest[acc.id] = acc.destinations[0].url;
+      }
+    }
+    setFormTargetDestinations(initDest);
     setFormPresetKey(template?.presetKey || "fb_ig_feed");
     setFormSelectionMode("rotate");
     setFormScheduleType(template?.scheduleType || "daily");
@@ -137,6 +146,7 @@ export default function WorkflowsPage() {
     setFormDesc(wf.description || "");
     setFormCatalogId(wf.catalogId);
     setFormAccountIds(wf.socialAccountIds || []);
+    setFormTargetDestinations(wf.targetDestinations || {});
     setFormPresetKey(wf.presetKey || "fb_ig_feed");
     setFormSelectionMode(wf.selectionMode === "random" ? "random" : "rotate");
     setFormScheduleType(
@@ -170,6 +180,7 @@ export default function WorkflowsPage() {
         description: formDesc.trim(),
         catalogId: formCatalogId,
         socialAccountIds: formAccountIds,
+        targetDestinations: formTargetDestinations,
         presetKey: formPresetKey,
         selectionMode: formSelectionMode,
         scheduleType: formScheduleType,
@@ -245,9 +256,14 @@ export default function WorkflowsPage() {
   };
 
   const toggleAccount = (id: string) => {
-    setFormAccountIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setFormAccountIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      const acc = accounts.find((a) => a.id === id);
+      if (acc?.destinations && acc.destinations.length > 0 && !formTargetDestinations[id]) {
+        setFormTargetDestinations((d) => ({ ...d, [id]: acc.destinations![0].url }));
+      }
+      return [...prev, id];
+    });
   };
 
   const toggleCopyOption = (key: Exclude<keyof AdCopyOptions, "length" | "fixedHashtags">) => {
@@ -459,7 +475,13 @@ export default function WorkflowsPage() {
           {filteredWorkflows.map((wf) => {
             const catName = catalogs.find((c) => c.id === wf.catalogId)?.name || wf.catalogId.slice(0, 8);
             const accNames = (wf.socialAccountIds || [])
-              .map((id) => accounts.find((a) => a.id === id)?.platform)
+              .map((id) => {
+                const acc = accounts.find((a) => a.id === id);
+                if (!acc) return null;
+                const destUrl = wf.targetDestinations?.[id];
+                const destMatch = destUrl && acc.destinations?.find((d) => d.url === destUrl);
+                return destMatch ? `${acc.platform} (${destMatch.name})` : acc.platform;
+              })
               .filter(Boolean);
             return (
               <SpotlightCard
@@ -639,7 +661,7 @@ export default function WorkflowsPage() {
                 </div>
 
                 {/* Target Accounts */}
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label className="text-xs font-semibold text-gray-300">
                     {isAr ? "حسابات النشر المستهدفة *" : "Target Social Accounts *"}
                   </label>
@@ -668,6 +690,51 @@ export default function WorkflowsPage() {
                       );
                     })}
                   </div>
+
+                  {/* Per-Account Destination (Profile vs Page / Group / Status) */}
+                  {formAccountIds.map((accId) => {
+                    const acc = accounts.find((a) => a.id === accId);
+                    if (!acc || !acc.destinations || acc.destinations.length === 0) return null;
+                    const currentDestUrl = formTargetDestinations[accId] || acc.destinations[0]?.url || "";
+                    return (
+                      <div key={accId} className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
+                        <label className="text-[11px] font-semibold text-cyan-300 flex items-center justify-between">
+                          <span className="capitalize">
+                            {acc.platform} — {isAr ? "وجهة النشر (بروفايل أو صفحة)" : "Post Destination (Profile vs Page)"}
+                          </span>
+                        </label>
+                        <select
+                          value={currentDestUrl}
+                          onChange={(e) =>
+                            setFormTargetDestinations((prev) => ({ ...prev, [accId]: e.target.value }))
+                          }
+                          className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                        >
+                          {acc.destinations.map((d, idx) => {
+                            const isPage =
+                              d.url.includes("facebook.com") &&
+                              !d.url.endsWith("facebook.com/") &&
+                              !d.url.endsWith("facebook.com");
+                            const prefix =
+                              acc.platform === "whatsapp"
+                                ? d.url.includes("status")
+                                  ? "[STATUS] "
+                                  : "[CHAT] "
+                                : acc.platform === "instagram"
+                                ? "[FEED] "
+                                : isPage
+                                ? "[PAGE] "
+                                : "[PROFILE] ";
+                            return (
+                              <option key={idx} value={d.url} className="bg-[#090d16]">
+                                {`${prefix}${d.name}`}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Schedule & Selection */}
