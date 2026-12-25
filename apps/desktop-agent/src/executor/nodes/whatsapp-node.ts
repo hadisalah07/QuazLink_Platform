@@ -7,6 +7,7 @@ import { WhatsapplessStore, extractPhoneNumber, normalizePhoneNumber } from '../
 export class WhatsAppNode implements IPlatformNode {
   readonly platform = 'whatsapp';
   private static dialogAttachedPages = new WeakSet<Page>();
+  private static lastOpenedPhoneByPage = new WeakMap<Page, string>();
   private macroCache: MacroCache;
   private whatsapplessStore: WhatsapplessStore;
 
@@ -247,7 +248,7 @@ export class WhatsAppNode implements IPlatformNode {
 
     if (isDirectPhone) {
       onProgress(`[WhatsAppNode:Native] Mode: Direct Message to recipient (${isDirectPhone})...`);
-      return await this.sendDirectMessage(page, isDirectPhone, content, images, onProgress, abortSignal);
+      return await this.sendDirectMessage(page, isDirectPhone, content, images, onProgress, abortSignal, isWarmSession);
     } else {
       onProgress('[WhatsAppNode:Native] Mode: WhatsApp Status (Story / قصة)...');
       return await this.publishWhatsAppStatus(page, content, images, onProgress, abortSignal, isWarmSession);
@@ -262,6 +263,290 @@ export class WhatsAppNode implements IPlatformNode {
   }
 
   /**
+   * Zero-Reload In-SPA Chat Opener for Warm WhatsApp Sessions:
+   * - Tier 0: Reuses the currently open chat immediately if already pointing at the exact phone number (0ms).
+   * - Tier 1: Uses WhatsApp Web's native "New chat" search drawer to open saved OR unsaved numbers with ZERO page reload.
+   * - Returns 'opened' | 'not_on_whatsapp' | 'fallback' (caller falls back cleanly to /send?phone= if needed).
+   */
+  private async tryOpenChatInSpa(
+    page: Page,
+    phoneNumber: string,
+    onProgress: (msg: string) => void,
+    abortSignal?: AbortSignal
+  ): Promise<{ status: 'opened' | 'not_on_whatsapp' | 'fallback'; detail?: string }> {
+    try {
+      if (!page.url().includes('web.whatsapp.com')) {
+        return { status: 'fallback' };
+      }
+
+      // Confirm WhatsApp Web SPA is already booted (#pane-side visible)
+      const spaLoaded = await page.evaluate(() => {
+        return !!(
+          document.querySelector('#pane-side') ||
+          document.querySelector('div[aria-label="Chat list"]') ||
+          document.querySelector('div[aria-label="قائمة الدردشات"]')
+        );
+      }).catch(() => false);
+
+      if (!spaLoaded) {
+        return { status: 'fallback' };
+      }
+
+      // Tier 0: If this exact phone chat is ALREADY open and ready, reuse it with 0ms delay and ZERO reload!
+      if (WhatsAppNode.lastOpenedPhoneByPage.get(page) === phoneNumber) {
+        const sameChatReady = await page.evaluate(() => {
+          const main = document.querySelector('#main');
+          const footerInput = document.querySelector(
+            'footer div[contenteditable="true"][data-tab="10"], footer div[contenteditable="true"]'
+          );
+          const blockingModal = document.querySelector('div[role="dialog"][aria-modal="true"]');
+          return Boolean(main && footerInput && !blockingModal);
+        }).catch(() => false);
+
+        if (sameChatReady) {
+          onProgress(`⚡ [WhatsAppNode:SPA] Chat for +${phoneNumber} is already open (0ms, zero reload)!`);
+          return { status: 'opened' };
+        }
+      }
+
+      // Tier 1: Open via WhatsApp Web's native "New chat" drawer without reloading the page
+      onProgress(`⚡ [WhatsAppNode:SPA] Opening chat for +${phoneNumber} inside live session (zero reload)...`);
+
+      // Clear any previous open drawer first if back button is visible on the left panel
+      const prevBack = page.locator('header button[aria-label="Back" i], header button[aria-label="رجوع"], span[data-icon="back"]').first();
+      if (await prevBack.isVisible({ timeout: 300 }).catch(() => false)) {
+        const box = await prevBack.boundingBox().catch(() => null);
+        if (box && box.x < 460) {
+          await prevBack.click({ force: true }).catch(() => {});
+          await this.humanDelay(250, 450);
+        }
+      }
+
+      const newChatSelectors = [
+        'button[aria-label="New chat" i]',
+        'div[role="button"][aria-label="New chat" i]',
+        'button[title="New chat" i]',
+        'button[aria-label*="محادثة جديدة"]',
+        'div[role="button"][aria-label*="محادثة جديدة"]',
+        'button:has(span[data-icon="new-chat-outline"])',
+        'div[role="button"]:has(span[data-icon="new-chat-outline"])',
+        'span[data-icon="new-chat-outline"]',
+        'span[data-icon="chat"]',
+      ];
+
+      let openedDrawer = false;
+      for (const sel of newChatSelectors) {
+        const loc = page.locator(sel).first();
+        if (await loc.isVisible({ timeout: 600 }).catch(() => false)) {
+          const box = await loc.boundingBox().catch(() => null);
+          if (box && box.x < 500) {
+            openedDrawer = await this.humanMoveAndClick(page, loc, { timeout: 2000 });
+            if (openedDrawer) break;
+          }
+        }
+      }
+
+      if (!openedDrawer) {
+        return { status: 'fallback' };
+      }
+
+      // Locate the search box inside the New Chat drawer (left side, not in #main footer)
+      const searchSelectors = [
+        'div[role="textbox"][aria-label*="Search name or number" i]',
+        'div[role="textbox"][aria-label*="البحث عن اسم أو رقم"]',
+        'div[role="textbox"][aria-label*="بحث"]',
+        'div[contenteditable="true"][data-tab="3"]',
+        'div[role="textbox"][contenteditable="true"]',
+      ];
+
+      let searchInput: Locator | null = null;
+      const searchDeadline = Date.now() + 3000;
+      while (Date.now() < searchDeadline && !searchInput) {
+        this.checkAborted(abortSignal);
+        for (const sel of searchSelectors) {
+          const candidates = page.locator(sel);
+          const count = await candidates.count().catch(() => 0);
+          for (let i = 0; i < count; i++) {
+            const c = candidates.nth(i);
+            if (await c.isVisible().catch(() => false)) {
+              const box = await c.boundingBox().catch(() => null);
+              if (box && box.x < 460 && box.y < 260) {
+                searchInput = c;
+                break;
+              }
+            }
+          }
+          if (searchInput) break;
+        }
+        if (!searchInput) await page.waitForTimeout(250);
+      }
+
+      if (!searchInput) {
+        return { status: 'fallback' };
+      }
+
+      await searchInput.click({ force: true }).catch(() => {});
+      await this.humanDelay(150, 300);
+      const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+      await page.keyboard.press(`${modifier}+A`).catch(() => {});
+      await page.keyboard.press('Backspace').catch(() => {});
+      await page.keyboard.insertText(`+${phoneNumber}`);
+
+      const closeDrawer = async () => {
+        const backBtn = page.locator('header button[aria-label="Back" i], header button[aria-label="رجوع"], span[data-icon="back"]').first();
+        if (await backBtn.isVisible({ timeout: 400 }).catch(() => false)) {
+          await backBtn.click({ force: true }).catch(() => {});
+        } else {
+          await page.keyboard.press('Escape').catch(() => {});
+        }
+      };
+
+      // Poll New Chat drawer for WhatsApp server lookup result (works for both saved & unsaved contacts!)
+      const lookupDeadline = Date.now() + 6500;
+      const last8 = phoneNumber.slice(-8);
+
+      while (Date.now() < lookupDeadline) {
+        this.checkAborted(abortSignal);
+        await page.waitForTimeout(450);
+
+        const state = await page.evaluate((suffix) => {
+          // Inspect left drawer area (elements with x < 480 and y > 130)
+          const leftTexts: string[] = [];
+          const candidates = Array.from(
+            document.querySelectorAll('div[role="listitem"], div[role="button"], button, span[dir="auto"]')
+          );
+
+          let isSearching = false;
+          let notOnWhatsAppText = '';
+
+          for (const el of candidates) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 20 || rect.height < 14 || rect.left > 480 || rect.top < 120) continue;
+            const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!txt) continue;
+            const lower = txt.toLowerCase();
+            if (
+              lower.includes('looking outside your contacts') ||
+              lower.includes('searching') ||
+              txt.includes('جاري البحث') ||
+              txt.includes('البحث خارج جهات')
+            ) {
+              isSearching = true;
+            }
+            if (
+              lower.includes('not on whatsapp') ||
+              lower.includes("isn't on whatsapp") ||
+              txt.includes('غير مسجل في واتساب') ||
+              txt.includes('ليس لديه حساب على واتساب') ||
+              txt.includes('ليس مسجلاً في واتساب')
+            ) {
+              notOnWhatsAppText = txt;
+            }
+            leftTexts.push(txt);
+          }
+
+          if (notOnWhatsAppText && !isSearching) {
+            return { kind: 'not_on_whatsapp' as const, detail: notOnWhatsAppText, clickX: 0, clickY: 0 };
+          }
+          if (isSearching) {
+            return { kind: 'searching' as const, detail: '', clickX: 0, clickY: 0 };
+          }
+
+          // Look for explicit "Chat" / "دردشة" action under "Not in your contacts" OR a matching contact listitem
+          const actionButtons = Array.from(document.querySelectorAll('div[role="button"], button'));
+          for (const btn of actionButtons) {
+            const rect = btn.getBoundingClientRect();
+            if (rect.width < 30 || rect.height < 20 || rect.left > 480 || rect.top < 160) continue;
+            const txt = (btn.textContent || '').trim();
+            const lower = txt.toLowerCase();
+            if (lower === 'chat' || txt === 'دردشة' || txt === 'مراسلة') {
+              return {
+                kind: 'found' as const,
+                detail: 'Not-in-contacts Chat button',
+                clickX: rect.left + rect.width / 2,
+                clickY: rect.top + rect.height / 2,
+              };
+            }
+          }
+
+          const ignoredMenuLabels = [
+            'new group',
+            'new contact',
+            'new community',
+            'new broadcast',
+            'مجموعة جديدة',
+            'جهة اتصال جديدة',
+            'مجتمع جديد',
+            'رسالة جماعية جديدة',
+          ];
+
+          const rows = Array.from(document.querySelectorAll('div[role="listitem"], [data-testid="cell-frame-container"]'));
+          const matchedRows: Array<{ el: Element; rect: DOMRect; digitsMatch: boolean; txt: string }> = [];
+
+          for (const row of rows) {
+            const rect = row.getBoundingClientRect();
+            if (rect.width < 120 || rect.height < 42 || rect.left > 480 || rect.top < 150) continue;
+            const txt = (row.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!txt) continue;
+            const lower = txt.toLowerCase();
+            if (ignoredMenuLabels.some((lbl) => lower.includes(lbl))) continue;
+            const digitsOnly = txt.replace(/\D/g, '');
+            const digitsMatch = Boolean(suffix && digitsOnly.includes(suffix));
+            matchedRows.push({ el: row, rect, digitsMatch, txt });
+          }
+
+          // Prefer an explicit digits match; otherwise if WhatsApp returned exactly 1 contact row for the full phone search
+          const best =
+            matchedRows.find((r) => r.digitsMatch) ||
+            (matchedRows.length === 1 ? matchedRows[0] : null);
+
+          if (best) {
+            return {
+              kind: 'found' as const,
+              detail: best.txt.slice(0, 60),
+              clickX: best.rect.left + best.rect.width * 0.45,
+              clickY: best.rect.top + best.rect.height * 0.5,
+            };
+          }
+
+          return { kind: 'waiting' as const, detail: '', clickX: 0, clickY: 0 };
+        }, last8).catch(() => ({ kind: 'waiting' as const, detail: '', clickX: 0, clickY: 0 }));
+
+        if (state.kind === 'not_on_whatsapp') {
+          await closeDrawer();
+          return { status: 'not_on_whatsapp', detail: state.detail };
+        }
+
+        if (state.kind === 'found' && state.clickX > 0 && state.clickY > 0) {
+          onProgress(`⚡ [WhatsAppNode:SPA] Found recipient in live drawer (${state.detail}). Opening without reload...`);
+          await page.mouse.move(state.clickX, state.clickY, { steps: 5 }).catch(() => {});
+          await this.humanDelay(100, 220);
+          await page.mouse.click(state.clickX, state.clickY).catch(() => {});
+          await this.humanDelay(600, 1000);
+
+          // Confirm chat input in #main is now visible
+          const chatReady = await page
+            .locator('footer div[contenteditable="true"][data-tab="10"], footer div[contenteditable="true"]')
+            .first()
+            .isVisible({ timeout: 3500 })
+            .catch(() => false);
+
+          if (chatReady) {
+            WhatsAppNode.lastOpenedPhoneByPage.set(page, phoneNumber);
+            return { status: 'opened' };
+          }
+          break;
+        }
+      }
+
+      await closeDrawer();
+      return { status: 'fallback' };
+    } catch {
+      return { status: 'fallback' };
+    }
+  }
+
+  /**
    * Send Direct Message to Phone Number via WhatsApp Web
    */
   private async sendDirectMessage(
@@ -270,7 +555,8 @@ export class WhatsAppNode implements IPlatformNode {
     content: string,
     images: string[],
     onProgress: (msg: string) => void,
-    abortSignal?: AbortSignal
+    abortSignal?: AbortSignal,
+    isWarmSession?: boolean
   ): Promise<NodeExecutionResult> {
     this.checkAborted(abortSignal);
     const phoneNumber = normalizePhoneNumber(rawPhoneNumber);
@@ -285,22 +571,41 @@ export class WhatsAppNode implements IPlatformNode {
     }
 
     const targetUrl = `https://web.whatsapp.com/send?phone=${phoneNumber}`;
-    onProgress(`[WhatsAppNode:Direct] Navigating to ${targetUrl}...`);
+    let openedViaSpa = false;
 
-    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    onProgress('[WhatsAppNode:Direct] Waiting for WhatsApp Web chat interface to load...');
+    if (isWarmSession) {
+      const spaAttempt = await this.tryOpenChatInSpa(page, phoneNumber, onProgress, abortSignal);
+      if (spaAttempt.status === 'not_on_whatsapp') {
+        const entry = this.whatsapplessStore.addWhatsappless(phoneNumber, spaAttempt.detail || 'Not on WhatsApp');
+        const expiryDate = new Date(entry.expiresAt).toLocaleDateString();
+        const err = `[WHATSAPPLESS] Phone number +${phoneNumber} is not on WhatsApp. Added to whatsappless list (Valid for 1 month until ${expiryDate}).`;
+        onProgress(`🚫 ${err}`);
+        throw new Error(err);
+      }
+      if (spaAttempt.status === 'opened') {
+        openedViaSpa = true;
+      } else {
+        onProgress(`[WhatsAppNode:Direct] SPA fast-open unavailable, falling back to direct deep-link...`);
+      }
+    }
 
-    await page.waitForTimeout(3000);
+    if (!openedViaSpa) {
+      onProgress(`[WhatsAppNode:Direct] Navigating to ${targetUrl}...`);
+      await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      onProgress('[WhatsAppNode:Direct] Waiting for WhatsApp Web chat interface to load...');
 
-    // Check if session is logged in (not on QR screen) — never press blind Escape in Direct Message mode
-    const isReady = await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false, abortSignal });
-    if (!isReady) {
-      const safetyAlert = await this.detectAccountSafetyAlert(page);
-      const signal: WhatsAppSafetySignal = safetyAlert?.signal || 'logged_out';
-      const detail = safetyAlert
-        ? `WhatsApp account alert (${safetyAlert.signal}: "${safetyAlert.detail}")`
-        : 'WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.';
-      throw this.createSafetyError(detail, signal, true);
+      await page.waitForTimeout(3000);
+
+      // Check if session is logged in (not on QR screen) — never press blind Escape in Direct Message mode
+      const isReady = await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false, abortSignal });
+      if (!isReady) {
+        const safetyAlert = await this.detectAccountSafetyAlert(page);
+        const signal: WhatsAppSafetySignal = safetyAlert?.signal || 'logged_out';
+        const detail = safetyAlert
+          ? `WhatsApp account alert (${safetyAlert.signal}: "${safetyAlert.detail}")`
+          : 'WhatsApp Web session is not authenticated. Please scan QR code in Accounts settings.';
+        throw this.createSafetyError(detail, signal, true);
+      }
     }
 
     // Helper to check for WhatsApp's "Number isn't on WhatsApp" modal popup
@@ -414,7 +719,7 @@ export class WhatsAppNode implements IPlatformNode {
       onProgress(`[WhatsAppNode:Direct] Chat input not visible yet. Retrying navigation once for +${phoneNumber}...`);
       await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
       await page.waitForTimeout(3500);
-      await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false });
+      await this.waitForWhatsAppReady(page, onProgress, { allowEscape: false, abortSignal });
 
       const retryRes: any = await waitForChatInput(15000);
       if (retryRes && retryRes.__notOnWa) {
@@ -433,6 +738,9 @@ export class WhatsAppNode implements IPlatformNode {
         throw new Error(`Failed to locate WhatsApp chat input for +${phoneNumber}.`);
       }
     }
+
+    // Track confirmed open chat so consecutive sends to this recipient reuse the open view with 0ms reload
+    WhatsAppNode.lastOpenedPhoneByPage.set(page, phoneNumber);
 
     // Snapshot outgoing bubbles before sending so we can reliably verify the new bubble afterwards
     const prevOutSnapshot = await page
@@ -502,7 +810,7 @@ export class WhatsAppNode implements IPlatformNode {
 
         if (captionBox && content) {
           await this.humanMoveAndClick(page, captionBox);
-          await this.pasteTextViaClipboard(page, content);
+          await this.pasteTextViaClipboard(page, content, captionBox);
           await this.humanDelay(1200, 2200);
         }
 
@@ -536,12 +844,37 @@ export class WhatsAppNode implements IPlatformNode {
         }
       }
     } else {
-      // Text-only direct message
-      onProgress('[WhatsAppNode:Direct] Writing text message via clipboard injection...');
+      // Text-only direct message (works reliably in both Visible AND Silent Headless modes)
+      onProgress('[WhatsAppNode:Direct] Writing text message into chat composer...');
+      WhatsAppNode.lastOpenedPhoneByPage.set(page, phoneNumber);
       await this.humanMoveAndClick(page, chatInput);
-      await this.pasteTextViaClipboard(page, content);
-      await this.humanDelay(800, 1500);
-      await page.keyboard.press('Enter');
+      const inserted = await this.pasteTextViaClipboard(page, content, chatInput);
+      if (!inserted) {
+        throw new Error('Failed to inject message text into WhatsApp chat composer (composer remained empty).');
+      }
+      await this.humanDelay(600, 1200);
+
+      // Prefer clicking the visible Send button (more reliable than Enter in headless mode), with Enter fallback
+      const textSendSelectors = [
+        'footer button[aria-label*="Send" i]',
+        'footer button[aria-label*="إرسال"]',
+        'footer span[data-icon="wds-ic-send-filled"]',
+        'footer span[data-icon="send"]',
+        'button[data-testid="compose-btn-send"]',
+      ];
+      let clickedSend = false;
+      for (const sSel of textSendSelectors) {
+        const sLoc = page.locator(sSel).first();
+        if (await sLoc.isVisible({ timeout: 700 }).catch(() => false)) {
+          const clickable = sLoc.locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]');
+          const target = (await clickable.count().catch(() => 0)) > 0 ? clickable : sLoc;
+          clickedSend = await this.humanMoveAndClick(page, target, { timeout: 2000 });
+          if (clickedSend) break;
+        }
+      }
+      if (!clickedSend) {
+        await page.keyboard.press('Enter');
+      }
     }
 
     onProgress('[WhatsAppNode:Direct] Verifying message transmission (Waiting for Checkmark ✔️)...');
@@ -1427,22 +1760,97 @@ export class WhatsAppNode implements IPlatformNode {
   }
 
   /**
-   * Zero-Ban Human-Like Clipboard Injection with Review Pauses
+   * Zero-Ban Human-Like Text Injection (100% Reliable in Both Visible AND Silent Headless Modes)
+   * 1. Synthetic ClipboardEvent('paste') — works in unfocused/headless Chrome without touching OS clipboard.
+   * 2. Verified CDP keyboard.insertText() line-by-line (Shift+Enter for newlines) if composer is still empty.
+   * 3. Final non-empty check so we never press Enter on an empty input box.
    */
-  private async pasteTextViaClipboard(page: Page, text: string): Promise<void> {
-    // Natural human preparation pause before pasting
-    await this.humanDelay(350, 700);
+  private async pasteTextViaClipboard(page: Page, text: string, targetLocator?: Locator): Promise<boolean> {
+    if (!text) return true;
 
+    // Natural human preparation pause before inserting
+    await this.humanDelay(250, 550);
+
+    const hasTextInTarget = async (): Promise<boolean> => {
+      try {
+        if (targetLocator) {
+          const t = await targetLocator.innerText({ timeout: 1000 }).catch(() => '');
+          if (t.trim().length > 0) return true;
+        }
+        return await page.evaluate(() => {
+          const active = document.activeElement as HTMLElement | null;
+          if (active && (active.innerText || active.textContent || '').trim().length > 0) return true;
+          const footer = document.querySelector(
+            'footer div[contenteditable="true"][data-tab="10"], footer div[contenteditable="true"]'
+          ) as HTMLElement | null;
+          return Boolean(footer && (footer.innerText || footer.textContent || '').trim().length > 0);
+        }).catch(() => false);
+      } catch {
+        return false;
+      }
+    };
+
+    const ensureFocused = async () => {
+      if (targetLocator) {
+        await targetLocator.focus().catch(() => {});
+        await targetLocator.click({ force: true }).catch(() => {});
+      }
+    };
+
+    await ensureFocused();
+
+    // Method 1: Synthetic ClipboardEvent('paste') directly on active Lexical composer
     await page.evaluate((val) => {
-      return navigator.clipboard.writeText(val).catch(() => {});
-    }, text);
+      const el =
+        (document.activeElement as HTMLElement | null) ||
+        (document.querySelector('footer div[contenteditable="true"][data-tab="10"], footer div[contenteditable="true"]') as HTMLElement | null);
+      if (!el) return false;
+      el.focus();
+      try {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', val);
+        const evt = new ClipboardEvent('paste', {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        });
+        el.dispatchEvent(evt);
+        return true;
+      } catch {
+        return false;
+      }
+    }, text).catch(() => false);
 
-    const isMac = process.platform === 'darwin';
-    const modifier = isMac ? 'Meta' : 'Control';
-    await page.keyboard.press(`${modifier}+V`);
+    await page.waitForTimeout(250);
 
-    // Natural human reading/verification pause after pasting text
-    await this.humanDelay(800, 1600);
+    // Method 2: Reliable CDP keyboard.insertText fallback (handles Arabic + Emojis + Headless mode!)
+    if (!(await hasTextInTarget())) {
+      await ensureFocused();
+      const lines = text.split(/\r?\n/);
+      for (let idx = 0; idx < lines.length; idx++) {
+        if (lines[idx].length > 0) {
+          await page.keyboard.insertText(lines[idx]);
+        }
+        if (idx < lines.length - 1) {
+          await page.keyboard.press('Shift+Enter');
+        }
+      }
+      await page.waitForTimeout(250);
+    }
+
+    // Method 3: Legacy navigator.clipboard fallback if somehow still empty
+    if (!(await hasTextInTarget())) {
+      await ensureFocused();
+      await page.evaluate((val) => navigator.clipboard.writeText(val).catch(() => {}), text).catch(() => {});
+      const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+      await page.keyboard.press(`${modifier}+V`).catch(() => {});
+      await page.waitForTimeout(250);
+    }
+
+    const ok = await hasTextInTarget();
+    // Natural human reading/verification pause after text entry
+    await this.humanDelay(550, 1100);
+    return ok;
   }
 
   /**

@@ -99,3 +99,9 @@
   3. **إغلاق غير متزامن نظيف (`Async Teardown`)**: `wsClient.cleanupAsync()` يوقف الطابور (`queue.clear()`) ويغلق كافة الجلسات الدافئة (بمهلة 4 ثوانٍ) قبل `before-quit` و `SIGINT`/`SIGTERM` و `reinitializeRunnerClient` و `AppUpdater`.
   4. **منع تسريب المستمعات وتداخل المهلة (`Listener & Timeout Hygiene`)**: تسجيل `page.on('dialog')` مرة واحدة لكل `Page` عبر `WeakSet`، وتمرير `AbortSignal` في مهلة 120 ثانية لإيقاف المهمة المعلّقة وإخلاء الجلسة الدافئة فوراً.
   5. **درع الحماية ضد الحظر (`WhatsApp Safety Shield`)**: كشف صريح لإشعارات الحظر وتسجيل الخروج، `Circuit Breaker` معزول لكل حساب واتساب فقط (لا يعطل Facebook/Instagram/TikTok ولا يُحسب عليه أخطاء تحميل الصور أو `whatsappless`)، وتهدئة تكيفية في `LocalJobQueue` (`5-12s` عادي و `15-30s` عند ضغط ≥10 رسائل خلال 10 دقائق) حتى للرسائل الفردية المتتابعة.
+
+### الدرس #8: تبديل محادثات واتساب بدون Reload (`Zero-Reload In-SPA`) وإصلاح الحقن الصامت (`v26.10.27`)
+- **المشكلة (1) — Reload كامل مع كل رسالة رغم الجلسة الدافئة**: `sendDirectMessage()` كانت تنفذ `page.goto('https://web.whatsapp.com/send?phone=...')` في كل مهمة، مما يعيد تحميل واتساب ويب (~13 ثانية ضائعة).
+- **الحل (1)**: إضافة `tryOpenChatInSpa()` بـ 3 مستويات: (0) إعادة استخدام المحادثة المفتوحة حالياً فوراً لو نفس الرقم (`0ms`)، (1) فتح المحادثة من زر **New Chat** والبحث المباشر داخل نفس الصفحة بدون Reload (لجهات الاتصال المسجلة وغير المسجلة)، (2) الرجوع الآمن لـ `page.goto` كـ Fallback فقط عند الحاجة.
+- **المشكلة (2) — فشل الإرسال في الوضع الصامت (`Show Browser Window = OFF`) بخطأ `no-out-msgs`**: في Chromium Headless، دالة `navigator.clipboard.writeText()` تفشل بصمت بسبب عدم التركيز (`Document is not focused`) فيضغط `Ctrl+V` على مربع فارغ ثم `Enter`.
+- **الحل (2)**: تحديث `pasteTextViaClipboard()` ليستخدم حدث `ClipboardEvent('paste')` مصطنع ثم التحقق الفعلي من امتلاء المربع، مع Fallback عبر CDP `page.keyboard.insertText()` سطراً بسطر (`Shift+Enter` للأسطر الجديدة)، ثم الضغط على زر الإرسال المرئي قبل اللجوء لـ `Enter`.

@@ -605,7 +605,7 @@
   <div class="header">
     <div class="brand">
       <img src="../assets/icon.png" class="brand-logo" alt="QuazLink Logo" />
-      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.26</span></div>
+      <div class="brand-title">QuazLink <span>Runner</span> <span class="version-badge">v26.10.27</span></div>
     </div>
     <div class="header-actions">
       <button class="update-check-btn" id="checkUpdateBtn" title="Check for Updates">
@@ -1000,7 +1000,7 @@
           showUpdateBanner(res);
           addLog(`[UPDATE] 🚀 Found newer version: ${res.latestVersion}! Click 'Update Now'.`, 'success');
         } else {
-          addLog(`[UPDATE] ✅ You are currently running the latest version (v${res?.currentVersion || '26.10.26'}).`, 'success');
+          addLog(`[UPDATE] ✅ You are currently running the latest version (v${res?.currentVersion || '26.10.27'}).`, 'success');
         }
       } catch (err) {
         addLog(`[UPDATE ERROR] ${err?.message || err}`, 'red');

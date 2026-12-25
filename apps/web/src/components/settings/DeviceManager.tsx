@@ -10,7 +10,7 @@ export function DeviceManager() {
   const { isAr } = useLanguage();
   const [devices, setDevices] = React.useState<DeviceItem[]>([]);
   const [isOnline, setIsOnline] = React.useState(false);
-  const [runnerVersion, setRunnerVersion] = React.useState("26.10.26");
+  const [runnerVersion, setRunnerVersion] = React.useState("26.10.27");
   const [loading, setLoading] = React.useState(true);
   const [pairingData, setPairingData] = React.useState<{ pairingToken: string } | null>(null);
   const [creatingPair, setCreatingPair] = React.useState(false);
