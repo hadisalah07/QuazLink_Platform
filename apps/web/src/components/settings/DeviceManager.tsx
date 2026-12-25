@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Laptop, Plus, RefreshCw, Trash2, CheckCircle2, ShieldCheck, Download, Copy, Moon, Zap, Key } from "lucide-react";
-import { getDevices, createDevicePairing, updateDevice, deleteDevice, type DeviceItem } from "@/lib/api";
+import { Laptop, Plus, RefreshCw, Trash2, CheckCircle2, Download, Copy, Check, Zap, Key, PlugZap, X } from "lucide-react";
+import { getDevices, getDownloadsInfo, createDevicePairing, reconnectDevice, updateDevice, deleteDevice, type DeviceItem } from "@/lib/api";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -10,10 +10,13 @@ export function DeviceManager() {
   const { isAr } = useLanguage();
   const [devices, setDevices] = React.useState<DeviceItem[]>([]);
   const [isOnline, setIsOnline] = React.useState(false);
+  const [runnerVersion, setRunnerVersion] = React.useState("26.10.25");
   const [loading, setLoading] = React.useState(true);
   const [pairingData, setPairingData] = React.useState<{ pairingToken: string } | null>(null);
   const [creatingPair, setCreatingPair] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
+  const [reconnectingId, setReconnectingId] = React.useState<string | null>(null);
+  const [reconnectTarget, setReconnectTarget] = React.useState<{ deviceId: string; deviceName: string; pairingToken: string } | null>(null);
+  const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [toastMsg, setToastMsg] = React.useState<string | null>(null);
 
   const refresh = React.useCallback(async () => {
@@ -29,21 +32,78 @@ export function DeviceManager() {
   }, []);
 
   React.useEffect(() => {
+    getDownloadsInfo()
+      .then((info) => {
+        if (info?.runner?.version) setRunnerVersion(info.runner.version);
+      })
+      .catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
     refresh();
-    const interval = setInterval(refresh, 4000);
+    const pollMs = reconnectTarget || pairingData ? 1500 : 4000;
+    const interval = setInterval(refresh, pollMs);
     return () => clearInterval(interval);
-  }, [refresh]);
+  }, [refresh, reconnectTarget, pairingData]);
+
+  React.useEffect(() => {
+    if (!reconnectTarget) return;
+    const matched = devices.find((d) => d.id === reconnectTarget.deviceId);
+    if (matched?.status === "online") {
+      setReconnectTarget(null);
+      window.dispatchEvent(new Event("quazlink-runner-updated"));
+      setToastMsg(
+        isAr
+          ? `تمت إعادة اتصال الجهاز "${matched.name}" بنجاح وهو متصل الآن!`
+          : `"${matched.name}" reconnected and is now Online!`
+      );
+      setTimeout(() => setToastMsg(null), 4000);
+    }
+  }, [devices, reconnectTarget, isAr]);
+
+  function triggerProtocolDeepLink(url: string) {
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      window.location.href = url;
+    }
+  }
 
   async function handleGeneratePairing() {
     setCreatingPair(true);
     try {
       const res = await createDevicePairing("My Local PC");
+      setReconnectTarget(null);
       setPairingData({ pairingToken: res.pairingToken });
       await refresh();
     } catch (e: any) {
       alert(isAr ? "فشل إنشاء رمز الربط: " + e.message : "Failed to create pairing: " + e.message);
     } finally {
       setCreatingPair(false);
+    }
+  }
+
+  async function handleReconnect(device: DeviceItem) {
+    setReconnectingId(device.id);
+    try {
+      const res = await reconnectDevice(device.id);
+      setPairingData(null);
+      setReconnectTarget({
+        deviceId: res.deviceId,
+        deviceName: res.deviceName || device.name,
+        pairingToken: res.pairingToken,
+      });
+      triggerProtocolDeepLink(`quazlink://pair?token=${res.pairingToken}`);
+      await refresh();
+    } catch (e: any) {
+      alert(isAr ? "فشل إعادة الاتصال بالجهاز: " + e.message : "Failed to reconnect machine: " + e.message);
+    } finally {
+      setReconnectingId(null);
     }
   }
 
@@ -66,16 +126,20 @@ export function DeviceManager() {
     if (!confirm(isAr ? "هل أنت متأكد من رغبتك في إلغاء ربط هذا الجهاز؟" : "Are you sure you want to unpair this machine?")) return;
     try {
       await deleteDevice(id);
+      if (reconnectTarget?.deviceId === id) {
+        setReconnectTarget(null);
+      }
+      window.dispatchEvent(new Event("quazlink-runner-updated"));
       await refresh();
     } catch (e: any) {
       alert(e.message);
     }
   }
 
-  function handleCopy(token: string) {
+  function handleCopy(token: string, key = "default") {
     navigator.clipboard.writeText(token);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
   }
 
   if (loading) {
@@ -134,7 +198,7 @@ export function DeviceManager() {
               <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="text-base font-bold text-white">QuazLink Desktop Runner</h4>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
-                  v26.9.5 Official Release
+                  v{runnerVersion} Official Release
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                   Windows 10 / 11
@@ -230,11 +294,11 @@ export function DeviceManager() {
               {pairingData.pairingToken}
             </div>
             <button
-              onClick={() => handleCopy(pairingData.pairingToken)}
+              onClick={() => handleCopy(pairingData.pairingToken, "pair")}
               className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <Copy className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{copied ? (isAr ? "تم النسخ!" : "Copied!") : (isAr ? "نسخ الكود" : "Copy Code")}</span>
+              {copiedKey === "pair" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-400" />}
+              <span>{copiedKey === "pair" ? (isAr ? "تم النسخ!" : "Copied!") : (isAr ? "نسخ الكود" : "Copy Code")}</span>
             </button>
             <a
               href={`quazlink://pair?token=${pairingData.pairingToken}`}
@@ -318,6 +382,14 @@ export function DeviceManager() {
                         </span>
                       </span>
                       <button
+                        onClick={() => handleReconnect(device)}
+                        disabled={reconnectingId === device.id}
+                        className="p-1.5 text-gray-400 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                        title={isAr ? "إعادة ربط / توصيل هذا الجهاز بدون حذفه" : "Reconnect / Re-link this machine without deleting"}
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${reconnectingId === device.id ? "animate-spin text-cyan-400" : ""}`} />
+                      </button>
+                      <button
                         onClick={() => handleDelete(device.id)}
                         className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
                         title={isAr ? "إلغاء ربط الجهاز" : "Unpair machine"}
@@ -334,9 +406,59 @@ export function DeviceManager() {
                         : `Last active: ${new Date(device.lastHeartbeat).toLocaleTimeString()}`
                       : isAr ? "في انتظار الاتصال..." : "Awaiting connection..."}
                   </p>
+
+                  {reconnectTarget?.deviceId === device.id && (
+                    <div className="mt-3 p-3 rounded-xl border border-cyan-500/40 bg-cyan-950/25 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-cyan-300 flex items-center gap-1.5">
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                          {isAr ? "في انتظار إعادة اتصال الرانر..." : "Waiting for Runner to reconnect..."}
+                        </span>
+                        <button
+                          onClick={() => setReconnectTarget(null)}
+                          className="text-gray-400 hover:text-white p-0.5 cursor-pointer"
+                          title={isAr ? "إغلاق" : "Dismiss"}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={`quazlink://pair?token=${reconnectTarget.pairingToken}`}
+                          className="px-3 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded-lg text-[11px] transition-all flex items-center gap-1 cursor-pointer shadow-[0_0_12px_rgba(34,211,238,0.35)]"
+                        >
+                          <Zap className="w-3 h-3 fill-black" />
+                          <span>{isAr ? "فتح وإعادة الاتصال تلقائياً" : "Open & Auto-Reconnect"}</span>
+                        </a>
+
+                        <div className="px-2.5 py-1 bg-black/60 border border-white/15 rounded-lg font-mono text-xs font-bold text-white tracking-wider">
+                          {reconnectTarget.pairingToken}
+                        </div>
+
+                        <button
+                          onClick={() => handleCopy(reconnectTarget.pairingToken, `reconnect-${device.id}`)}
+                          className="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedKey === `reconnect-${device.id}` ? (
+                            <Check className="w-3 h-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3 h-3 text-cyan-400" />
+                          )}
+                          <span>{copiedKey === `reconnect-${device.id}` ? (isAr ? "تم النسخ" : "Copied") : (isAr ? "نسخ الكود" : "Copy")}</span>
+                        </button>
+                      </div>
+
+                      <p className="text-[10px] text-gray-400 leading-relaxed">
+                        {isAr
+                          ? "وافق على فتح تطبيق QuazLink Runner من رسالة المتصفح، أو الصق الكود يدوياً داخل التطبيق."
+                          : "Allow the browser to open QuazLink Runner, or paste this code into the Runner app."}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+                <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
                   <button
                     onClick={() => handleToggleKeepAwake(device)}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
@@ -353,9 +475,24 @@ export function DeviceManager() {
                     </span>
                   </button>
 
-                  <span className="text-[11px] text-gray-500 font-mono">
-                    {isAr ? "حماية Zero-Ban نشطة" : "Zero-Ban Active"}
-                  </span>
+                  {!isDeviceOnline ? (
+                    <button
+                      onClick={() => handleReconnect(device)}
+                      disabled={reconnectingId === device.id}
+                      className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-bold transition-all shadow-[0_0_15px_rgba(34,211,238,0.25)] cursor-pointer disabled:opacity-50"
+                    >
+                      {reconnectingId === device.id ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <PlugZap className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isAr ? "إعادة الاتصال" : "Reconnect"}</span>
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-gray-500 font-mono">
+                      {isAr ? "حماية Zero-Ban نشطة" : "Zero-Ban Active"}
+                    </span>
+                  )}
                 </div>
               </SpotlightCard>
             );

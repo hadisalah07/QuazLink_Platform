@@ -353,11 +353,18 @@ export async function getDevices(): Promise<DevicesResponse> {
   return jsonOrThrow(res);
 }
 
-export async function createDevicePairing(name?: string): Promise<{ deviceId: string; pairingToken: string; instructions: string }> {
+export async function createDevicePairing(name?: string): Promise<{ deviceId: string; pairingToken: string; deepLink?: string; instructions: string }> {
   const res = await apiFetch(`/api/devices/pair`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name }),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function reconnectDevice(id: string): Promise<{ deviceId: string; deviceName: string; pairingToken: string; deepLink?: string; instructions: string }> {
+  const res = await apiFetch(`/api/devices/${id}/reconnect`, {
+    method: "POST",
   });
   return jsonOrThrow(res);
 }

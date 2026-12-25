@@ -5,6 +5,18 @@ import { isUserDeviceOnline } from '../ws/gateway';
 
 const router = Router();
 
+async function generateUniquePairingToken(): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = 'QL-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const exists = await prisma.device.findUnique({
+      where: { pairingToken: candidate },
+      select: { id: true },
+    });
+    if (!exists) return candidate;
+  }
+  return 'QL-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+}
+
 // GET /api/devices - List all registered user devices
 router.get('/', async (req, res) => {
   try {
@@ -42,8 +54,8 @@ router.post('/pair', async (req, res) => {
     const userId = req.userId!;
     const { name = "My Desktop Runner", platform = "win32" } = req.body;
 
-    // Generate a secure 6-character uppercase pairing code or hex token
-    const pairingToken = 'QL-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    // Generate a unique 6-character uppercase pairing code
+    const pairingToken = await generateUniquePairingToken();
 
     const device = await prisma.device.create({
       data: {
@@ -58,7 +70,40 @@ router.post('/pair', async (req, res) => {
     res.status(201).json({
       deviceId: device.id,
       pairingToken: device.pairingToken,
+      deepLink: `quazlink://pair?token=${device.pairingToken}`,
       instructions: `Enter this code in your QuazLink Desktop Agent to pair: ${pairingToken}`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/devices/:id/reconnect - Rotate pairingToken on an existing device without deleting it
+router.post('/:id/reconnect', async (req, res) => {
+  try {
+    const userId = req.userId!;
+    const { id } = req.params;
+
+    const existing = await prisma.device.findFirst({
+      where: { id, userId },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Device not found' });
+    }
+
+    const pairingToken = await generateUniquePairingToken();
+    const updated = await prisma.device.update({
+      where: { id: existing.id },
+      data: { pairingToken },
+    });
+
+    res.json({
+      deviceId: updated.id,
+      deviceName: updated.name,
+      pairingToken: updated.pairingToken,
+      deepLink: `quazlink://pair?token=${updated.pairingToken}`,
+      instructions: `Reconnecting "${updated.name}": use code ${updated.pairingToken} or launch the Desktop Runner app.`,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

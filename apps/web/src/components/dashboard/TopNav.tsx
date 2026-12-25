@@ -30,11 +30,16 @@ export function TopNav() {
     const onVisibilityChange = () => {
       if (!document.hidden) check();
     };
+    const onRunnerUpdated = () => {
+      check();
+    };
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("quazlink-runner-updated", onRunnerUpdated);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("quazlink-runner-updated", onRunnerUpdated);
     };
   }, []);
 

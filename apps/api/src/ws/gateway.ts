@@ -154,11 +154,22 @@ export function setupWebSocketGateway(server: HttpServer) {
       ws.isAlive = true;
       ws.platform = device.platform;
 
-      // Register active socket
+      // Register active socket (cleanly replace any stale socket for the same device)
       if (!activeDevices.has(device.userId)) {
         activeDevices.set(device.userId, new Map());
       }
-      activeDevices.get(device.userId)!.set(device.id, ws);
+      const userDevicesMap = activeDevices.get(device.userId)!;
+      const previousSocket = userDevicesMap.get(device.id);
+      if (previousSocket && previousSocket !== ws) {
+        try {
+          previousSocket.terminate();
+        } catch {}
+      }
+      userDevicesMap.set(device.id, ws);
+
+      ws.on('pong', () => {
+        ws.isAlive = true;
+      });
 
       // Extract client IP and Geolocation
       const rawForwarded = req.headers['x-forwarded-for'];
@@ -505,15 +516,17 @@ CRITICAL RULES:
       ws.on('close', async () => {
         if (ws.userId && ws.deviceId) {
           const userMap = activeDevices.get(ws.userId);
-          if (userMap) {
+          if (userMap && userMap.get(ws.deviceId) === ws) {
             userMap.delete(ws.deviceId);
             if (userMap.size === 0) activeDevices.delete(ws.userId);
+            await prisma.device.update({
+              where: { id: ws.deviceId },
+              data: { status: 'offline' },
+            }).catch(() => {});
+            console.log(`🔴 Desktop Runner Disconnected: ID ${ws.deviceId}`);
+          } else {
+            console.log(`♻️ Ignored stale socket close for reconnected device: ID ${ws.deviceId}`);
           }
-          await prisma.device.update({
-            where: { id: ws.deviceId },
-            data: { status: 'offline' },
-          }).catch(() => {});
-          console.log(`🔴 Desktop Runner Disconnected: ID ${ws.deviceId}`);
         }
       });
     } catch (err: any) {
