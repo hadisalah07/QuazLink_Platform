@@ -1060,6 +1060,7 @@ export interface WorkflowItem {
   active: boolean;
   lastProductIndex: number;
   lastRunAt: string | null;
+  lastScheduledRunAt?: string | null;
   lastStatus: string | null;
   lastError: string | null;
   runCount: number;

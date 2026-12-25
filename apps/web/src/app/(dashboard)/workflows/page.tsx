@@ -65,7 +65,13 @@ export default function WorkflowsPage() {
   const [loading, setLoading] = React.useState(true);
   const [filter, setFilter] = React.useState<"all" | "active" | "paused">("all");
   const [runningId, setRunningId] = React.useState<string | null>(null);
+  const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
   const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  React.useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   // Modal state
   const [modalOpen, setModalOpen] = React.useState(false);
@@ -283,6 +289,73 @@ export default function WorkflowsPage() {
       return isAr ? `كل ${hrs} ساعة تلقائياً` : `Every ${hrs} hour(s)`;
     }
     return isAr ? `يومياً الساعة ${wf.scheduleTime} (بتوقيت القاهرة)` : `Daily at ${wf.scheduleTime} (Cairo)`;
+  };
+
+  const getCairoClockParts = (ms: number) => {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date(ms));
+    const get = (t: string) => parts.find((p) => p.type === t)?.value || "00";
+    const ymd = `${get("year")}-${get("month")}-${get("day")}`;
+    const hour = parseInt(get("hour"), 10) % 24;
+    const minute = parseInt(get("minute"), 10);
+    const second = parseInt(get("second"), 10);
+    return { ymd, minutesOfDay: hour * 60 + minute, second };
+  };
+
+  const getRemainingLabel = (wf: WorkflowItem): { text: string; isDueSoon: boolean } | null => {
+    if (!wf.active || wf.scheduleType === "manual") return null;
+
+    let remainingSec = 0;
+
+    if (wf.scheduleType === "interval") {
+      const intervalSec = Math.max(15, wf.intervalMinutes || 60) * 60;
+      const lastSec = wf.lastRunAt ? Math.floor(new Date(wf.lastRunAt).getTime() / 1000) : 0;
+      const nowSec = Math.floor(nowMs / 1000);
+      remainingSec = lastSec > 0 ? Math.max(0, lastSec + intervalSec - nowSec) : 0;
+    } else {
+      const cairo = getCairoClockParts(nowMs);
+      const [hhStr, mmStr] = String(wf.scheduleTime || "12:00").split(":");
+      const targetMinutes = (parseInt(hhStr, 10) || 0) * 60 + (parseInt(mmStr, 10) || 0);
+      const lastSched = wf.lastScheduledRunAt ? getCairoClockParts(new Date(wf.lastScheduledRunAt).getTime()) : null;
+      const alreadyRanThisSlotToday =
+        lastSched !== null &&
+        lastSched.ymd === cairo.ymd &&
+        lastSched.minutesOfDay >= targetMinutes;
+
+      const diffMin = cairo.minutesOfDay - targetMinutes;
+      if (!alreadyRanThisSlotToday && diffMin >= 0 && diffMin <= 5) {
+        return {
+          text: isAr ? "⚡ جاري التنفيذ خلال لحظات..." : "⚡ Firing within 60s...",
+          isDueSoon: true,
+        };
+      }
+
+      if (!alreadyRanThisSlotToday && cairo.minutesOfDay < targetMinutes) {
+        remainingSec = (targetMinutes - cairo.minutesOfDay) * 60 - cairo.second;
+      } else {
+        remainingSec = (24 * 60 - cairo.minutesOfDay + targetMinutes) * 60 - cairo.second;
+      }
+      remainingSec = Math.max(0, remainingSec);
+    }
+
+    const hrs = Math.floor(remainingSec / 3600);
+    const mins = Math.floor((remainingSec % 3600) / 60);
+    const secs = remainingSec % 60;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const clock = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+
+    return {
+      text: isAr ? `⏳ باقي للتشغيل: ${clock}` : `⏳ Next run in ${clock}`,
+      isDueSoon: remainingSec <= 120,
+    };
   };
 
   return (
@@ -518,6 +591,24 @@ export default function WorkflowsPage() {
                   {wf.description && (
                     <p className="text-sm text-gray-400 leading-relaxed">{wf.description}</p>
                   )}
+
+                  {(() => {
+                    const cd = getRemainingLabel(wf);
+                    if (!cd) return null;
+                    return (
+                      <div className="pt-1">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
+                            cd.isDueSoon
+                              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 animate-pulse"
+                              : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+                          }`}
+                        >
+                          {cd.text}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   {wf.lastError && (
                     <div className="text-[11px] px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300">
