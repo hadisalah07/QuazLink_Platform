@@ -26,7 +26,7 @@ router.get('/', async (req: Request, res: Response) => {
           try {
             const prods = await Promise.race<any[]>([
               fetchProducts(cat),
-              new Promise<any[]>((_, rej) => setTimeout(() => rej(new Error('Catalog timeout')), 4500)),
+              new Promise<any[]>((_, rej) => setTimeout(() => rej(new Error('Catalog timeout')), 8500)),
             ]);
             catalogProductsMap.set(cat.id, Array.isArray(prods) ? prods : []);
           } catch {
