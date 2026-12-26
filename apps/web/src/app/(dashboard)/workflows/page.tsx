@@ -17,6 +17,7 @@ import {
   AlertCircle,
   Loader2,
   Hash,
+  Link2,
   Check,
   Sliders,
   Package,
@@ -40,6 +41,18 @@ import {
   type AdCopyOptions,
 } from "@/lib/api";
 
+type BooleanCopyOptionKey =
+  | "includePrice"
+  | "includeHashtags"
+  | "includeEmojis"
+  | "includeBullets"
+  | "includeShippingCod"
+  | "includeCta"
+  | "includeUrgency"
+  | "includeWebsiteLink"
+  | "includeWhatsappChannel"
+  | "includeCustomLink";
+
 const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   includePrice: true,
   includeHashtags: true,
@@ -48,8 +61,15 @@ const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   includeShippingCod: true,
   includeCta: true,
   includeUrgency: false,
+  includeWebsiteLink: false,
+  includeWhatsappChannel: false,
+  includeCustomLink: false,
   length: "medium",
   fixedHashtags: "",
+  websiteUrl: "",
+  whatsappChannelUrl: "",
+  customLinkLabel: "",
+  customLinkUrl: "",
 };
 
 const PRESET_OPTIONS = [
@@ -290,8 +310,20 @@ export default function WorkflowsPage() {
     });
   };
 
-  const toggleCopyOption = (key: Exclude<keyof AdCopyOptions, "length" | "fixedHashtags">) => {
+  const toggleCopyOption = (key: BooleanCopyOptionKey) => {
     setFormCopyOptions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const updateFixedLinkField = (
+    field: "websiteUrl" | "whatsappChannelUrl" | "customLinkUrl",
+    toggleKey: "includeWebsiteLink" | "includeWhatsappChannel" | "includeCustomLink",
+    value: string
+  ) => {
+    setFormCopyOptions((prev) => ({
+      ...prev,
+      [field]: value,
+      [toggleKey]: !prev[field].trim() && value.trim().length > 0 ? true : prev[toggleKey],
+    }));
   };
 
   const filteredWorkflows = workflows.filter((w) => {
@@ -1077,6 +1109,9 @@ export default function WorkflowsPage() {
                       { key: "includeShippingCod", icon: "🚚", ar: "شحن ومعاينة", en: "Shipping" },
                       { key: "includeCta", icon: "📩", ar: "دعوة للطلب", en: "CTA" },
                       { key: "includeUrgency", icon: "🔥", ar: "عرض محدود", en: "Urgency" },
+                      { key: "includeWebsiteLink", icon: "🌐", ar: "رابط الموقع", en: "Website Link" },
+                      { key: "includeWhatsappChannel", icon: "📢", ar: "قناة واتساب", en: "WhatsApp Channel" },
+                      { key: "includeCustomLink", icon: "🔗", ar: "رابط إضافي", en: "Extra Link" },
                     ] as const).map((item) => {
                       const active = formCopyOptions[item.key];
                       return (
@@ -1110,6 +1145,125 @@ export default function WorkflowsPage() {
                       placeholder="#HouseOfGlass #آل_عاشور #Hyalos"
                       className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
                     />
+                  </div>
+
+                  {/* Fixed Links (Website, WhatsApp Channel, Extra Link) */}
+                  <div className="space-y-2 pt-1.5 border-t border-white/5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-semibold text-cyan-300 flex items-center gap-1">
+                        <Link2 className="w-3 h-3 text-cyan-400" />
+                        {isAr
+                          ? "روابط ثابتة في البوست (تُنشر حسب تفعيل الزر بالأعلى)"
+                          : "Fixed Post Links (Included when toggled ON above)"}
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-gray-400">
+                            🌐 {isAr ? "رابط الموقع" : "Website URL"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleCopyOption("includeWebsiteLink")}
+                            className={`text-[9px] px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                              formCopyOptions.includeWebsiteLink
+                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                : "bg-white/5 text-gray-500 border border-white/10"
+                            }`}
+                          >
+                            {formCopyOptions.includeWebsiteLink
+                              ? isAr ? "مفعّل" : "ON"
+                              : isAr ? "متوقف" : "OFF"}
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={formCopyOptions.websiteUrl}
+                          onChange={(e) =>
+                            updateFixedLinkField("websiteUrl", "includeWebsiteLink", e.target.value)
+                          }
+                          placeholder="https://www.hg-alshour.online"
+                          className={`w-full px-3 py-1.5 rounded-lg bg-black/50 border text-xs focus:outline-none focus:border-cyan-400 transition-opacity ${
+                            formCopyOptions.includeWebsiteLink
+                              ? "border-cyan-500/40 text-white"
+                              : "border-white/10 text-gray-400 opacity-75"
+                          }`}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-gray-400">
+                            📢 {isAr ? "رابط قناة الواتساب" : "WhatsApp Channel URL"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleCopyOption("includeWhatsappChannel")}
+                            className={`text-[9px] px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                              formCopyOptions.includeWhatsappChannel
+                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                : "bg-white/5 text-gray-500 border border-white/10"
+                            }`}
+                          >
+                            {formCopyOptions.includeWhatsappChannel
+                              ? isAr ? "مفعّل" : "ON"
+                              : isAr ? "متوقف" : "OFF"}
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={formCopyOptions.whatsappChannelUrl}
+                          onChange={(e) =>
+                            updateFixedLinkField(
+                              "whatsappChannelUrl",
+                              "includeWhatsappChannel",
+                              e.target.value
+                            )
+                          }
+                          placeholder="https://whatsapp.com/channel/..."
+                          className={`w-full px-3 py-1.5 rounded-lg bg-black/50 border text-xs focus:outline-none focus:border-cyan-400 transition-opacity ${
+                            formCopyOptions.includeWhatsappChannel
+                              ? "border-cyan-500/40 text-white"
+                              : "border-white/10 text-gray-400 opacity-75"
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {(formCopyOptions.includeCustomLink || formCopyOptions.customLinkUrl.trim()) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-0.5">
+                        <input
+                          type="text"
+                          value={formCopyOptions.customLinkLabel}
+                          onChange={(e) =>
+                            setFormCopyOptions((prev) => ({
+                              ...prev,
+                              customLinkLabel: e.target.value,
+                            }))
+                          }
+                          placeholder={isAr ? "اسم الرابط (مثال: الكتالوج)" : "Label (e.g. Catalog)"}
+                          className="px-3 py-1.5 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={formCopyOptions.customLinkUrl}
+                          onChange={(e) =>
+                            updateFixedLinkField("customLinkUrl", "includeCustomLink", e.target.value)
+                          }
+                          placeholder="https://..."
+                          className={`sm:col-span-2 px-3 py-1.5 rounded-lg bg-black/50 border text-xs focus:outline-none focus:border-cyan-400 ${
+                            formCopyOptions.includeCustomLink
+                              ? "border-cyan-500/40 text-white"
+                              : "border-white/10 text-gray-400 opacity-75"
+                          }`}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

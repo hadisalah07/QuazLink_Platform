@@ -25,6 +25,7 @@ import {
   ExternalLink,
   Plus,
   Hash,
+  Link2,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -39,6 +40,18 @@ import {
   type AdCopyOptions,
 } from "@/lib/api";
 
+type BooleanCopyOptionKey =
+  | "includePrice"
+  | "includeHashtags"
+  | "includeEmojis"
+  | "includeBullets"
+  | "includeShippingCod"
+  | "includeCta"
+  | "includeUrgency"
+  | "includeWebsiteLink"
+  | "includeWhatsappChannel"
+  | "includeCustomLink";
+
 const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   includePrice: true,
   includeHashtags: true,
@@ -47,8 +60,15 @@ const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   includeShippingCod: true,
   includeCta: true,
   includeUrgency: false,
+  includeWebsiteLink: false,
+  includeWhatsappChannel: false,
+  includeCustomLink: false,
   length: "medium",
   fixedHashtags: "",
+  websiteUrl: "",
+  whatsappChannelUrl: "",
+  customLinkLabel: "",
+  customLinkUrl: "",
 };
 
 const COPY_OPTIONS_STORAGE_KEY = "quazlink_ai_ad_copy_options_v1";
@@ -110,9 +130,37 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
     } catch {}
   }, []);
 
-  const toggleCopyOption = (key: Exclude<keyof AdCopyOptions, "length">) => {
+  const toggleCopyOption = (key: BooleanCopyOptionKey) => {
     setCopyOptions((prev) => {
       const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(COPY_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const updateFixedLinkField = (
+    field: "websiteUrl" | "whatsappChannelUrl" | "customLinkUrl",
+    toggleKey: "includeWebsiteLink" | "includeWhatsappChannel" | "includeCustomLink",
+    value: string
+  ) => {
+    setCopyOptions((prev) => {
+      const next: Required<AdCopyOptions> = {
+        ...prev,
+        [field]: value,
+        [toggleKey]: !prev[field].trim() && value.trim().length > 0 ? true : prev[toggleKey],
+      };
+      try {
+        localStorage.setItem(COPY_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const setCustomLinkLabel = (value: string) => {
+    setCopyOptions((prev) => {
+      const next = { ...prev, customLinkLabel: value };
       try {
         localStorage.setItem(COPY_OPTIONS_STORAGE_KEY, JSON.stringify(next));
       } catch {}
@@ -518,6 +566,9 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
                   { key: "includeShippingCod", icon: "🚚", ar: "شحن ومعاينة", en: "Shipping & COD" },
                   { key: "includeCta", icon: "📩", ar: "دعوة للطلب", en: "CTA" },
                   { key: "includeUrgency", icon: "🔥", ar: "عرض محدود", en: "Urgency" },
+                  { key: "includeWebsiteLink", icon: "🌐", ar: "رابط الموقع", en: "Website Link" },
+                  { key: "includeWhatsappChannel", icon: "📢", ar: "قناة واتساب", en: "WhatsApp Channel" },
+                  { key: "includeCustomLink", icon: "🔗", ar: "رابط إضافي", en: "Extra Link" },
                 ] as const).map((item) => {
                   const active = copyOptions[item.key];
                   return (
@@ -623,6 +674,111 @@ export function AiAdModal({ isOpen, onClose, onApply, initialProduct }: AiAdModa
                       ? "سيتم إضافة الهاشتاجات الثابتة فقط (لأن زر Hashtags متوقف)."
                       : "Only your fixed hashtags will be appended (dynamic Hashtags toggle is off)."}
                 </p>
+              </div>
+
+              {/* Fixed Links (Website, WhatsApp Channel, Extra Link) */}
+              <div className="space-y-2 pt-2 border-t border-white/5">
+                <label className="text-[10px] font-semibold text-cyan-300 flex items-center gap-1">
+                  <Link2 className="w-3 h-3 text-cyan-400" />
+                  {isAr
+                    ? "روابط ثابتة (تُضاف للإعلان حسب التفعيل بالأعلى)"
+                    : "Fixed Links (Included when toggled ON above)"}
+                </label>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs shrink-0" title={isAr ? "رابط الموقع" : "Website"}>🌐</span>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={copyOptions.websiteUrl}
+                      onChange={(e) =>
+                        updateFixedLinkField("websiteUrl", "includeWebsiteLink", e.target.value)
+                      }
+                      placeholder="https://www.hg-alshour.online"
+                      className={`flex-1 px-2.5 py-1.5 rounded-lg bg-black/50 border text-[11px] focus:outline-none focus:border-cyan-500/60 transition-opacity ${
+                        copyOptions.includeWebsiteLink
+                          ? "border-cyan-500/40 text-white"
+                          : "border-white/10 text-gray-400 opacity-70"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleCopyOption("includeWebsiteLink")}
+                      className={`text-[9px] px-2 py-1 rounded font-bold cursor-pointer shrink-0 ${
+                        copyOptions.includeWebsiteLink
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          : "bg-white/5 text-gray-500 border border-white/10"
+                      }`}
+                    >
+                      {copyOptions.includeWebsiteLink
+                        ? isAr ? "مفعّل" : "ON"
+                        : isAr ? "متوقف" : "OFF"}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs shrink-0" title={isAr ? "قناة الواتساب" : "WhatsApp Channel"}>📢</span>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={copyOptions.whatsappChannelUrl}
+                      onChange={(e) =>
+                        updateFixedLinkField(
+                          "whatsappChannelUrl",
+                          "includeWhatsappChannel",
+                          e.target.value
+                        )
+                      }
+                      placeholder="https://whatsapp.com/channel/..."
+                      className={`flex-1 px-2.5 py-1.5 rounded-lg bg-black/50 border text-[11px] focus:outline-none focus:border-cyan-500/60 transition-opacity ${
+                        copyOptions.includeWhatsappChannel
+                          ? "border-cyan-500/40 text-white"
+                          : "border-white/10 text-gray-400 opacity-70"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleCopyOption("includeWhatsappChannel")}
+                      className={`text-[9px] px-2 py-1 rounded font-bold cursor-pointer shrink-0 ${
+                        copyOptions.includeWhatsappChannel
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          : "bg-white/5 text-gray-500 border border-white/10"
+                      }`}
+                    >
+                      {copyOptions.includeWhatsappChannel
+                        ? isAr ? "مفعّل" : "ON"
+                        : isAr ? "متوقف" : "OFF"}
+                    </button>
+                  </div>
+
+                  {(copyOptions.includeCustomLink || copyOptions.customLinkUrl.trim()) && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs shrink-0">🔗</span>
+                      <input
+                        type="text"
+                        value={copyOptions.customLinkLabel}
+                        onChange={(e) => setCustomLinkLabel(e.target.value)}
+                        placeholder={isAr ? "الاسم" : "Label"}
+                        className="w-24 px-2 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[11px] text-white focus:outline-none focus:border-cyan-500/60"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={copyOptions.customLinkUrl}
+                        onChange={(e) =>
+                          updateFixedLinkField("customLinkUrl", "includeCustomLink", e.target.value)
+                        }
+                        placeholder="https://..."
+                        className={`flex-1 px-2.5 py-1.5 rounded-lg bg-black/50 border text-[11px] focus:outline-none focus:border-cyan-500/60 ${
+                          copyOptions.includeCustomLink
+                            ? "border-cyan-500/40 text-white"
+                            : "border-white/10 text-gray-400 opacity-70"
+                        }`}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

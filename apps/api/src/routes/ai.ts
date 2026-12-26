@@ -184,11 +184,18 @@ export interface AdCopyOptions {
   includeShippingCod?: boolean;
   includeCta?: boolean;
   includeUrgency?: boolean;
+  includeWebsiteLink?: boolean;
+  includeWhatsappChannel?: boolean;
+  includeCustomLink?: boolean;
   length?: 'short' | 'medium' | 'detailed';
   fixedHashtags?: string;
+  websiteUrl?: string;
+  whatsappChannelUrl?: string;
+  customLinkLabel?: string;
+  customLinkUrl?: string;
 }
 
-function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOptions> {
+export function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOptions> {
   return {
     includePrice: raw?.includePrice !== false,
     includeHashtags: raw?.includeHashtags !== false,
@@ -197,16 +204,109 @@ function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOptions> {
     includeShippingCod: raw?.includeShippingCod !== false,
     includeCta: raw?.includeCta !== false,
     includeUrgency: raw?.includeUrgency === true,
+    includeWebsiteLink: raw?.includeWebsiteLink === true,
+    includeWhatsappChannel: raw?.includeWhatsappChannel === true,
+    includeCustomLink: raw?.includeCustomLink === true,
     length:
       raw?.length === 'short' || raw?.length === 'detailed'
         ? raw.length
         : 'medium',
     fixedHashtags: typeof raw?.fixedHashtags === 'string' ? raw.fixedHashtags.trim() : '',
+    websiteUrl: typeof raw?.websiteUrl === 'string' ? raw.websiteUrl.trim() : '',
+    whatsappChannelUrl: typeof raw?.whatsappChannelUrl === 'string' ? raw.whatsappChannelUrl.trim() : '',
+    customLinkLabel: typeof raw?.customLinkLabel === 'string' ? raw.customLinkLabel.trim() : '',
+    customLinkUrl: typeof raw?.customLinkUrl === 'string' ? raw.customLinkUrl.trim() : '',
   };
 }
 
-function buildOptionsPromptBlock(opts: Required<AdCopyOptions>): string {
+interface ActiveFixedLink {
+  emoji: string;
+  label: string;
+  url: string;
+}
+
+function normalizeLinkUrl(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function buildActiveFixedLinks(opts: Required<AdCopyOptions>): ActiveFixedLink[] {
+  const links: ActiveFixedLink[] = [];
+  if (opts.includeWebsiteLink) {
+    const url = normalizeLinkUrl(opts.websiteUrl);
+    if (url) {
+      links.push({ emoji: '🌐', label: 'الموقع الإلكتروني', url });
+    }
+  }
+  if (opts.includeWhatsappChannel) {
+    const url = normalizeLinkUrl(opts.whatsappChannelUrl);
+    if (url) {
+      links.push({ emoji: '📢', label: 'قناة الواتساب', url });
+    }
+  }
+  if (opts.includeCustomLink) {
+    const url = normalizeLinkUrl(opts.customLinkUrl);
+    if (url) {
+      links.push({ emoji: '🔗', label: opts.customLinkLabel || 'رابط مباشر', url });
+    }
+  }
+  return links;
+}
+
+function urlPresentInText(copy: string, url: string): boolean {
+  const lowerCopy = copy.toLowerCase();
+  const normalized = url.toLowerCase().replace(/\/+$/, '');
+  const bare = normalized.replace(/^https?:\/\//, '').replace(/^www\./, '');
+  return (
+    lowerCopy.includes(normalized) ||
+    (bare.length >= 6 && lowerCopy.includes(bare))
+  );
+}
+
+export function ensureFixedLinks(copy: string, opts: Required<AdCopyOptions>): string {
+  const activeLinks = buildActiveFixedLinks(opts);
+  if (!activeLinks.length) return copy;
+
+  const missing = activeLinks.filter((l) => !urlPresentInText(copy, l.url));
+  if (!missing.length) return copy;
+
+  const linkLines = missing.map((l) =>
+    opts.includeEmojis ? `${l.emoji} ${l.label}: ${l.url}` : `${l.label}: ${l.url}`
+  );
+  const linkBlock = linkLines.join('\n');
+
+  // Insert links cleanly right before any trailing hashtag block
+  const rawLines = copy.trim().split('\n');
+  let trailingHashStart = rawLines.length;
+  for (let i = rawLines.length - 1; i >= 0; i--) {
+    const t = rawLines[i].trim();
+    if (!t) {
+      if (trailingHashStart < rawLines.length) {
+        trailingHashStart = i;
+      }
+      continue;
+    }
+    if (/^(?:#[^\s#]+[\s,،]*)+$/.test(t)) {
+      trailingHashStart = i;
+    } else {
+      break;
+    }
+  }
+
+  if (trailingHashStart < rawLines.length) {
+    const before = rawLines.slice(0, trailingHashStart).join('\n').trim();
+    const after = rawLines.slice(trailingHashStart).join('\n').trim();
+    return `${before}\n\n${linkBlock}\n\n${after}`.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  return `${copy.trim()}\n\n${linkBlock}`.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function buildOptionsPromptBlock(opts: Required<AdCopyOptions>): string {
   const fixedTags = parseFixedHashtags(opts.fixedHashtags);
+  const activeLinks = buildActiveFixedLinks(opts);
   const rules: string[] = [];
   rules.push(
     opts.includePrice
@@ -251,6 +351,16 @@ function buildOptionsPromptBlock(opts: Required<AdCopyOptions>): string {
   if (opts.includeUrgency) {
     rules.push('- الاستعجال (FOMO): أضف إحساساً بعرض محدود والكمية محدودة لتحفيز الشراء الفوري.');
   }
+  if (activeLinks.length > 0) {
+    const formattedLinks = activeLinks
+      .map((l) => (opts.includeEmojis ? `${l.emoji} ${l.label}: ${l.url}` : `${l.label}: ${l.url}`))
+      .join(' | ');
+    rules.push(
+      `- الروابط الثابتة (إلزامي إدراجها حرفياً كما هي قبل الهاشتاجات بدون أي اختصار أو تعديل): ${formattedLinks}`
+    );
+  } else {
+    rules.push('- الروابط: لا تضف أي روابط مواقع إلكترونية أو قنوات واتساب أو روابط وهمية في الإعلان.');
+  }
   if (opts.length === 'short') {
     rules.push('- الطول: قصير جداً ومختصر في 2 إلى 4 سطور فقط.');
   } else if (opts.length === 'detailed') {
@@ -271,7 +381,7 @@ function stripEmojis(text: string): string {
 }
 
 // Helper: Smart Rule-Based Copy Fallback (Zero-latency fallback)
-function generateDirectResponseFallback(
+export function generateDirectResponseFallback(
   product: any,
   presetKey: string,
   rawOptions?: AdCopyOptions
@@ -386,6 +496,14 @@ function generateDirectResponseFallback(
         lines.push('');
         lines.push(`${e('📩')}للطلب الفوري: ابعتلنا رسالة على الصفحة أو سيب تعليق بـ "تفاصيل" وهنتواصل معاك فوراً!`);
       }
+    }
+  }
+
+  const activeLinks = buildActiveFixedLinks(opts);
+  if (activeLinks.length > 0) {
+    lines.push('');
+    for (const link of activeLinks) {
+      lines.push(`${e(link.emoji)}${link.label}: ${link.url}`);
     }
   }
 
@@ -546,7 +664,11 @@ export async function generateAdCopyForProduct(params: {
       const copy = response.text()?.trim();
       if (copy) {
         const fixedTags = parseFixedHashtags(normalizedOpts.fixedHashtags);
-        const finalCopy = ensureFixedHashtags(copy, fixedTags);
+        let finalCopy = ensureFixedLinks(copy, normalizedOpts);
+        finalCopy = ensureFixedHashtags(finalCopy, fixedTags);
+        if (!normalizedOpts.includeEmojis) {
+          finalCopy = stripEmojis(finalCopy);
+        }
         return { copy: finalCopy, source: AI_MODEL_NAME, presetKey };
       }
     } catch (geminiError: any) {

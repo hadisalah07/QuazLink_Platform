@@ -269,8 +269,15 @@ export interface AdCopyOptions {
   includeShippingCod?: boolean;
   includeCta?: boolean;
   includeUrgency?: boolean;
+  includeWebsiteLink?: boolean;
+  includeWhatsappChannel?: boolean;
+  includeCustomLink?: boolean;
   length?: "short" | "medium" | "detailed";
   fixedHashtags?: string;
+  websiteUrl?: string;
+  whatsappChannelUrl?: string;
+  customLinkLabel?: string;
+  customLinkUrl?: string;
 }
 
 export interface GenerateAdInput {
