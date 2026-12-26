@@ -4,6 +4,7 @@ import { fetchProducts } from './catalog/fetchProducts';
 import { generateAdCopyForProduct, type AdCopyOptions } from '../routes/ai';
 import { dispatchJobToLocalRunner } from '../ws/gateway';
 import { liveHub } from '../ws/liveHub';
+import { telegramService } from '../services/telegramService';
 
 const runningWorkflows = new Set<string>();
 let schedulerStarted = false;
@@ -470,7 +471,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     if (trigger === 'schedule') {
       updateData.lastScheduledRunAt = now;
     }
-    await prisma.workflow.update({
+    const updatedWorkflow = await prisma.workflow.update({
       where: { id: workflow.id },
       data: updateData,
     });
@@ -487,6 +488,33 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       productTitle: selectedProduct.title,
       copySource: generated.source,
     });
+
+    // If any job could not be dispatched immediately because Desktop Runner is offline, notify on Telegram right away
+    const queuedJobs = createdJobs.filter((j) => !j.dispatched);
+    if (queuedJobs.length > 0) {
+      const priceLabel =
+        selectedProduct.price !== undefined && selectedProduct.price !== null
+          ? `${selectedProduct.price} ${selectedProduct.currency || 'EGP'}`
+          : null;
+      telegramService
+        .notifyWorkflowRunResult({
+          status: 'queued',
+          workflowName: workflow.name,
+          platform: queuedJobs.map((j) => j.platform).join(' + '),
+          trigger,
+          productTitle: selectedProduct.title,
+          productPrice: priceLabel,
+          runCount: updatedWorkflow.runCount,
+          currentCycle: activeCycle,
+          jobId: queuedJobs[0].id,
+          captionPreview: generated.copy,
+          logs: [
+            `AI Copy generated via ${generated.source}`,
+            `Created ${createdJobs.length} job(s); ${queuedJobs.length} waiting for Desktop Runner to come online`,
+          ],
+        })
+        .catch(() => {});
+    }
 
     return {
       success: true,
@@ -517,6 +545,15 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         error: err.message || 'Unknown error',
       });
     }
+    telegramService
+      .notifyWorkflowRunResult({
+        status: 'failed',
+        workflowName: workflowName || `Workflow #${workflowId.slice(0, 8)}`,
+        trigger,
+        errorMessage: err.message || 'Unknown workflow engine error',
+        logs: [`Workflow engine aborted before runner dispatch (${trigger})`],
+      })
+      .catch(() => {});
     throw err;
   } finally {
     runningWorkflows.delete(workflowId);

@@ -7,6 +7,121 @@ import prisma from '../prisma';
 import { addWhatsappless, extractPhone } from '../services/whatsappless';
 import { resolveGeoLocation } from '../lib/geoip';
 import { liveHub } from './liveHub';
+import { telegramService } from '../services/telegramService';
+
+// Lightweight in-memory execution log buffer per job (used for Telegram Workflow Run Logs)
+const jobExecutionLogs = new Map<string, { startedAt: number; lines: string[] }>();
+
+function recordJobLog(jobId: string, message: string) {
+  if (!jobId || !message) return;
+  let entry = jobExecutionLogs.get(jobId);
+  if (!entry) {
+    entry = { startedAt: Date.now(), lines: [] };
+    jobExecutionLogs.set(jobId, entry);
+  }
+  const timeStr = new Date().toLocaleTimeString('en-GB', {
+    timeZone: 'Africa/Cairo',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  entry.lines.push(`[${timeStr}] ${String(message).trim()}`);
+  if (entry.lines.length > 20) {
+    entry.lines = entry.lines.slice(-20);
+  }
+  // Prune stale entries older than 30 min to keep memory bounded
+  if (jobExecutionLogs.size > 200) {
+    const cutoff = Date.now() - 30 * 60_000;
+    for (const [k, v] of jobExecutionLogs.entries()) {
+      if (v.startedAt < cutoff) jobExecutionLogs.delete(k);
+    }
+  }
+}
+
+async function notifyIfWorkflowJob(
+  jobId: string,
+  status: 'success' | 'failed',
+  details: {
+    resultMessage?: string | null;
+    errorMessage?: string | null;
+    screenshotUrl?: string | null;
+  }
+) {
+  try {
+    const logEntry = jobExecutionLogs.get(jobId);
+    jobExecutionLogs.delete(jobId);
+
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        socialAccount: { select: { platform: true } },
+        post: {
+          select: {
+            content: true,
+            campaign: { select: { name: true, userId: true } },
+          },
+        },
+      },
+    });
+
+    const campaignName = job?.post?.campaign?.name || '';
+    if (!campaignName.startsWith('Workflow: ')) {
+      return; // Not a workflow job (manual compose or WhatsApp invoice)
+    }
+
+    const workflowName = campaignName.replace(/^Workflow:\s*/, '').trim();
+    const userId = job?.post?.campaign?.userId;
+    const wf = userId
+      ? await prisma.workflow
+          .findFirst({
+            where: { userId, name: workflowName },
+            select: {
+              runCount: true,
+              currentCycle: true,
+              lastProductSnapshot: true,
+            },
+          })
+          .catch(() => null)
+      : null;
+
+    const snap = (wf?.lastProductSnapshot || null) as any;
+    const productTitle = snap?.title ? String(snap.title) : undefined;
+    const productPrice =
+      snap?.price !== undefined && snap?.price !== null
+        ? `${snap.price} ${snap.currency || 'EGP'}`
+        : null;
+
+    const startMs = logEntry?.startedAt || (job?.createdAt ? new Date(job.createdAt).getTime() : null);
+    const durationSec = startMs ? Math.max(1, Math.round((Date.now() - startMs) / 1000)) : null;
+
+    const logs = [...(logEntry?.lines || [])];
+    if (status === 'success' && details.resultMessage) {
+      logs.push(`✅ ${details.resultMessage}`);
+    } else if (status === 'failed' && details.errorMessage) {
+      logs.push(`❌ ${details.errorMessage}`);
+    }
+
+    await telegramService.notifyWorkflowRunResult({
+      status,
+      workflowName,
+      platform: job?.socialAccount?.platform || undefined,
+      productTitle,
+      productPrice,
+      runCount: wf?.runCount,
+      currentCycle: wf?.currentCycle,
+      durationSec,
+      jobId,
+      captionPreview: job?.post?.content || null,
+      resultMessage: details.resultMessage || null,
+      errorMessage: details.errorMessage || null,
+      logs,
+      screenshotUrl: details.screenshotUrl || null,
+    });
+  } catch (err: any) {
+    console.warn(`[Gateway] Failed to send Telegram workflow log for job ${jobId}:`, err.message);
+  }
+}
 
 interface AuthenticatedSocket extends WebSocket {
   deviceId?: string;
@@ -74,19 +189,29 @@ export function setupWebSocketGateway(server: HttpServer) {
     try {
       // 1. Hard Timeout Guard: Any job stuck in 'dispatched' for > 6 minutes is timed out
       const hardTimeoutThreshold = new Date(Date.now() - 360_000);
-      const timedOutJobs = await prisma.job.updateMany({
+      const timeoutMsg =
+        'Automation timed out (> 6 min on runner without completion). Please check runner logs or reconnect WhatsApp session.';
+      const hungJobs = await prisma.job.findMany({
         where: {
           status: 'dispatched',
           updatedAt: { lt: hardTimeoutThreshold },
         },
-        data: {
-          status: 'failed',
-          completedAt: new Date(),
-          result: 'Automation timed out (> 6 min on runner without completion). Please check runner logs or reconnect WhatsApp session.',
-        },
+        select: { id: true },
       });
-      if (timedOutJobs.count > 0) {
-        console.warn(`⚠️ Watchdog force-failed ${timedOutJobs.count} hung dispatched job(s) older than 6 minutes.`);
+      if (hungJobs.length > 0) {
+        const hungIds = hungJobs.map((j) => j.id);
+        await prisma.job.updateMany({
+          where: { id: { in: hungIds }, status: 'dispatched' },
+          data: {
+            status: 'failed',
+            completedAt: new Date(),
+            result: timeoutMsg,
+          },
+        });
+        console.warn(`⚠️ Watchdog force-failed ${hungIds.length} hung dispatched job(s) older than 6 minutes.`);
+        for (const hungId of hungIds) {
+          void notifyIfWorkflowJob(hungId, 'failed', { errorMessage: timeoutMsg });
+        }
       }
 
       // 2. Reconcile pending jobs across active connected devices
@@ -219,6 +344,9 @@ export function setupWebSocketGateway(server: HttpServer) {
 
           if (msg.type === 'job:progress' && typeof msg.jobId === 'string') {
             console.log(`⏳ Job #${msg.jobId} Progress from Runner: ${msg.message}`);
+            if (typeof msg.message === 'string') {
+              recordJobLog(msg.jobId, msg.message);
+            }
             // Touch updatedAt to prevent watchdog / reconciliation from claiming this actively executing job
             await prisma.job.updateMany({
               where: { id: msg.jobId, status: 'dispatched' },
@@ -250,6 +378,11 @@ export function setupWebSocketGateway(server: HttpServer) {
             });
             if (scoped.count === 0) {
               console.warn(`⚠️ Device ${ws.deviceId} reported completion for job ${msg.jobId} it does not own — ignored.`);
+            } else {
+              void notifyIfWorkflowJob(msg.jobId, 'success', {
+                resultMessage: finalResult,
+                screenshotUrl: typeof msg.screenshotUrl === 'string' ? msg.screenshotUrl : null,
+              });
             }
           }
 
@@ -288,6 +421,10 @@ export function setupWebSocketGateway(server: HttpServer) {
 
               if (scoped.count === 0) {
                 console.warn(`⚠️ Device ${ws.deviceId} reported failure for job ${msg.jobId} it does not own — ignored.`);
+              } else {
+                void notifyIfWorkflowJob(msg.jobId, 'failed', {
+                  errorMessage: finalResult,
+                });
               }
             }
           }
@@ -624,6 +761,7 @@ export async function dispatchJobToLocalRunner(userId: string, jobData: any): Pr
     }
   });
 
+  recordJobLog(jobData.id, `Dispatched to Desktop Runner (${jobData.platform?.toUpperCase() || 'NODE'})`);
   console.log(`🚀 Dispatched signed job #${jobData.id} to Desktop Runner [${deviceId}]`);
   return true;
 }

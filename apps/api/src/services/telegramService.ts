@@ -323,6 +323,179 @@ class TelegramService {
     }
   }
 
+  /**
+   * Core Telegram sendPhoto helper (accepts data URL or raw base64 image)
+   */
+  async sendPhotoBase64(
+    botToken: string,
+    chatId: string,
+    imageBase64OrDataUrl: string,
+    captionHtml?: string,
+    replyToMessageId?: number
+  ) {
+    const raw = imageBase64OrDataUrl.trim();
+    const match = raw.match(/^data:(image\/[a-z0-9+.-]+);base64,(.+)$/i);
+    const mimeType = match ? match[1] : raw.startsWith('iVBORw') ? 'image/png' : 'image/jpeg';
+    const b64 = match ? match[2] : raw;
+    const ext = mimeType.includes('png') ? 'png' : 'jpg';
+    const buffer = Buffer.from(b64, 'base64');
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('photo', new Blob([buffer], { type: mimeType }), `proof.${ext}`);
+    if (captionHtml) {
+      form.append('caption', captionHtml.slice(0, 1020));
+      form.append('parse_mode', 'HTML');
+    }
+    if (replyToMessageId) {
+      form.append('reply_to_message_id', String(replyToMessageId));
+    }
+
+    const url = `https://api.telegram.org/bot${botToken}/sendPhoto`;
+    const res = await fetch(url, { method: 'POST', body: form });
+    const data: any = await res.json();
+    if (!data.ok) {
+      throw new Error(data.description || 'Failed to send photo via Telegram Bot.');
+    }
+    return data.result;
+  }
+
+  /**
+   * Notify Admin on Telegram with rich execution logs whenever a Workflow run succeeds, fails, or queues
+   */
+  async notifyWorkflowRunResult(params: {
+    status: 'success' | 'failed' | 'queued';
+    workflowName: string;
+    platform?: string;
+    trigger?: 'manual' | 'schedule';
+    productTitle?: string;
+    productPrice?: string | null;
+    runCount?: number;
+    currentCycle?: number;
+    durationSec?: number | null;
+    jobId?: string;
+    captionPreview?: string | null;
+    resultMessage?: string | null;
+    errorMessage?: string | null;
+    logs?: string[];
+    screenshotUrl?: string | null;
+  }) {
+    try {
+      const settings = await this.getSettings();
+      if (!settings.isEnabled || !settings.botToken || !settings.chatId) {
+        return null;
+      }
+
+      const statusHeader =
+        params.status === 'success'
+          ? '✅ <b>نجح تنفيذ الـ Workflow بنجاح!</b>'
+          : params.status === 'queued'
+            ? '⏳ <b>Workflow في الانتظار (الرانر غير متصل)</b>'
+            : '❌ <b>فشل تنفيذ الـ Workflow!</b>';
+
+      const platformBadge = params.platform
+        ? params.platform.toUpperCase() === 'INSTAGRAM'
+          ? '📸 Instagram'
+          : params.platform.toUpperCase() === 'FACEBOOK'
+            ? '📘 Facebook'
+            : params.platform.toUpperCase() === 'WHATSAPP'
+              ? '💬 WhatsApp'
+              : params.platform.toUpperCase() === 'TIKTOK'
+                ? '🎵 TikTok'
+                : this.escapeHtml(params.platform.toUpperCase())
+        : null;
+
+      const lines: string[] = [statusHeader, ''];
+      lines.push(`⚡ <b>الـ Workflow:</b> ${this.escapeHtml(params.workflowName)}`);
+      if (platformBadge) {
+        lines.push(`📱 <b>المنصة:</b> ${platformBadge}`);
+      }
+      if (params.trigger) {
+        lines.push(
+          `🎯 <b>التشغيل:</b> ${params.trigger === 'schedule' ? 'تلقائي (مجدول)' : 'يدوي (Run Now)'}`
+        );
+      }
+      if (params.productTitle) {
+        const cleanTitle = params.productTitle.replace(/^[\s/\\]+|[\s/\\]+$/g, '').trim();
+        const priceSuffix = params.productPrice ? ` (${this.escapeHtml(params.productPrice)})` : '';
+        lines.push(`🛍️ <b>المنتج:</b> ${this.escapeHtml(cleanTitle)}${priceSuffix}`);
+      }
+
+      const metaParts: string[] = [];
+      if (typeof params.runCount === 'number') metaParts.push(`Run #${params.runCount}`);
+      if (typeof params.currentCycle === 'number') metaParts.push(`دورة #${params.currentCycle}`);
+      if (typeof params.durationSec === 'number' && params.durationSec >= 0) {
+        metaParts.push(`المدة: ${params.durationSec} ث`);
+      }
+      if (params.jobId) metaParts.push(`#${params.jobId.slice(0, 8)}`);
+      if (metaParts.length > 0) {
+        lines.push(`📊 <b>التفاصيل:</b> <code>${this.escapeHtml(metaParts.join(' • '))}</code>`);
+      }
+
+      if (params.status === 'failed' && params.errorMessage) {
+        lines.push('');
+        lines.push(`🚨 <b>سبب الفشل:</b>`);
+        lines.push(`<blockquote>${this.escapeHtml(params.errorMessage.slice(0, 600))}</blockquote>`);
+      } else if (params.status === 'success' && params.resultMessage) {
+        lines.push(`✨ <b>النتيجة:</b> ${this.escapeHtml(params.resultMessage.slice(0, 220))}`);
+      } else if (params.status === 'queued') {
+        lines.push('');
+        lines.push(`ℹ️ <i>المهمة محفوظة في الانتظار وهتتنفذ تلقائياً فور فتح Desktop Runner.</i>`);
+      }
+
+      if (params.captionPreview && params.captionPreview.trim()) {
+        const snippet = params.captionPreview.trim().slice(0, 220);
+        const suffix = params.captionPreview.trim().length > 220 ? '...' : '';
+        lines.push('');
+        lines.push(`📝 <b>مقتطف البوست:</b>`);
+        lines.push(`<blockquote>${this.escapeHtml(snippet + suffix)}</blockquote>`);
+      }
+
+      if (Array.isArray(params.logs) && params.logs.length > 0) {
+        const recentLogs = params.logs.slice(-8).map((l) => `• ${this.escapeHtml(l.slice(0, 160))}`);
+        lines.push('');
+        lines.push(`📋 <b>سجل التنفيذ (Logs):</b>`);
+        lines.push(`<blockquote>${recentLogs.join('\n')}</blockquote>`);
+      }
+
+      const cairoNow = new Date().toLocaleString('ar-EG', {
+        timeZone: 'Africa/Cairo',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+      lines.push('');
+      lines.push(`🕒 <i>${this.escapeHtml(cairoNow)} (بتوقيت القاهرة)</i>`);
+
+      const fullHtml = lines.join('\n').slice(0, 4050);
+      const sentMsg = await this.sendMessage(settings.botToken, settings.chatId, fullHtml);
+
+      // On success, if the Runner captured a base64 proof screenshot, attach it as a reply right below the log
+      if (
+        params.status === 'success' &&
+        params.screenshotUrl &&
+        (params.screenshotUrl.startsWith('data:image/') ||
+          params.screenshotUrl.startsWith('/9j/') ||
+          params.screenshotUrl.startsWith('iVBORw'))
+      ) {
+        const proofCaption = `📸 <b>إثبات النشر</b> — ${this.escapeHtml(params.workflowName)}${platformBadge ? ` (${platformBadge})` : ''}`;
+        await this.sendPhotoBase64(
+          settings.botToken,
+          settings.chatId,
+          params.screenshotUrl,
+          proofCaption,
+          sentMsg?.message_id
+        ).catch((photoErr: any) => {
+          console.warn('[Telegram Service] Proof photo send failed (text log already delivered):', photoErr.message);
+        });
+      }
+
+      return sentMsg;
+    } catch (err: any) {
+      console.error('[Telegram Service] Failed to send workflow log:', err.message);
+      return null;
+    }
+  }
+
   private escapeHtml(str: string): string {
     return str
       .replace(/&/g, '&amp;')
