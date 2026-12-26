@@ -128,7 +128,22 @@ export default function WorkflowsPage() {
   const [formSelectionMode, setFormSelectionMode] = React.useState<"rotate" | "random">("rotate");
   const [formScheduleType, setFormScheduleType] = React.useState<"daily" | "interval" | "manual">("daily");
   const [formScheduleTime, setFormScheduleTime] = React.useState("12:00");
+  const [timeFormat, setTimeFormat] = React.useState<"12h" | "24h">("12h");
   const [formIntervalHours, setFormIntervalHours] = React.useState(6);
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem("quazlink_wf_time_format_v1");
+      if (saved === "12h" || saved === "24h") setTimeFormat(saved);
+    } catch {}
+  }, []);
+
+  const updateTimeFormat = (fmt: "12h" | "24h") => {
+    setTimeFormat(fmt);
+    try {
+      localStorage.setItem("quazlink_wf_time_format_v1", fmt);
+    } catch {}
+  };
   const [formCopyOptions, setFormCopyOptions] = React.useState<Required<AdCopyOptions>>(DEFAULT_COPY_OPTIONS);
 
   const showToast = React.useCallback((type: "success" | "error", text: string) => {
@@ -511,13 +526,27 @@ export default function WorkflowsPage() {
     return true;
   });
 
+  const formatTimeForDisplay = (hhmm: string) => {
+    const [hRaw, mRaw] = String(hhmm || "12:00").split(":");
+    const h24 = Math.min(23, Math.max(0, parseInt(hRaw, 10) || 0));
+    const min = Math.min(59, Math.max(0, parseInt(mRaw, 10) || 0));
+    const pad = (n: number) => String(n).padStart(2, "0");
+    if (timeFormat === "24h") {
+      return `${pad(h24)}:${pad(min)}`;
+    }
+    const period = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${pad(h12)}:${pad(min)} ${period}`;
+  };
+
   const formatSchedule = (wf: WorkflowItem) => {
     if (wf.scheduleType === "manual") return isAr ? "يدوي (عند الطلب)" : "Manual (On demand)";
     if (wf.scheduleType === "interval") {
       const hrs = Math.round((wf.intervalMinutes || 60) / 60);
       return isAr ? `كل ${hrs} ساعة تلقائياً` : `Every ${hrs} hour(s)`;
     }
-    return isAr ? `يومياً الساعة ${wf.scheduleTime} (بتوقيت القاهرة)` : `Daily at ${wf.scheduleTime} (Cairo)`;
+    const displayTime = formatTimeForDisplay(wf.scheduleTime);
+    return isAr ? `يومياً الساعة ${displayTime} (بتوقيت القاهرة)` : `Daily at ${displayTime} (Cairo)`;
   };
 
   const getCairoClockParts = (ms: number) => {
@@ -1259,19 +1288,120 @@ export default function WorkflowsPage() {
                     </select>
                   </div>
 
-                  {formScheduleType === "daily" && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-gray-300">
-                        {isAr ? "الساعة (توقيت القاهرة)" : "Time (Cairo)"}
-                      </label>
-                      <input
-                        type="time"
-                        value={formScheduleTime}
-                        onChange={(e) => setFormScheduleTime(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
-                      />
-                    </div>
-                  )}
+                  {formScheduleType === "daily" && (() => {
+                    const [hRaw, mRaw] = String(formScheduleTime || "12:00").split(":");
+                    const h24 = Math.min(23, Math.max(0, parseInt(hRaw, 10) || 0));
+                    const min = Math.min(59, Math.max(0, parseInt(mRaw, 10) || 0));
+                    const pad = (n: number) => String(n).padStart(2, "0");
+                    const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
+                    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+
+                    const setTime24 = (newH24: number, newMin: number) => {
+                      setFormScheduleTime(`${pad(newH24)}:${pad(newMin)}`);
+                    };
+
+                    const setHour12 = (newH12: number, newPeriod: "AM" | "PM") => {
+                      const base = newH12 % 12;
+                      const converted = newPeriod === "PM" ? base + 12 : base;
+                      setTime24(converted, min);
+                    };
+
+                    return (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-gray-300">
+                            {isAr ? "الساعة (توقيت القاهرة)" : "Time (Cairo)"}
+                          </label>
+                          <div
+                            className="inline-flex items-center rounded-md bg-black/60 border border-white/10 p-0.5 text-[10px] font-bold"
+                            title={isAr ? "تبديل نظام الوقت (12 / 24 ساعة)" : "Toggle 12h / 24h time format"}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => updateTimeFormat("12h")}
+                              className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer leading-none ${
+                                timeFormat === "12h"
+                                  ? "bg-cyan-500/25 text-cyan-300"
+                                  : "text-gray-500 hover:text-gray-300"
+                              }`}
+                            >
+                              12h
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateTimeFormat("24h")}
+                              className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer leading-none ${
+                                timeFormat === "24h"
+                                  ? "bg-cyan-500/25 text-cyan-300"
+                                  : "text-gray-500 hover:text-gray-300"
+                              }`}
+                            >
+                              24h
+                            </button>
+                          </div>
+                        </div>
+
+                        <div
+                          dir="ltr"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 focus-within:border-cyan-400 text-xs text-white flex items-center justify-between gap-1"
+                        >
+                          <div className="flex items-center gap-1">
+                            {timeFormat === "24h" ? (
+                              <select
+                                aria-label="Hour (24h)"
+                                value={h24}
+                                onChange={(e) => setTime24(parseInt(e.target.value, 10) || 0, min)}
+                                className="bg-transparent text-white font-mono text-xs focus:outline-none cursor-pointer py-0.5"
+                              >
+                                {Array.from({ length: 24 }, (_, i) => (
+                                  <option key={i} value={i} className="bg-[#090d16]">
+                                    {pad(i)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <select
+                                aria-label="Hour (12h)"
+                                value={h12}
+                                onChange={(e) => setHour12(parseInt(e.target.value, 10) || 12, period)}
+                                className="bg-transparent text-white font-mono text-xs focus:outline-none cursor-pointer py-0.5"
+                              >
+                                {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                                  <option key={h} value={h} className="bg-[#090d16]">
+                                    {pad(h)}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <span className="text-gray-400 font-mono font-bold">:</span>
+                            <select
+                              aria-label="Minute"
+                              value={min}
+                              onChange={(e) => setTime24(h24, parseInt(e.target.value, 10) || 0)}
+                              className="bg-transparent text-white font-mono text-xs focus:outline-none cursor-pointer py-0.5"
+                            >
+                              {Array.from({ length: 60 }, (_, i) => (
+                                <option key={i} value={i} className="bg-[#090d16]">
+                                  {pad(i)}
+                                </option>
+                              ))}
+                            </select>
+
+                            {timeFormat === "12h" && (
+                              <button
+                                type="button"
+                                onClick={() => setHour12(h12, period === "AM" ? "PM" : "AM")}
+                                className="ml-1 px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-[10px] font-bold hover:bg-cyan-500/25 cursor-pointer"
+                              >
+                                {period}
+                              </button>
+                            )}
+                          </div>
+                          <Clock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {formScheduleType === "interval" && (
                     <div className="space-y-1">
