@@ -1,7 +1,13 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
-import { executeWorkflow, pickNextUnpublishedProduct, syncWorkflowNewArrivals } from '../lib/workflow-engine';
+import {
+  executeWorkflow,
+  isWorkflowRunning,
+  pickNextUnpublishedProduct,
+  syncWorkflowNewArrivals,
+} from '../lib/workflow-engine';
 import { fetchProducts } from '../lib/catalog/fetchProducts';
+import { liveHub } from '../ws/liveHub';
 
 const router = Router();
 
@@ -15,6 +21,7 @@ router.get('/', async (req: Request, res: Response) => {
     });
 
     // Fetch products once per unique catalogId so cards can show Next Product & fallback Last Product
+    const forceFreshCatalog = req.query.fresh === '1';
     const uniqueCatalogIds = Array.from(new Set(workflows.map((w) => w.catalogId)));
     const catalogProductsMap = new Map<string, any[]>();
     if (uniqueCatalogIds.length > 0) {
@@ -25,7 +32,7 @@ router.get('/', async (req: Request, res: Response) => {
         catalogs.map(async (cat) => {
           try {
             const prods = await Promise.race<any[]>([
-              fetchProducts(cat),
+              fetchProducts(cat, { maxCacheAgeMs: forceFreshCatalog ? 0 : 45_000 }),
               new Promise<any[]>((_, rej) => setTimeout(() => rej(new Error('Catalog timeout')), 8500)),
             ]);
             catalogProductsMap.set(cat.id, Array.isArray(prods) ? prods : []);
@@ -124,6 +131,7 @@ router.get('/', async (req: Request, res: Response) => {
         const { knownProductKeys: _omitKnown, ...safeWf } = wf as any;
         return {
           ...safeWf,
+          isRunning: isWorkflowRunning(wf.id),
           lastProductSnapshot: lastSnapshot || null,
           nextProduct,
           publishedCountInCycle: publishedCount,
@@ -199,6 +207,12 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
+    liveHub.broadcastWorkflowUpdate(userId, {
+      workflowId: wf.id,
+      workflowName: wf.name,
+      event: 'created',
+    });
+
     res.status(201).json(wf);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -254,6 +268,12 @@ router.patch('/:id', async (req: Request, res: Response) => {
       data,
     });
 
+    liveHub.broadcastWorkflowUpdate(userId, {
+      workflowId: updated.id,
+      workflowName: updated.name,
+      event: 'updated',
+    });
+
     res.json(updated);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -271,6 +291,11 @@ router.delete('/:id', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Workflow not found' });
     }
     await prisma.workflow.delete({ where: { id: existing.id } });
+    liveHub.broadcastWorkflowUpdate(userId, {
+      workflowId: existing.id,
+      workflowName: existing.name,
+      event: 'deleted',
+    });
     res.json({ success: true });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -294,6 +319,11 @@ router.post('/:id/reset-history', async (req: Request, res: Response) => {
         lastProductIndex: 0,
         priorityQueueKeys: [],
       },
+    });
+    liveHub.broadcastWorkflowUpdate(userId, {
+      workflowId: existing.id,
+      workflowName: existing.name,
+      event: 'reset',
     });
     res.json({ success: true, currentCycle: updated.currentCycle });
   } catch (error: any) {

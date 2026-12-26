@@ -3,9 +3,14 @@ import prisma from '../prisma';
 import { fetchProducts } from './catalog/fetchProducts';
 import { generateAdCopyForProduct, type AdCopyOptions } from '../routes/ai';
 import { dispatchJobToLocalRunner } from '../ws/gateway';
+import { liveHub } from '../ws/liveHub';
 
 const runningWorkflows = new Set<string>();
 let schedulerStarted = false;
+
+export function isWorkflowRunning(workflowId: string): boolean {
+  return runningWorkflows.has(workflowId);
+}
 
 export function normalizeProductTitle(title: string): string {
   return String(title || '')
@@ -291,9 +296,21 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
   }
   runningWorkflows.add(workflowId);
 
+  let workflowUserId: string | null = null;
+  let workflowName: string | undefined;
+
   try {
     const workflow = await prisma.workflow.findUnique({ where: { id: workflowId } });
     if (!workflow) throw new Error('Workflow not found');
+    workflowUserId = workflow.userId;
+    workflowName = workflow.name;
+
+    liveHub.broadcastWorkflowUpdate(workflow.userId, {
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      event: 'started',
+      trigger,
+    });
 
     const catalog = await prisma.catalog.findFirst({
       where: { id: workflow.catalogId, userId: workflow.userId },
@@ -462,6 +479,15 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       `✅ [WorkflowEngine] "${workflow.name}" (${trigger}) fired for product "${selectedProduct.title}" -> ${createdJobs.length} job(s), source=${generated.source}`
     );
 
+    liveHub.broadcastWorkflowUpdate(workflow.userId, {
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      event: 'completed',
+      trigger,
+      productTitle: selectedProduct.title,
+      copySource: generated.source,
+    });
+
     return {
       success: true,
       workflowId: workflow.id,
@@ -482,6 +508,15 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         },
       })
       .catch(() => {});
+    if (workflowUserId) {
+      liveHub.broadcastWorkflowUpdate(workflowUserId, {
+        workflowId,
+        workflowName,
+        event: 'failed',
+        trigger,
+        error: err.message || 'Unknown error',
+      });
+    }
     throw err;
   } finally {
     runningWorkflows.delete(workflowId);

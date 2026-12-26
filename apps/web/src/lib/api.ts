@@ -1087,6 +1087,7 @@ export interface WorkflowItem {
   scheduleTime: string;
   intervalMinutes: number;
   active: boolean;
+  isRunning?: boolean;
   lastProductIndex: number;
   currentCycle?: number;
   publishedCountInCycle?: number;
@@ -1118,8 +1119,8 @@ export interface UpsertWorkflowInput {
   active?: boolean;
 }
 
-export async function getWorkflows(): Promise<WorkflowItem[]> {
-  const res = await apiFetch("/api/workflows", { cache: "no-store" });
+export async function getWorkflows(fresh = false): Promise<WorkflowItem[]> {
+  const res = await apiFetch(`/api/workflows${fresh ? "?fresh=1" : ""}`, { cache: "no-store" });
   return jsonOrThrow(res);
 }
 

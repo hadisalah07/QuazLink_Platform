@@ -345,6 +345,30 @@ class LiveHub {
       this.broadcastToUser(target.userId, payload);
     }
   }
+
+  /**
+   * Broadcast real-time workflow lifecycle updates to the owning user across all open tabs
+   */
+  broadcastWorkflowUpdate(
+    userId: string,
+    data: {
+      workflowId: string;
+      event: 'started' | 'completed' | 'failed' | 'created' | 'updated' | 'deleted' | 'reset';
+      workflowName?: string;
+      trigger?: 'manual' | 'schedule';
+      productTitle?: string;
+      copySource?: string;
+      error?: string;
+    }
+  ) {
+    this.broadcastToUser(userId, {
+      type: 'workflow:updated',
+      data: {
+        ...data,
+        timestamp: new Date().toISOString(),
+      },
+    });
+  }
 }
 
 export const liveHub = new LiveHub();

@@ -3,6 +3,17 @@
 import * as React from "react";
 import type { ContactMessageItem, PlatformNotification } from "./api";
 
+export interface WorkflowLiveEvent {
+  workflowId: string;
+  event: "started" | "completed" | "failed" | "created" | "updated" | "deleted" | "reset";
+  workflowName?: string;
+  trigger?: "manual" | "schedule";
+  productTitle?: string;
+  copySource?: string;
+  error?: string;
+  timestamp?: string;
+}
+
 interface UseLiveHubOptions {
   role?: "admin" | "user";
   userId?: string;
@@ -16,6 +27,7 @@ interface UseLiveHubOptions {
     replyReadAt?: string | null;
   }) => void;
   onNotification?: (notif: PlatformNotification) => void;
+  onWorkflowUpdate?: (event: WorkflowLiveEvent) => void;
 }
 
 export function useLiveHub(options: UseLiveHubOptions = {}) {
@@ -91,6 +103,10 @@ export function useLiveHub(options: UseLiveHubOptions = {}) {
 
             case "notification:new":
               optionsRef.current.onNotification?.(msg.data);
+              break;
+
+            case "workflow:updated":
+              optionsRef.current.onWorkflowUpdate?.(msg.data);
               break;
 
             case "connected":

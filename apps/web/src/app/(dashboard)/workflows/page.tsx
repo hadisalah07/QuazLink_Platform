@@ -27,6 +27,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  getMe,
   getWorkflows,
   createWorkflow,
   updateWorkflow,
@@ -40,6 +41,7 @@ import {
   type Account,
   type AdCopyOptions,
 } from "@/lib/api";
+import { useLiveHub, type WorkflowLiveEvent } from "@/lib/useLiveHub";
 
 type BooleanCopyOptionKey =
   | "includePrice"
@@ -86,18 +88,35 @@ export default function WorkflowsPage() {
   const [catalogs, setCatalogs] = React.useState<Catalog[]>([]);
   const [accounts, setAccounts] = React.useState<Account[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [refreshing, setRefreshing] = React.useState(false);
   const [filter, setFilter] = React.useState<"all" | "active" | "paused">("all");
   const [runningId, setRunningId] = React.useState<string | null>(null);
+  const [liveRunningIds, setLiveRunningIds] = React.useState<Set<string>>(() => new Set());
+  const [currentUserId, setCurrentUserId] = React.useState<string | undefined>(undefined);
+  const [lastSyncedAt, setLastSyncedAt] = React.useState<Date | null>(null);
   const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
   const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
+  const workflowsRef = React.useRef<WorkflowItem[]>(workflows);
+  workflowsRef.current = workflows;
+  const modalOpenRef = React.useRef(false);
+  const syncInFlightRef = React.useRef(false);
 
   React.useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
+  React.useEffect(() => {
+    getMe()
+      .then((u) => {
+        if (u?.id) setCurrentUserId(u.id);
+      })
+      .catch(() => {});
+  }, []);
+
   // Modal state
   const [modalOpen, setModalOpen] = React.useState(false);
+  modalOpenRef.current = modalOpen;
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [formName, setFormName] = React.useState("");
@@ -112,31 +131,191 @@ export default function WorkflowsPage() {
   const [formIntervalHours, setFormIntervalHours] = React.useState(6);
   const [formCopyOptions, setFormCopyOptions] = React.useState<Required<AdCopyOptions>>(DEFAULT_COPY_OPTIONS);
 
-  const showToast = (type: "success" | "error", text: string) => {
+  const showToast = React.useCallback((type: "success" | "error", text: string) => {
     setToast({ type, text });
     setTimeout(() => setToast(null), 5000);
-  };
-
-  const loadAll = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const [wfs, cats, accs] = await Promise.all([
-        getWorkflows(),
-        getCatalogs().catch(() => []),
-        getAccounts().catch(() => []),
-      ]);
-      setWorkflows(wfs);
-      setCatalogs(cats);
-      setAccounts(accs);
-    } catch (e: any) {
-      showToast("error", e.message || "Failed to load workflows");
-    } finally {
-      setLoading(false);
-    }
   }, []);
 
+  const loadAll = React.useCallback(
+    async (opts?: { silent?: boolean; freshCatalog?: boolean }) => {
+      const silent = opts?.silent === true;
+      const freshCatalog = opts?.freshCatalog === true;
+      if (syncInFlightRef.current && silent) return;
+      syncInFlightRef.current = true;
+      if (!silent) {
+        setRefreshing(true);
+        if (workflowsRef.current.length === 0) setLoading(true);
+      }
+      try {
+        const [wfs, cats, accs] = await Promise.all([
+          getWorkflows(freshCatalog),
+          silent ? Promise.resolve(null) : getCatalogs().catch(() => []),
+          silent ? Promise.resolve(null) : getAccounts().catch(() => []),
+        ]);
+        setWorkflows(wfs);
+        if (cats !== null) setCatalogs(cats);
+        if (accs !== null) setAccounts(accs);
+        setLiveRunningIds((prev) => {
+          const next = new Set<string>();
+          for (const w of wfs) {
+            if (w.isRunning) next.add(w.id);
+          }
+          if (prev.size === next.size && Array.from(prev).every((id) => next.has(id))) {
+            return prev;
+          }
+          return next;
+        });
+        setLastSyncedAt(new Date());
+      } catch (e: any) {
+        if (!silent) showToast("error", e.message || "Failed to load workflows");
+      } finally {
+        syncInFlightRef.current = false;
+        setLoading(false);
+        if (!silent) setRefreshing(false);
+      }
+    },
+    [showToast]
+  );
+
   React.useEffect(() => {
-    void loadAll();
+    void loadAll({ silent: false, freshCatalog: false });
+  }, [loadAll]);
+
+  const handleWorkflowLiveEvent = React.useCallback(
+    (ev: WorkflowLiveEvent) => {
+      if (ev.event === "started") {
+        setLiveRunningIds((prev) => {
+          const next = new Set(prev);
+          next.add(ev.workflowId);
+          return next;
+        });
+        return;
+      }
+
+      if (ev.event === "completed") {
+        setLiveRunningIds((prev) => {
+          const next = new Set(prev);
+          next.delete(ev.workflowId);
+          return next;
+        });
+        if (ev.trigger === "schedule") {
+          showToast(
+            "success",
+            isAr
+              ? `⚡ تم التشغيل التلقائي لـ "${ev.workflowName || "Workflow"}" — المنتج: ${ev.productTitle || ""}`
+              : `⚡ Auto-published "${ev.workflowName || "Workflow"}" — Product: ${ev.productTitle || ""}`
+          );
+        }
+        void loadAll({ silent: true, freshCatalog: false });
+        return;
+      }
+
+      if (ev.event === "failed") {
+        setLiveRunningIds((prev) => {
+          const next = new Set(prev);
+          next.delete(ev.workflowId);
+          return next;
+        });
+        if (ev.trigger === "schedule") {
+          showToast(
+            "error",
+            isAr
+              ? `❌ فشل التشغيل التلقائي لـ "${ev.workflowName || "Workflow"}": ${ev.error || ""}`
+              : `❌ Scheduled run failed for "${ev.workflowName || "Workflow"}": ${ev.error || ""}`
+          );
+        }
+        void loadAll({ silent: true, freshCatalog: false });
+        return;
+      }
+
+      void loadAll({ silent: true, freshCatalog: false });
+    },
+    [isAr, loadAll, showToast]
+  );
+
+  const { isConnected: isLiveConnected } = useLiveHub({
+    userId: currentUserId,
+    onWorkflowUpdate: handleWorkflowLiveEvent,
+  });
+
+  // Adaptive silent background sync (4s when a run is due/active, 15s steady) + instant sync on tab focus
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const hasImminentOrRunning = () => {
+      const now = Date.now();
+      return workflowsRef.current.some((wf) => {
+        if (!wf.active) return false;
+        if (wf.isRunning) return true;
+        if (wf.scheduleType === "manual") return false;
+        if (wf.scheduleType === "interval") {
+          const intervalSec = Math.max(15, wf.intervalMinutes || 60) * 60;
+          const lastSec = wf.lastRunAt ? Math.floor(new Date(wf.lastRunAt).getTime() / 1000) : 0;
+          const remaining = lastSec > 0 ? lastSec + intervalSec - Math.floor(now / 1000) : 0;
+          return remaining <= 90;
+        }
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Africa/Cairo",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(new Date(now));
+        const get = (t: string) => parts.find((p) => p.type === t)?.value || "00";
+        const ymd = `${get("year")}-${get("month")}-${get("day")}`;
+        const minNow = (parseInt(get("hour"), 10) % 24) * 60 + parseInt(get("minute"), 10);
+        const [hhStr, mmStr] = String(wf.scheduleTime || "12:00").split(":");
+        const targetMin = (parseInt(hhStr, 10) || 0) * 60 + (parseInt(mmStr, 10) || 0);
+        const diff = minNow - targetMin;
+        if (diff >= -2 && diff <= 6) {
+          if (!wf.lastScheduledRunAt) return true;
+          const lParts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Africa/Cairo",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }).formatToParts(new Date(wf.lastScheduledRunAt));
+          const lGet = (t: string) => lParts.find((p) => p.type === t)?.value || "00";
+          const lYmd = `${lGet("year")}-${lGet("month")}-${lGet("day")}`;
+          const lMin = (parseInt(lGet("hour"), 10) % 24) * 60 + parseInt(lGet("minute"), 10);
+          return !(lYmd === ymd && lMin >= targetMin);
+        }
+        return false;
+      });
+    };
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const delay = hasImminentOrRunning() ? 4000 : 15000;
+      timer = setTimeout(async () => {
+        if (cancelled) return;
+        if (typeof document !== "undefined" && !document.hidden && !modalOpenRef.current) {
+          await loadAll({ silent: true, freshCatalog: false });
+        }
+        scheduleNext();
+      }, delay);
+    };
+
+    scheduleNext();
+
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden && !modalOpenRef.current) {
+        void loadAll({ silent: true, freshCatalog: false });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [loadAll]);
 
   const openCreateModal = (template?: {
@@ -565,14 +744,52 @@ export default function WorkflowsPage() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          className="text-xs text-gray-400 hover:text-white flex items-center gap-1.5 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          <span>{isAr ? "تحديث" : "Refresh"}</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <div
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+              isLiveConnected
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+            }`}
+            title={
+              lastSyncedAt
+                ? `${isAr ? "آخر تحديث:" : "Last synced:"} ${lastSyncedAt.toLocaleTimeString()}`
+                : undefined
+            }
+          >
+            <span className="relative flex h-2 w-2">
+              <span
+                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                  isLiveConnected ? "bg-emerald-400" : "bg-cyan-400"
+                }`}
+              />
+              <span
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  isLiveConnected ? "bg-emerald-400" : "bg-cyan-400"
+                }`}
+              />
+            </span>
+            <span>
+              {isLiveConnected
+                ? isAr ? "تحديث مباشر (Live)" : "Live Auto-Sync"
+                : isAr ? "مزامنة تلقائية" : "Auto-Sync"}
+            </span>
+            {lastSyncedAt && (
+              <span className="text-[10px] font-mono opacity-75 hidden sm:inline">
+                • {lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadAll({ silent: false, freshCatalog: true })}
+            className="text-xs text-gray-400 hover:text-white flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? "animate-spin" : ""}`} />
+            <span>{isAr ? "تحديث" : "Refresh"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Workflows Grid */}
@@ -643,7 +860,14 @@ export default function WorkflowsPage() {
                   )}
 
                   {(() => {
-                    const cd = getRemainingLabel(wf);
+                    const isExecutingNow =
+                      Boolean(wf.isRunning) || liveRunningIds.has(wf.id) || runningId === wf.id;
+                    const cd = isExecutingNow
+                      ? {
+                          text: isAr ? "⚡ جاري التنفيذ والنشر الآن..." : "⚡ Executing & publishing now...",
+                          isDueSoon: true,
+                        }
+                      : getRemainingLabel(wf);
                     const hasCycle = (wf.totalCatalogProducts || 0) > 0;
                     if (!cd && !hasCycle) return null;
                     return (

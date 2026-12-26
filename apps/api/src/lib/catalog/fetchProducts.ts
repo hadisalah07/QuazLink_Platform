@@ -96,7 +96,19 @@ async function readJsonResilient(res: Response, totalTimeoutMs = 15000): Promise
   }
 }
 
-export async function fetchProducts(catalog: Catalog): Promise<Product[]> {
+export async function fetchProducts(
+  catalog: Catalog,
+  options?: { maxCacheAgeMs?: number }
+): Promise<Product[]> {
+  // 0. Optional short TTL memory cache (used by live dashboard polls to stay instant & gentle on upstream)
+  const maxCacheAgeMs = options?.maxCacheAgeMs ?? 0;
+  if (maxCacheAgeMs > 0 && catalog.id) {
+    const cached = lastGoodCatalogCache.get(catalog.id);
+    if (cached && cached.products.length > 0 && Date.now() - cached.fetchedAt <= maxCacheAgeMs) {
+      return cached.products;
+    }
+  }
+
   // 1. SSRF Guard
   await validateUrl(catalog.apiUrl);
 
