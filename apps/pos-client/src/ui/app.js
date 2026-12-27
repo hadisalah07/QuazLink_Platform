@@ -1163,7 +1163,7 @@ function performLiveSearch(rawQuery) {
       let score = 100;
       if (normName.startsWith(tokens[0])) score += 60;
       if (normName.includes(normQuery)) score += 40;
-      if (p.stockQuantity > 0) score += 20;
+      if (p.isService || p.stockQuantity > 0) score += 20;
       matches.push({ product: p, score });
     }
   }
@@ -1202,7 +1202,9 @@ function renderSearchSuggestions(products, rawQuery) {
     const price = isWholesale && p.sellPriceWholesale ? p.sellPriceWholesale : p.sellPriceRetail;
 
     let stockBadge = '';
-    if (p.stockQuantity <= 0) {
+    if (p.isService) {
+      stockBadge = '<span class="suggestion-stock service-badge">🛠️ خدمة (∞)</span>';
+    } else if (p.stockQuantity <= 0) {
       stockBadge = '<span class="suggestion-stock out-of-stock">نفد المخزون (0)</span>';
     } else if (p.stockQuantity <= 5) {
       stockBadge = `<span class="suggestion-stock low-stock">منخفض (${p.stockQuantity})</span>`;
@@ -2469,8 +2471,10 @@ async function loadQuickProducts() {
       container.innerHTML = '';
       data.products.slice(0, 8).forEach((p) => {
         const chip = document.createElement('div');
-        chip.className = 'product-chip';
-        chip.textContent = `${p.name} (${p.sellPriceRetail}ج)`;
+        chip.className = p.isService ? 'product-chip service-chip' : 'product-chip';
+        chip.textContent = p.isService
+          ? `🛠️ ${p.name} (${p.sellPriceRetail}ج)`
+          : `${p.name} (${p.sellPriceRetail}ج)`;
         chip.onclick = () => addProductToCartOrPromptSerial(p);
         container.appendChild(chip);
       });
@@ -2564,7 +2568,15 @@ function renderInventoryTable(products) {
   }
 
   products.forEach((p) => {
-    const stockClass = p.stockQuantity <= 0 ? 'zero' : (p.stockQuantity <= p.minStockAlert ? 'low' : 'ok');
+    const isSvc = Boolean(p.isService);
+    const stockClass = isSvc ? 'service' : (p.stockQuantity <= 0 ? 'zero' : (p.stockQuantity <= p.minStockAlert ? 'low' : 'ok'));
+    const stockDisplay = isSvc ? '∞ خدمة' : p.stockQuantity;
+    const minAlertDisplay = isSvc ? '—' : p.minStockAlert;
+    const typeDisplay = isSvc
+      ? '<span class="service-type-badge">🛠️ خدمة / رقمي</span>'
+      : p.hasSerial
+        ? '<span class="serial-badge">سيريال / IMEI</span>'
+        : '<span style="color:var(--text-dim)">منتج عادي</span>';
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><code>${p.barcode || p.sku}</code></td>
@@ -2572,16 +2584,16 @@ function renderInventoryTable(products) {
       <td class="price-text">${p.buyPrice.toFixed(2)} EGP</td>
       <td class="price-text" style="color:var(--accent-cyan)">${p.sellPriceRetail.toFixed(2)} EGP</td>
       <td class="price-text" style="color:var(--accent-indigo)">${(p.sellPriceWholesale || p.sellPriceRetail).toFixed(2)} EGP</td>
-      <td><span class="badge-stock ${stockClass}">${p.stockQuantity}</span></td>
-      <td><span style="color:var(--text-dim)">${p.minStockAlert}</span></td>
-      <td>${p.hasSerial ? '<span class="serial-badge">سيريال / IMEI</span>' : '<span style="color:var(--text-dim)">عادي</span>'}</td>
+      <td><span class="badge-stock ${stockClass}">${stockDisplay}</span></td>
+      <td><span style="color:var(--text-dim)">${minAlertDisplay}</span></td>
+      <td>${typeDisplay}</td>
       <td>
         <div class="table-actions-group">
           <button class="btn-action btn-action-blue" onclick="openEditProductModal('${p.id}')">✏️ تعديل</button>
-          <button class="btn-action btn-action-cyan" onclick="openMovementsModal('${p.id}', '${escapeQuotes(p.name)}')">📜 الحركة</button>
+          ${!isSvc ? `<button class="btn-action btn-action-cyan" onclick="openMovementsModal('${p.id}', '${escapeQuotes(p.name)}')">📜 الحركة</button>` : ''}
           ${appSettingsCache.enable_ai_ad === 'true' ? `<button class="btn-action btn-action-amber" onclick="openAiAdModal('${p.id}', '${escapeQuotes(p.name)}')">✨ إعلان AI</button>` : ''}
-          ${p.hasSerial ? `<button class="btn-action btn-action-emerald" onclick="openBulkSerialModal('${p.id}', '${escapeQuotes(p.name)}')">+ سيريالات</button>` : ''}
-          <button class="btn-action btn-action-red" onclick="promptDeleteProduct('${p.id}', '${escapeQuotes(p.name)}', '${escapeQuotes(p.barcode || p.sku || '')}')" title="حذف الصنف من المخزن">🗑️ حذف</button>
+          ${!isSvc && p.hasSerial ? `<button class="btn-action btn-action-emerald" onclick="openBulkSerialModal('${p.id}', '${escapeQuotes(p.name)}')">+ سيريالات</button>` : ''}
+          <button class="btn-action btn-action-red" onclick="promptDeleteProduct('${p.id}', '${escapeQuotes(p.name)}', '${escapeQuotes(p.barcode || p.sku || '')}')" title="حذف الصنف">🗑️ حذف</button>
         </div>
       </td>
     `;
@@ -2603,6 +2615,102 @@ function filterInventoryTable() {
   renderInventoryTable(filtered);
 }
 
+function setNewProductType(isService) {
+  const hidden = document.getElementById('npIsService');
+  if (hidden) hidden.value = isService ? '1' : '0';
+
+  const btnProd = document.getElementById('npTypeProductBtn');
+  const btnSvc = document.getElementById('npTypeServiceBtn');
+  if (btnProd) btnProd.classList.toggle('active', !isService);
+  if (btnSvc) btnSvc.classList.toggle('active', isService);
+
+  const banner = document.getElementById('npServiceInfoBanner');
+  if (banner) banner.style.display = isService ? 'flex' : 'none';
+
+  const stockGroup = document.getElementById('npStockFieldsGroup');
+  if (stockGroup) stockGroup.style.display = isService ? 'none' : 'block';
+
+  const titleEl = document.getElementById('npModalTitle');
+  if (titleEl) titleEl.textContent = isService ? '+ إضافة خدمة / منتج رقمي جديد' : '+ إضافة منتج جديد للمخزن';
+
+  const nameLbl = document.getElementById('npNameLabel');
+  if (nameLbl) nameLbl.textContent = isService ? 'اسم الخدمة / الباقة:*' : 'اسم المنتج:*';
+
+  const nameInp = document.getElementById('npName');
+  if (nameInp) {
+    nameInp.placeholder = isService
+      ? 'مثال: اشتراك برنامج كاشير / تصميم تطبيق / صيانة جهاز'
+      : 'مثال: لابتوب Dell G15';
+  }
+
+  const codeLbl = document.getElementById('npBarcodeLabel');
+  if (codeLbl) codeLbl.textContent = isService ? 'كود الخدمة:*' : 'الباركود:*';
+
+  const codeInp = document.getElementById('npBarcode');
+  if (codeInp) {
+    if (isService && codeInp.value.startsWith('PROD-')) {
+      codeInp.value = codeInp.value.replace(/^PROD-/, 'SRV-');
+    } else if (!isService && codeInp.value.startsWith('SRV-')) {
+      codeInp.value = codeInp.value.replace(/^SRV-/, 'PROD-');
+    }
+  }
+
+  const buyLbl = document.getElementById('npBuyPriceLabel');
+  if (buyLbl) buyLbl.textContent = isService ? 'التكلفة (اختياري):' : 'سعر الشراء:*';
+
+  const retailLbl = document.getElementById('npSellRetailLabel');
+  if (retailLbl) retailLbl.textContent = isService ? 'سعر الخدمة:*' : 'سعر القطاعي:*';
+
+  const submitBtn = document.getElementById('npSubmitBtn');
+  if (submitBtn) submitBtn.textContent = isService ? 'حفظ الخدمة' : 'حفظ المنتج';
+
+  if (isService) {
+    const hs = document.getElementById('npHasSerial');
+    if (hs) hs.checked = false;
+    const st = document.getElementById('npSerialTextareaGroup');
+    if (st) st.style.display = 'none';
+  }
+}
+
+function setEditProductType(isService) {
+  const hidden = document.getElementById('epIsService');
+  if (hidden) hidden.value = isService ? '1' : '0';
+
+  const btnProd = document.getElementById('epTypeProductBtn');
+  const btnSvc = document.getElementById('epTypeServiceBtn');
+  if (btnProd) btnProd.classList.toggle('active', !isService);
+  if (btnSvc) btnSvc.classList.toggle('active', isService);
+
+  const banner = document.getElementById('epServiceInfoBanner');
+  if (banner) banner.style.display = isService ? 'flex' : 'none';
+
+  const stockCol = document.getElementById('epStockCol');
+  const minAlertCol = document.getElementById('epMinAlertCol');
+  const serialRow = document.getElementById('epSerialRow');
+  if (stockCol) stockCol.style.display = isService ? 'none' : 'block';
+  if (minAlertCol) minAlertCol.style.display = isService ? 'none' : 'block';
+  if (serialRow) serialRow.style.display = isService ? 'none' : 'flex';
+
+  const nameLbl = document.getElementById('epNameLabel');
+  if (nameLbl) nameLbl.textContent = isService ? 'اسم الخدمة / الباقة:*' : 'اسم المنتج:*';
+
+  const buyLbl = document.getElementById('epBuyPriceLabel');
+  if (buyLbl) buyLbl.textContent = isService ? 'التكلفة المباشرة (EGP):' : 'سعر الشراء (EGP):*';
+
+  const unitInp = document.getElementById('epUnit');
+  if (unitInp) {
+    if (isService && (!unitInp.value.trim() || unitInp.value.trim() === 'قطعة')) {
+      unitInp.value = 'خدمة';
+    } else if (!isService && unitInp.value.trim() === 'خدمة') {
+      unitInp.value = 'قطعة';
+    }
+  }
+  if (isService) {
+    const hs = document.getElementById('epHasSerial');
+    if (hs) hs.checked = false;
+  }
+}
+
 function openNewProductModal() {
   document.getElementById('npName').value = '';
   document.getElementById('npBarcode').value = 'PROD-' + Math.floor(100000 + Math.random() * 900000);
@@ -2614,6 +2722,7 @@ function openNewProductModal() {
   document.getElementById('npHasSerial').checked = false;
   document.getElementById('npSerialsText').value = '';
   document.getElementById('npSerialTextareaGroup').style.display = 'none';
+  setNewProductType(false);
   document.getElementById('newProductModal').classList.add('active');
 }
 
@@ -2639,8 +2748,9 @@ function openEditProductModal(productId) {
   document.getElementById('epSellWholesale').value = p.sellPriceWholesale ?? p.sellPriceRetail ?? 0;
   document.getElementById('epStock').value = p.stockQuantity ?? 0;
   document.getElementById('epMinAlert').value = p.minStockAlert ?? 3;
-  document.getElementById('epUnit').value = p.unit || 'قطعة';
+  document.getElementById('epUnit').value = p.unit || (p.isService ? 'خدمة' : 'قطعة');
   document.getElementById('epHasSerial').checked = Boolean(p.hasSerial);
+  setEditProductType(Boolean(p.isService));
 
   const modal = document.getElementById('editProductModal');
   if (modal) modal.classList.add('active');
@@ -2653,23 +2763,24 @@ function closeEditProductModal() {
 
 async function submitEditProduct() {
   const id = document.getElementById('epId')?.value;
+  const isService = document.getElementById('epIsService')?.value === '1';
   const name = document.getElementById('epName')?.value.trim();
   const barcode = document.getElementById('epBarcode')?.value.trim();
   const buyPrice = parseFloat(document.getElementById('epBuyPrice')?.value) || 0;
   const sellPriceRetail = parseFloat(document.getElementById('epSellRetail')?.value) || 0;
   const sellPriceWholesale = parseFloat(document.getElementById('epSellWholesale')?.value) || sellPriceRetail;
-  const stockQuantity = parseInt(document.getElementById('epStock')?.value, 10) || 0;
-  const minStockAlert = parseInt(document.getElementById('epMinAlert')?.value, 10) || 3;
-  const unit = document.getElementById('epUnit')?.value.trim() || 'قطعة';
-  const hasSerial = document.getElementById('epHasSerial')?.checked || false;
+  const stockQuantity = isService ? 0 : (parseInt(document.getElementById('epStock')?.value, 10) || 0);
+  const minStockAlert = isService ? 0 : (parseInt(document.getElementById('epMinAlert')?.value, 10) || 3);
+  const unit = document.getElementById('epUnit')?.value.trim() || (isService ? 'خدمة' : 'قطعة');
+  const hasSerial = isService ? false : (document.getElementById('epHasSerial')?.checked || false);
 
   if (!id) return;
   if (!name || !barcode) {
-    showToast('برجاء إدخال اسم المنتج والباركود بشكل صحيح', 'warning');
+    showToast('برجاء إدخال الاسم والكود بشكل صحيح', 'warning');
     return;
   }
   if (sellPriceRetail < 0) {
-    showToast('سعر القطاعي لا يمكن أن يكون سالباً', 'warning');
+    showToast('السعر لا يمكن أن يكون سالباً', 'warning');
     return;
   }
 
@@ -2688,6 +2799,7 @@ async function submitEditProduct() {
         minStockAlert,
         unit,
         hasSerial,
+        isService,
       }),
     });
     const data = await res.json();
@@ -2819,17 +2931,23 @@ function toggleSerialTextarea() {
 }
 
 async function submitNewProduct() {
+  const isService = document.getElementById('npIsService')?.value === '1';
   const name = document.getElementById('npName').value.trim();
   const barcode = document.getElementById('npBarcode').value.trim();
   const buyPrice = parseFloat(document.getElementById('npBuyPrice').value) || 0;
   const sellPriceRetail = parseFloat(document.getElementById('npSellRetail').value) || 0;
   const sellPriceWholesale = parseFloat(document.getElementById('npSellWholesale').value) || sellPriceRetail;
-  const stockQuantity = parseInt(document.getElementById('npInitialStock').value, 10) || 0;
-  const minStockAlert = parseInt(document.getElementById('npMinAlert').value, 10) || 3;
-  const hasSerial = document.getElementById('npHasSerial').checked;
+  const stockQuantity = isService ? 0 : (parseInt(document.getElementById('npInitialStock').value, 10) || 0);
+  const minStockAlert = isService ? 0 : (parseInt(document.getElementById('npMinAlert').value, 10) || 3);
+  const hasSerial = isService ? false : document.getElementById('npHasSerial').checked;
 
   if (!name || !barcode || sellPriceRetail <= 0) {
-    showToast('برجاء إدخال اسم المنتج، الباركود، وسعر البيع بشكل صحيح.', 'warning');
+    showToast(
+      isService
+        ? 'برجاء إدخال اسم الخدمة، الكود، وسعر الخدمة بشكل صحيح.'
+        : 'برجاء إدخال اسم المنتج، الباركود، وسعر البيع بشكل صحيح.',
+      'warning'
+    );
     return;
   }
 
@@ -2851,24 +2969,26 @@ async function submitNewProduct() {
         buyPrice,
         sellPriceRetail,
         sellPriceWholesale,
-        stockQuantity: hasSerial ? (initialSerials.length > 0 ? initialSerials.length : stockQuantity) : stockQuantity,
+        stockQuantity: isService ? 0 : (hasSerial ? (initialSerials.length > 0 ? initialSerials.length : stockQuantity) : stockQuantity),
         minStockAlert,
+        unit: isService ? 'خدمة' : 'قطعة',
         hasSerial,
+        isService,
         initialSerials,
       }),
     });
     const data = await res.json();
     if (data.success) {
-      showToast('تمت إضافة المنتج بنجاح!', 'success');
+      showToast(isService ? 'تمت إضافة الخدمة بنجاح! 🛠️' : 'تمت إضافة المنتج بنجاح!', 'success');
       closeNewProductModal();
       loadInventory();
       loadQuickProducts();
       refreshLowStockCount();
     } else {
-      showToast('خطأ أثناء حفظ المنتج: ' + (data.error || ''), 'error');
+      showToast('خطأ أثناء الحفظ: ' + (data.error || ''), 'error');
     }
   } catch (err) {
-    showToast('فشل الاتصال بالسيرفر أثناء حفظ المنتج', 'error');
+    showToast('فشل الاتصال بالسيرفر أثناء الحفظ', 'error');
   }
 }
 
@@ -3516,7 +3636,7 @@ async function handleEditInvProductSearch(query) {
     div.innerHTML = `
       <div>
         <strong style="color:#fff; font-size:0.82rem; display:block;">${p.name}</strong>
-        <span style="font-size:0.7rem; color:var(--text-dim); font-family:'JetBrains Mono',monospace;">باركود: ${p.barcode || 'لا يوجد'} • المخزن: ${p.stockQuantity}</span>
+        <span style="font-size:0.7rem; color:var(--text-dim); font-family:'JetBrains Mono',monospace;">كود: ${p.barcode || 'لا يوجد'} • ${p.isService ? '🛠️ خدمة (∞)' : `المخزن: ${p.stockQuantity}`}</span>
       </div>
       <span style="color:var(--accent-emerald); font-weight:800; font-family:'JetBrains Mono',monospace; font-size:0.85rem;">${p.sellPriceRetail.toFixed(2)} EGP</span>
     `;

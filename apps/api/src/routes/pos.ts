@@ -8,11 +8,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.3';
+export const POS_LATEST_VERSION = '1.4.4';
 export const POS_RELEASE_DATE = '2026-12-27';
-export const POS_RELEASE_NOTES = `• إصلاح كامل لتشويه وضغط معاينة الفاتورة (A4 رسمية و A5 مدمجة) لتظهر بأبعادها الحقيقية الكاملة بدون قص.
-• إصلاح خطأ التبديل إلى صيغة A5 مدمجة (تعريف isA5) داخل محرك معاينة الفواتير.
-• تحديث أيقونة الواتساب في جدول الفواتير وأزرار الإرسال إلى أيقونة WhatsApp الرسمية الاحترافية.`;
+export const POS_RELEASE_NOTES = `• دعم كامل للخدمات والمنتجات الرقمية بدون مخزون (برامج، تطبيقات، اشتراكات، صيانة، تركيب) بمحوّل فوري داخل كارت الإضافة والتعديل.
+• ترقية تلقائية آمنة لقاعدة بيانات SQLite لإضافة عمود is_service بدون أي فقدان للبيانات.
+• الخدمات متاحة للبيع دائماً (∞) ولا يتم خصم مخزونها ولا تظهر في تنبيهات النواقص.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -251,8 +251,8 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — إصلاح معاينة الطباعة A4/A5 وأيقونة واتساب الرسمية)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصلاح معاينة الفاتورة A4/A5 بالكامل، وأيقونة واتساب الرسمية)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — دعم الخدمات والمنتجات الرقمية بدون مخزون)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (دعم الخدمات والمنتجات الرقمية بدون مخزون ∞)`;
 
     // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
     const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.1') >= 0;
@@ -270,11 +270,11 @@ router.get('/updates', async (req: Request, res: Response) => {
       ...(supportsSafeFastPatch
         ? {
             patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip`,
-            patchSize: 1131432,
+            patchSize: 1133950,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74260938,
-      portableSize: isLegacyWin ? 73676907 : 73927160,
+      assetSize: isLegacyWin ? 74014934 : 74261673,
+      portableSize: isLegacyWin ? 73676907 : 73927845,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,

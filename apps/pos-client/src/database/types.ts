@@ -57,6 +57,7 @@ export interface Product {
   unit: string;
   imageUrl?: string | null;
   hasSerial: boolean; // تفعيل إلزامية السيريال للأجهزة والكمبيوتر
+  isService: boolean; // خدمة / منتج رقمي بدون مخزون
   createdAt: string;
   updatedAt: string;
 }

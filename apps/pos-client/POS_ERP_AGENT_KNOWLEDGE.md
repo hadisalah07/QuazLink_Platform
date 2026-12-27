@@ -80,3 +80,7 @@
 ## الدرس #5 (ديسمبر 2026): إصلاح ضغط معاينة الطباعة (A4/A5) وتعريف متغير `isA5` (v1.4.3)
 - **المشكلة:** وجود `max-width: 100%` على `.invoice-preview-sheet` داخل `.preview-scale-wrapper` المصغّر بالسكيل كان يضغط عرض ورقة الفاتورة (794px / 559px) ليطابق العرض المصغّر قبل تطبيق `transform: scale()`، كما أن عدم تعريف `const isA5 = format === 'a5'` في `generateInvoiceHtml()` كان يوقف التبديل لوضع A5 بـ `ReferenceError`.
 - **الحل:** فرض `max-width: none !important;` على `.invoice-preview-sheet` مع عرض صريح للـ iframe (`794px` لـ A4 و `559px` لـ A5)، وتعريف `isA5` واستبدال أيقونات واتساب بـ SVG رسمي واضح.
+
+## الدرس #6 (ديسمبر 2026): دعم الخدمات والمنتجات الرقمية بدون مخزون (`is_service`) في v1.4.4
+- **التصميم:** إضافة عمود `is_service INTEGER NOT NULL DEFAULT 0` في جدول `products` مع Migration تلقائية آمنة (`PRAGMA table_info` + `ALTER TABLE`) بدون فقدان بيانات.
+- **الضوابط:** حجب خصم/إضافة المخزون للخدمات في `updateStockQuantity` (`WHERE id = ? AND is_service = 0`) وفي كل عمليات البيع والمرتجع والتعديل والحذف، واستبعاد الخدمات من `getLowStockProducts()`، مع محوّل فوري `منتج مخزني | خدمة / منتج رقمي` في نافذتي الإضافة والتعديل وشارة `∞ خدمة` في الكاشير والمخزن.

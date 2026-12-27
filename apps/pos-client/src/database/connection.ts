@@ -321,6 +321,18 @@ export class PosDatabase {
     } catch {
       // Schema may already exist
     }
+
+    // Migration: add is_service column to existing products tables (zero data loss)
+    try {
+      const cols = this.queryAll<{ name: string }>('PRAGMA table_info(products)');
+      const hasIsService = cols.some((c) => c.name === 'is_service');
+      if (cols.length > 0 && !hasIsService) {
+        this.db.exec('ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0');
+        console.log('✅ [SQLite Migration] Added is_service column to products table.');
+      }
+    } catch (err: any) {
+      console.warn('⚠️ [SQLite Migration] is_service column check skipped:', err?.message || err);
+    }
   }
 
   public prepare(sql: string): any {

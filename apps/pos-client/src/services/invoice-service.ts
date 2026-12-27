@@ -173,17 +173,19 @@ export class InvoiceService {
           );
         }
 
-        // خصم المخزون
-        this.productService.updateStockQuantity(item.product.id, -item.quantity);
-        const updatedProduct = this.productService.getProductById(item.product.id)!;
+        // خصم المخزون فقط للمنتجات المخزنية (الخدمات بدون رصيد مخزني)
+        if (!item.product.isService) {
+          this.productService.updateStockQuantity(item.product.id, -item.quantity);
+          const updatedProduct = this.productService.getProductById(item.product.id)!;
 
-        // تسجيل حركة المخزون كـ Append-Only Ledger
-        const movementId = this.db.generateId();
-        this.db.run(
-          `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
-           VALUES (?, ?, 'sale', ?, ?, ?)`,
-          [movementId, item.product.id, -item.quantity, updatedProduct.stockQuantity, invoiceId]
-        );
+          // تسجيل حركة المخزون كـ Append-Only Ledger
+          const movementId = this.db.generateId();
+          this.db.run(
+            `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
+             VALUES (?, ?, 'sale', ?, ?, ?)`,
+            [movementId, item.product.id, -item.quantity, updatedProduct.stockQuantity, invoiceId]
+          );
+        }
       }
 
       // 3. تحديث حساب العميل وسجل المقبوضات
@@ -298,8 +300,9 @@ export class InvoiceService {
             );
           }
         } else {
-          // صنف بدون سيريال: يعاد للمخزون إذا لم يكن تالفاً
-          if (!item.isDefective) {
+          // صنف بدون سيريال: يعاد للمخزون إذا لم يكن تالفاً ولم يكن خدمة
+          const retProduct = this.productService.getProductById(item.productId);
+          if (!item.isDefective && !retProduct?.isService) {
             this.productService.updateStockQuantity(item.productId, item.quantity);
             const updatedProduct = this.productService.getProductById(item.productId)!;
 
@@ -355,18 +358,21 @@ export class InvoiceService {
             );
           }
 
-          // إعادة كمية الصنف إلى المخزن
-          this.productService.updateStockQuantity(item.productId, item.quantity);
-          const updatedProduct = this.productService.getProductById(item.productId);
-          const balanceAfter = updatedProduct ? updatedProduct.stockQuantity : 0;
+          // إعادة كمية الصنف إلى المخزن (للمنتجات المخزنية فقط)
+          const delProduct = this.productService.getProductById(item.productId);
+          if (!delProduct?.isService) {
+            this.productService.updateStockQuantity(item.productId, item.quantity);
+            const updatedProduct = this.productService.getProductById(item.productId);
+            const balanceAfter = updatedProduct ? updatedProduct.stockQuantity : 0;
 
-          // تسجيل حركة تعديل مخزون
-          const movementId = this.db.generateId();
-          this.db.run(
-            `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
-             VALUES (?, ?, 'adjustment', ?, ?, ?)`,
-            [movementId, item.productId, item.quantity, balanceAfter, id]
-          );
+            // تسجيل حركة تعديل مخزون
+            const movementId = this.db.generateId();
+            this.db.run(
+              `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
+               VALUES (?, ?, 'adjustment', ?, ?, ?)`,
+              [movementId, item.productId, item.quantity, balanceAfter, id]
+            );
+          }
 
           revertedItemsCount++;
         }
@@ -380,10 +386,7 @@ export class InvoiceService {
         }
       } else if (invoice.type === 'sale_return') {
         for (const item of items) {
-          this.productService.updateStockQuantity(item.productId, -item.quantity);
-          const updatedProduct = this.productService.getProductById(item.productId);
-          const balanceAfter = updatedProduct ? updatedProduct.stockQuantity : 0;
-
+          const retDelProd = this.productService.getProductById(item.productId);
           if (item.serialNumber) {
             this.db.run(
               `UPDATE product_serials
@@ -393,12 +396,18 @@ export class InvoiceService {
             );
           }
 
-          const movementId = this.db.generateId();
-          this.db.run(
-            `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
-             VALUES (?, ?, 'adjustment', ?, ?, ?)`,
-            [movementId, item.productId, -item.quantity, balanceAfter, id]
-          );
+          if (!retDelProd?.isService) {
+            this.productService.updateStockQuantity(item.productId, -item.quantity);
+            const updatedProduct = this.productService.getProductById(item.productId);
+            const balanceAfter = updatedProduct ? updatedProduct.stockQuantity : 0;
+
+            const movementId = this.db.generateId();
+            this.db.run(
+              `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
+               VALUES (?, ?, 'adjustment', ?, ?, ?)`,
+              [movementId, item.productId, -item.quantity, balanceAfter, id]
+            );
+          }
 
           revertedItemsCount++;
         }
@@ -525,15 +534,17 @@ export class InvoiceService {
           );
         }
 
-        this.productService.updateStockQuantity(item.product.id, -item.quantity);
-        const updatedProduct = this.productService.getProductById(item.product.id)!;
+        if (!item.product.isService) {
+          this.productService.updateStockQuantity(item.product.id, -item.quantity);
+          const updatedProduct = this.productService.getProductById(item.product.id)!;
 
-        const movementId = this.db.generateId();
-        this.db.run(
-          `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
-           VALUES (?, ?, 'sale', ?, ?, ?)`,
-          [movementId, item.product.id, -item.quantity, updatedProduct.stockQuantity, id]
-        );
+          const movementId = this.db.generateId();
+          this.db.run(
+            `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
+             VALUES (?, ?, 'sale', ?, ?, ?)`,
+            [movementId, item.product.id, -item.quantity, updatedProduct.stockQuantity, id]
+          );
+        }
       }
 
       // 4. تحديث حساب العميل والمدفوعات

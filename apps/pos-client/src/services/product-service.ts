@@ -14,6 +14,7 @@ export interface CreateProductInput {
   unit?: string;
   imageUrl?: string;
   hasSerial?: boolean;
+  isService?: boolean;
 }
 
 export class ProductService {
@@ -25,17 +26,18 @@ export class ProductService {
 
   public createProduct(input: CreateProductInput): Product {
     const id = this.db.generateId();
-    const hasSerialInt = input.hasSerial ? 1 : 0;
-    const stock = input.stockQuantity ?? 0;
-    const minAlert = input.minStockAlert ?? 3;
-    const unit = input.unit || 'قطعة';
+    const isServiceInt = input.isService ? 1 : 0;
+    const hasSerialInt = isServiceInt ? 0 : (input.hasSerial ? 1 : 0);
+    const stock = isServiceInt ? 0 : (input.stockQuantity ?? 0);
+    const minAlert = isServiceInt ? 0 : (input.minStockAlert ?? 3);
+    const unit = input.unit || (isServiceInt ? 'خدمة' : 'قطعة');
 
     this.db.run(
       `INSERT INTO products (
         id, barcode, sku, name, category_id, buy_price,
         sell_price_retail, sell_price_wholesale, stock_quantity,
-        min_stock_alert, unit, image_url, has_serial
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        min_stock_alert, unit, image_url, has_serial, is_service
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.barcode || null,
@@ -50,6 +52,7 @@ export class ProductService {
         unit,
         input.imageUrl || null,
         hasSerialInt,
+        isServiceInt,
       ]
     );
 
@@ -60,8 +63,19 @@ export class ProductService {
     const existing = this.getProductById(id);
     if (!existing) throw new Error(`Product not found: ${id}`);
 
-    const hasSerialInt = input.hasSerial !== undefined ? (input.hasSerial ? 1 : 0) : null;
-    const newStock = input.stockQuantity !== undefined ? input.stockQuantity : null;
+    const effectiveIsService = input.isService !== undefined ? Boolean(input.isService) : existing.isService;
+    const isServiceInt = input.isService !== undefined ? (input.isService ? 1 : 0) : null;
+    const hasSerialInt = effectiveIsService
+      ? 0
+      : input.hasSerial !== undefined
+        ? (input.hasSerial ? 1 : 0)
+        : null;
+    const newStock = effectiveIsService
+      ? 0
+      : input.stockQuantity !== undefined
+        ? input.stockQuantity
+        : null;
+    const newMinAlert = effectiveIsService ? 0 : (input.minStockAlert ?? null);
 
     this.db.run(
       `UPDATE products SET
@@ -75,6 +89,7 @@ export class ProductService {
         min_stock_alert = COALESCE(?, min_stock_alert),
         unit = COALESCE(?, unit),
         has_serial = COALESCE(?, has_serial),
+        is_service = COALESCE(?, is_service),
         updated_at = datetime('now')
       WHERE id = ?`,
       [
@@ -85,15 +100,16 @@ export class ProductService {
         input.sellPriceRetail ?? null,
         input.sellPriceWholesale ?? null,
         newStock,
-        input.minStockAlert ?? null,
+        newMinAlert,
         input.unit ?? null,
         hasSerialInt,
+        isServiceInt,
         id,
       ]
     );
 
-    // If stock quantity was adjusted directly, record a stock movement
-    if (newStock !== null && newStock !== existing.stockQuantity) {
+    // If stock quantity was adjusted directly for a physical product, record a stock movement
+    if (!effectiveIsService && newStock !== null && newStock !== existing.stockQuantity) {
       const diff = newStock - existing.stockQuantity;
       try {
         this.db.run(
@@ -187,7 +203,7 @@ export class ProductService {
 
   public getLowStockProducts(): Product[] {
     const rows = this.db.queryAll<any>(
-      'SELECT * FROM products WHERE stock_quantity <= min_stock_alert ORDER BY stock_quantity ASC'
+      'SELECT * FROM products WHERE is_service = 0 AND stock_quantity <= min_stock_alert ORDER BY stock_quantity ASC'
     );
     return rows.map((r) => this.mapProductRow(r));
   }
@@ -245,10 +261,10 @@ export class ProductService {
   }
 
   public updateStockQuantity(productId: string, delta: number): void {
-    this.db.run("UPDATE products SET stock_quantity = stock_quantity + ?, updated_at = datetime('now') WHERE id = ?", [
-      delta,
-      productId,
-    ]);
+    this.db.run(
+      "UPDATE products SET stock_quantity = stock_quantity + ?, updated_at = datetime('now') WHERE id = ? AND is_service = 0",
+      [delta, productId]
+    );
   }
 
   private mapProductRow(r: any): Product {
@@ -266,6 +282,7 @@ export class ProductService {
       unit: r.unit,
       imageUrl: r.image_url,
       hasSerial: Boolean(r.has_serial),
+      isService: Boolean(r.is_service),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };

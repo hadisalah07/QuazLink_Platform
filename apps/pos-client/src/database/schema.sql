@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS products (
     unit TEXT NOT NULL DEFAULT 'قطعة',
     image_url TEXT,
     has_serial INTEGER NOT NULL DEFAULT 0, -- 1 = إلزامي إدخال السيريال للأجهزة
+    is_service INTEGER NOT NULL DEFAULT 0, -- 1 = خدمة / منتج رقمي بدون مخزون
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
