@@ -847,6 +847,83 @@ export interface ContactMessageInput {
   userId?: string;
 }
 
+export interface IpIntelItem {
+  ip: string;
+  country: string;
+  city: string;
+  countryCode: string;
+  flag: string;
+  isp: string | null;
+  org: string | null;
+  isProxy: boolean;
+  isHosting: boolean;
+  isTor: boolean;
+  isTorOrProxy: boolean;
+  networkLabel: string | null;
+}
+
+export interface MatchedPosTerminalIntel {
+  id: string;
+  hardwareId: string;
+  mentionedHardwareId: string | null;
+  hwidChanged: boolean;
+  businessName: string | null;
+  hostname: string | null;
+  username: string | null;
+  appVersion: string | null;
+  licenseType: string | null;
+  launchCount: number;
+  ipAddress: string | null;
+  country: string | null;
+  city: string | null;
+  countryCode: string | null;
+  flag: string;
+  isp: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  matchReason: "hwid_exact" | "hwid_trial_key" | "same_ip";
+}
+
+export interface MatchedRunnerDeviceIntel {
+  id: string;
+  name: string;
+  status: string;
+  platform: string;
+  appVersion: string | null;
+  ipAddress: string | null;
+  country: string | null;
+  city: string | null;
+  countryCode: string | null;
+  flag: string;
+  isp: string | null;
+  lastHeartbeat: string | null;
+}
+
+export interface ContactAdminIntel {
+  webNetwork: IpIntelItem | null;
+  mentionedHwids: string[];
+  matchedPosTerminals: MatchedPosTerminalIntel[];
+  matchedRunnerDevices: MatchedRunnerDeviceIntel[];
+  accountInfo: {
+    userId: string;
+    accountEmail: string;
+    emailMismatch: boolean;
+    lastLoginIp: string | null;
+    lastLoginNetwork: IpIntelItem | null;
+    createdAt: string;
+    totalTickets: number;
+  } | null;
+  realIpSummary: {
+    ip: string;
+    country: string;
+    city: string;
+    flag: string;
+    isp: string | null;
+    source: "pos_app" | "desktop_runner" | "account_login" | "web_direct";
+    deviceLabel: string | null;
+  } | null;
+}
+
 export interface ContactMessageItem {
   id: string;
   userId?: string | null;
@@ -878,6 +955,7 @@ export interface ContactMessageItem {
     phone?: string | null;
     createdAt: string;
   } | null;
+  adminIntel?: ContactAdminIntel | null;
 }
 
 export interface AdminContactsResponse {

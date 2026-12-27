@@ -25,6 +25,11 @@ import {
   ExternalLink,
   MapPin,
   ShieldCheck,
+  ShieldAlert,
+  Globe,
+  Cpu,
+  Wifi,
+  Copy,
   Trash2,
 } from "lucide-react";
 import {
@@ -100,6 +105,14 @@ export default function AdminContactsPage() {
   const [replyDrafts, setReplyDrafts] = React.useState<Record<string, string>>({});
   const [sendingReplyId, setSendingReplyId] = React.useState<string | null>(null);
   const [repliedSuccessId, setRepliedSuccessId] = React.useState<string | null>(null);
+  const [copiedText, setCopiedText] = React.useState<string | null>(null);
+
+  const handleCopyText = (val: string) => {
+    if (!val) return;
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedText(val);
+    setTimeout(() => setCopiedText((curr) => (curr === val ? null : curr)), 2000);
+  };
 
   const fetchMessages = React.useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true);
@@ -580,6 +593,235 @@ export default function AdminContactsPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Admin-Only Identity, Real IP & Device Intelligence Panel */}
+                {(item.ipAddress || item.adminIntel) && (() => {
+                  const intel = item.adminIntel;
+                  const webNet = intel?.webNetwork;
+                  const realSummary = intel?.realIpSummary;
+                  const posList = intel?.matchedPosTerminals || [];
+                  const runnerList = intel?.matchedRunnerDevices || [];
+                  const accInfo = intel?.accountInfo;
+
+                  const webIp = item.ipAddress || webNet?.ip;
+                  const webLoc = [
+                    webNet?.city && webNet.city !== "City Node" ? webNet.city : item.city && item.city !== "City Node" ? item.city : null,
+                    webNet?.country || item.country,
+                  ].filter(Boolean).join(", ");
+
+                  return (
+                    <div className="p-4 rounded-2xl bg-[#060B17]/90 border border-cyan-500/20 flex flex-col gap-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-cyan-300 uppercase tracking-wider">
+                          <Wifi className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>{isAr ? "بيانات الشبكة والـ IP الحقيقي (للأدمن فقط)" : "Admin Network & Real IP Intelligence"}</span>
+                        </div>
+                        {webNet?.isTor ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold flex items-center gap-1">
+                            <ShieldAlert className="w-3 h-3 text-red-400" />
+                            <span>{isAr ? "تصفح عبر Tor Exit Node" : "Tor Exit Node Detected"}</span>
+                          </span>
+                        ) : webNet?.isTorOrProxy ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold flex items-center gap-1">
+                            <ShieldAlert className="w-3 h-3 text-amber-400" />
+                            <span>{isAr ? "VPN / Proxy مكتشف" : "VPN / Proxy Detected"}</span>
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            {isAr ? "اتصال مباشر" : "Direct Connection"}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Primary IP Row: Web IP vs Real App IP */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 font-mono">
+                        {/* Web Submission IP */}
+                        <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 flex flex-col gap-1">
+                          <span className="text-[10px] text-gray-400 font-sans font-semibold flex items-center gap-1">
+                            <Globe className="w-3 h-3 text-gray-400" />
+                            <span>{isAr ? "IP التصفح عند إرسال التذكرة (Web):" : "Web Submission IP:"}</span>
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-white font-bold">{webIp || "—"}</span>
+                            {webIp && (
+                              <button
+                                onClick={() => handleCopyText(webIp)}
+                                className="text-gray-500 hover:text-cyan-300 transition-colors cursor-pointer"
+                                title={isAr ? "نسخ الـ IP" : "Copy IP"}
+                              >
+                                {copiedText === webIp ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                              </button>
+                            )}
+                            {webLoc && (
+                              <span className="text-[11px] text-gray-300">
+                                {webNet?.flag || item.flag || "🌐"} {webLoc}
+                              </span>
+                            )}
+                          </div>
+                          {webNet?.isp && (
+                            <span className="text-[10px] text-gray-400 truncate">
+                              ISP: {webNet.isp}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Real App / Verified IP Summary */}
+                        {realSummary ? (
+                          <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/35 flex flex-col gap-1">
+                            <span className="text-[10px] text-emerald-300 font-sans font-bold flex items-center gap-1">
+                              <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                              <span>
+                                {realSummary.source === "pos_app"
+                                  ? isAr ? "الـ IP الحقيقي لبرنامج الكاشير (POS):" : "Real POS App IP:"
+                                  : realSummary.source === "desktop_runner"
+                                  ? isAr ? "الـ IP الحقيقي لتطبيق الرانر (Runner):" : "Real Desktop Runner IP:"
+                                  : realSummary.source === "account_login"
+                                  ? isAr ? "الـ IP الحقيقي لتسجيل الدخول:" : "Real Account Login IP:"
+                                  : isAr ? "الـ IP الحقيقي المباشر:" : "Verified Direct IP:"}
+                              </span>
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-emerald-200 font-extrabold">{realSummary.ip}</span>
+                              <button
+                                onClick={() => handleCopyText(realSummary.ip)}
+                                className="text-emerald-400/70 hover:text-emerald-200 transition-colors cursor-pointer"
+                                title={isAr ? "نسخ الـ IP الحقيقي" : "Copy Real IP"}
+                              >
+                                {copiedText === realSummary.ip ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
+                              </button>
+                              <span className="text-[11px] text-emerald-100">
+                                {realSummary.flag} {[realSummary.city && realSummary.city !== "City Node" ? realSummary.city : null, realSummary.country].filter(Boolean).join(", ")}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-emerald-300/80 truncate">
+                              {[realSummary.isp ? `ISP: ${realSummary.isp}` : null, realSummary.deviceLabel].filter(Boolean).join(" • ")}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="p-2.5 rounded-xl bg-amber-950/20 border border-amber-500/25 flex flex-col justify-center gap-1">
+                            <span className="text-[10px] text-amber-300 font-sans font-bold">
+                              {isAr ? "الـ IP الحقيقي للبرنامج:" : "Real App IP:"}
+                            </span>
+                            <span className="text-[11px] text-gray-400 font-sans">
+                              {isAr ? "لم يتم ربط جهاز POS أو Runner مطابق لهذا العميل بعد." : "No matched POS terminal or Runner device linked yet."}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Matched POS Terminals */}
+                      {posList.length > 0 && (
+                        <div className="flex flex-col gap-2">
+                          {posList.map((term) => (
+                            <div
+                              key={term.id}
+                              className="p-2.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 flex flex-col gap-1.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="inline-flex items-center gap-1 text-emerald-300 font-bold">
+                                    <Store className="w-3.5 h-3.5" />
+                                    <span>{term.hostname || term.businessName || "POS PC"}</span>
+                                  </span>
+                                  {term.appVersion && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-200 font-mono text-[10px]">
+                                      v{term.appVersion}
+                                    </span>
+                                  )}
+                                  <span className="px-1.5 py-0.5 rounded bg-white/5 text-gray-300 font-mono text-[10px]">
+                                    {term.licenseType || "trial"} • {term.launchCount} {isAr ? "تشغيل" : "runs"}
+                                  </span>
+                                  {term.ipAddress && (
+                                    <span className="text-[11px] font-mono text-emerald-200">
+                                      📡 {term.ipAddress} ({term.flag} {term.country}{term.isp ? ` — ${term.isp}` : ""})
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-gray-400 font-mono">
+                                  {isAr ? "آخر نشاط:" : "Last seen:"} {new Date(term.lastSeenAt).toLocaleString()}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                <span className="text-gray-400 flex items-center gap-1">
+                                  <Cpu className="w-3 h-3 text-cyan-400" />
+                                  <span>{isAr ? "البصمة النشطة:" : "Active HWID:"}</span>
+                                </span>
+                                <code className="px-2 py-0.5 rounded bg-black/60 border border-cyan-500/30 text-cyan-200 font-bold">
+                                  {term.hardwareId}
+                                </code>
+                                <button
+                                  onClick={() => handleCopyText(term.hardwareId)}
+                                  className="px-2 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-[10px] font-sans font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  {copiedText === term.hardwareId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                  <span>{copiedText === term.hardwareId ? (isAr ? "تم النسخ" : "Copied") : (isAr ? "نسخ البصمة" : "Copy HWID")}</span>
+                                </button>
+                              </div>
+
+                              {term.hwidChanged && term.mentionedHardwareId && (
+                                <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[11px] flex items-center gap-1.5">
+                                  <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                  <span>
+                                    {isAr
+                                      ? `تنبيه: العميل أرسل البصمة ${term.mentionedHardwareId} لكن البصمة المسجلة حالياً على نفس جهازه هي ${term.hardwareId} (استخدم النشطة عند التفعيل).`
+                                      : `Note: Customer sent ${term.mentionedHardwareId}, but the current active HWID on the same PC is ${term.hardwareId}.`}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Matched Runner Devices */}
+                      {runnerList.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {runnerList.map((dev) => (
+                            <div
+                              key={dev.id}
+                              className="px-2.5 py-1.5 rounded-xl bg-cyan-500/[0.06] border border-cyan-500/25 flex flex-wrap items-center gap-2 font-mono text-[11px]"
+                            >
+                              <Bot className="w-3.5 h-3.5 text-cyan-400" />
+                              <span className="text-white font-bold font-sans">{dev.name}</span>
+                              <span className={`w-1.5 h-1.5 rounded-full ${dev.status === "online" ? "bg-emerald-400" : "bg-gray-500"}`} />
+                              {dev.ipAddress && (
+                                <span className="text-cyan-200">
+                                  {dev.ipAddress} ({dev.flag} {dev.country}{dev.isp ? ` — ${dev.isp}` : ""})
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Account Context Strip */}
+                      {accInfo && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-white/5 text-[11px] text-gray-400 font-mono">
+                          <span>
+                            {isAr ? "تاريخ التسجيل:" : "Joined:"} {new Date(accInfo.createdAt).toLocaleDateString()}
+                          </span>
+                          <span>
+                            {isAr ? "إجمالي تذاكر الحساب:" : "Account Tickets:"} <strong className="text-white">{accInfo.totalTickets}</strong>
+                          </span>
+                          {accInfo.lastLoginIp && (
+                            <span>
+                              {isAr ? "آخر دخول IP:" : "Last Login IP:"} <strong className="text-gray-200">{accInfo.lastLoginIp}</strong>
+                              {accInfo.lastLoginNetwork?.isTorOrProxy && (
+                                <span className="text-amber-300 ml-1">(Tor/VPN)</span>
+                              )}
+                            </span>
+                          )}
+                          {accInfo.emailMismatch && (
+                            <span className="text-amber-300 font-sans font-semibold">
+                              ⚠️ {isAr ? `بريد الحساب المسجل مختلف: ${accInfo.accountEmail}` : `Account email differs: ${accInfo.accountEmail}`}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Message Subject & Body */}
                 <div className="flex flex-col gap-2">

@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { requireAuth } from '../middleware/auth';
 import { requireAdmin } from '../middleware/admin';
-import { resolveGeoLocation, getCountryFlag } from '../lib/geoip';
+import { extractClientIp, resolveGeoLocation, getCountryFlag } from '../lib/geoip';
+import { buildContactAdminIntel, buildContactAdminIntelBatch } from '../lib/contactIntel';
 import { verifyToken, SESSION_COOKIE } from '../lib/auth';
 import { liveHub } from '../ws/liveHub';
 import { telegramService } from '../services/telegramService';
@@ -32,11 +33,7 @@ function checkRateLimit(ip: string): boolean {
  */
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const rawIp =
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      (req.headers['x-real-ip'] as string) ||
-      req.socket.remoteAddress ||
-      '127.0.0.1';
+    const rawIp = extractClientIp(req);
 
     if (!checkRateLimit(rawIp)) {
       return res.status(429).json({
@@ -153,8 +150,16 @@ router.post('/', async (req: Request, res: Response) => {
       }).catch(() => null);
     }
 
-    // 3. Broadcast real-time WebSocket events
-    liveHub.broadcastNewContact(created);
+    // 3. Compute Admin-Only Identity & Real-IP Intel (non-fatal)
+    const adminIntel = await buildContactAdminIntel(created).catch(() => null);
+    const adminPayload = {
+      ...created,
+      flag: geo.flag,
+      adminIntel,
+    };
+
+    // 4. Broadcast real-time WebSocket events (adminPayload sent ONLY to admins)
+    liveHub.broadcastNewContact(adminPayload);
     if (adminNotif) {
       liveHub.broadcastNotification({ role: 'admin' }, adminNotif);
     }
@@ -162,8 +167,8 @@ router.post('/', async (req: Request, res: Response) => {
       liveHub.broadcastNotification({ userId: resolvedUserId }, customerNotif);
     }
 
-    // 4. Forward to Admin on Telegram Bot immediately (non-blocking)
-    telegramService.notifyNewContact(created).catch((err) => {
+    // 5. Forward to Admin on Telegram Bot immediately (non-blocking)
+    telegramService.notifyNewContact(adminPayload).catch((err) => {
       console.warn('[Contacts API] Telegram forward notice:', err.message);
     });
 
@@ -318,9 +323,12 @@ router.get('/admin/list', requireAuth, requireAdmin, async (req: Request, res: R
       prisma.contactMessage.count({ where: { status: 'resolved' } }),
     ]);
 
+    const intelMap = await buildContactAdminIntelBatch(items).catch(() => new Map());
+
     const formatted = items.map((item) => ({
       ...item,
       flag: getCountryFlag(item.countryCode),
+      adminIntel: intelMap.get(item.id) || null,
     }));
 
     return res.json({

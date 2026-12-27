@@ -1,4 +1,5 @@
 import prisma from '../prisma';
+import type { ContactAdminIntel } from '../lib/contactIntel';
 
 export interface TelegramSettingsData {
   botToken?: string;
@@ -158,8 +159,11 @@ class TelegramService {
     category: string;
     subject: string;
     message: string;
+    ipAddress?: string | null;
     country?: string | null;
     city?: string | null;
+    countryCode?: string | null;
+    adminIntel?: ContactAdminIntel | null;
   }) {
     try {
       const settings = await this.getSettings();
@@ -177,13 +181,87 @@ class TelegramService {
       const catLabel = categoryLabels[contact.category] || contact.category;
       const shortId = contact.id.slice(0, 8);
 
+      const intel = contact.adminIntel;
+      const webNet = intel?.webNetwork;
+      const webLoc = [webNet?.city || contact.city, webNet?.country || contact.country].filter(Boolean).join(', ') || 'غير محدد';
+      const webFlag = webNet?.flag || '🌍';
+      const webIpStr = contact.ipAddress || webNet?.ip || null;
+      const webIspStr = webNet?.isp || webNet?.networkLabel || null;
+      const torBadge = webNet?.isTor
+        ? ' ⚠️ <b>[Tor Exit]</b>'
+        : webNet?.isTorOrProxy
+        ? ' ⚠️ <b>[VPN / Proxy]</b>'
+        : '';
+
+      // Build Admin-only Real IP & Device Intelligence lines
+      const intelLines: string[] = [];
+
+      if (webIpStr) {
+        intelLines.push(
+          `🌐 <b>IP التصفح (Web):</b> <code>${this.escapeHtml(webIpStr)}</code>` +
+            (webIspStr ? ` (${this.escapeHtml(webIspStr)})` : '') +
+            torBadge
+        );
+      }
+
+      if (intel?.matchedPosTerminals?.length) {
+        for (const term of intel.matchedPosTerminals.slice(0, 2)) {
+          const tLoc = [term.city && term.city !== 'City Node' ? term.city : null, term.country].filter(Boolean).join(', ') || 'غير محدد';
+          const tIsp = term.isp ? ` — ${this.escapeHtml(term.isp)}` : '';
+          intelLines.push(
+            `🏪 <b>برنامج POS مطابق:</b> ${this.escapeHtml(term.hostname || term.businessName || 'POS PC')}` +
+              ` (v${this.escapeHtml(term.appVersion || '?')} • ${this.escapeHtml(term.licenseType || 'trial')} • ${term.launchCount} تشغيل)`
+          );
+          if (term.ipAddress) {
+            intelLines.push(
+              `📡 <b>الـ IP الحقيقي للبرنامج:</b> <code>${this.escapeHtml(term.ipAddress)}</code> (${term.flag} ${this.escapeHtml(tLoc)}${tIsp})`
+            );
+          }
+          if (term.hwidChanged && term.mentionedHardwareId) {
+            intelLines.push(
+              `⚠️ <b>تنبيه بصمة:</b> أرسل <code>${this.escapeHtml(term.mentionedHardwareId)}</code> لكن المسجلة حالياً <code>${this.escapeHtml(term.hardwareId)}</code>`
+            );
+          } else {
+            intelLines.push(`🔑 <b>البصمة المسجلة:</b> <code>${this.escapeHtml(term.hardwareId)}</code>`);
+          }
+        }
+      }
+
+      if (intel?.matchedRunnerDevices?.length) {
+        for (const dev of intel.matchedRunnerDevices.slice(0, 2)) {
+          const dLoc = [dev.city && dev.city !== 'City Node' ? dev.city : null, dev.country].filter(Boolean).join(', ') || 'غير محدد';
+          const dIsp = dev.isp ? ` — ${this.escapeHtml(dev.isp)}` : '';
+          if (dev.ipAddress) {
+            intelLines.push(
+              `🤖 <b>جهاز الرانر (${this.escapeHtml(dev.name)}):</b> <code>${this.escapeHtml(dev.ipAddress)}</code> (${dev.flag} ${this.escapeHtml(dLoc)}${dIsp})`
+            );
+          }
+        }
+      }
+
+      if (intel?.accountInfo) {
+        if (intel.accountInfo.emailMismatch) {
+          intelLines.push(
+            `⚠️ <b>بريد الحساب مختلف:</b> <code>${this.escapeHtml(intel.accountInfo.accountEmail)}</code>`
+          );
+        }
+        if (intel.accountInfo.totalTickets > 1) {
+          intelLines.push(`📚 <b>إجمالي تذاكر الحساب:</b> ${intel.accountInfo.totalTickets} تذاكر`);
+        }
+      }
+
+      const intelBlock = intelLines.length > 0
+        ? `\n🕵️‍♂️ <b>بيانات التحقق والـ IP الحقيقي (للأدمن):</b>\n${intelLines.join('\n')}\n`
+        : '';
+
       const html = 
         `🔔 <b>استفسار جديد على منصة QuazLink!</b>\n` +
         `🔖 <b>رقم التذكرة:</b> <code>#${shortId}</code>\n` +
         `👤 <b>العميل:</b> ${this.escapeHtml(contact.name)}\n` +
         `📧 <b>البريد:</b> ${this.escapeHtml(contact.email)}\n` +
         `📱 <b>الهاتف:</b> ${contact.phone ? this.escapeHtml(contact.phone) : '<i>غير مسجل</i>'}\n` +
-        `🌍 <b>الموقع:</b> ${[contact.city, contact.country].filter(Boolean).join(', ') || 'مصر'}\n` +
+        `${webFlag} <b>موقع التصفح:</b> ${this.escapeHtml(webLoc)}\n` +
+        intelBlock +
         `📂 <b>القسم:</b> ${catLabel}\n` +
         `📝 <b>الموضوع:</b> <b>${this.escapeHtml(contact.subject)}</b>\n\n` +
         `💬 <b>نص الرسالة:</b>\n` +
