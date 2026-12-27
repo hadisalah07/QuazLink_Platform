@@ -51,7 +51,7 @@
         </div>
         <div class="brand-expandable">
           <span class="brand-title">QuazLink <span class="badge-retail">ERP OS</span></span>
-          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.11</span>
+          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.12</span>
         </div>
       </div>
 
@@ -1131,7 +1131,7 @@
     </div>
 
     <!-- PANE 7: Store & ETA Tax Authority Profile + Pro Live Invoice Designer Studio -->
-    <div id="paneSettingsStore" class="settings-pane" style="display: none; flex-direction: column; gap: 12px; flex: 1 1 0%; min-height: 0; overflow-y: auto; padding: 6px 8px 120px 8px;">
+    <div id="paneSettingsStore" class="settings-pane store-studio-pane" style="display: none; flex-direction: column; flex: 1 1 0%; min-height: 0; overflow: hidden; padding: 6px 8px 10px 8px;">
       <div class="store-settings-studio-grid">
         <!-- RIGHT COLUMN (RTL): Store, Invoice Designer & Print Configuration Form -->
         <div class="settings-card store-profile-card store-settings-form-col">
@@ -1434,8 +1434,9 @@
             </div>
           </div>
 
-          <div style="display: flex; justify-content: flex-end; margin-top: 14px;">
-            <button type="button" class="btn-checkout primary" style="width: auto; padding: 9px 26px;" onclick="saveStoreSettings()">💾 حفظ بيانات المحل وتصميم الفاتورة</button>
+          <div class="store-sticky-save-bar">
+            <span class="settings-hint-text" style="font-size: 0.72rem;">💡 التعديلات تظهر فوراً في المعاينة — اضغط حفظ لتثبيتها</span>
+            <button type="button" class="btn-checkout primary" style="width: auto; padding: 8px 24px;" onclick="saveStoreSettings()">💾 حفظ بيانات المحل وتصميم الفاتورة</button>
           </div>
         </div>
 
@@ -1514,7 +1515,7 @@
               <span style="font-size: 1.4rem;">🔄</span>
               <h3 class="update-card-title">تحديثات برنامج QuazLink POS & ERP</h3>
               <span class="update-version-badge">
-                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.11</span>
+                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.12</span>
               </span>
             </div>
             <p class="update-desc-text">

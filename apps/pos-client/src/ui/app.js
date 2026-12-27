@@ -7298,32 +7298,45 @@ function renderStoreLivePreview() {
       ? 559
       : (is58 ? 235 : 320);
 
-  const availW = Math.max((stage.clientWidth || 400) - 28, 220);
-  const autoScale = Math.min(1, availW / baseW);
-  storePreviewLastAutoScale = autoScale;
-  const scale = storePreviewZoomOverride !== null ? storePreviewZoomOverride : autoScale;
-  const isManualZoomed = storePreviewZoomOverride !== null && baseW * scale > availW;
-  stage.classList.toggle('zoomed-mode', isManualZoomed);
-
-  const zoomPctEl = document.getElementById('storePreviewZoomPct');
-  if (zoomPctEl) {
-    zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
-  }
-
+  const availW = Math.max((stage.clientWidth || 400) - 24, 220);
+  const availH = Math.max((stage.clientHeight || 480) - 24, 240);
   const initialH = storePreviewFormat === 'a4' ? 980 : storePreviewFormat === 'a5' ? 720 : 520;
 
-  host.style.width = `${Math.ceil(baseW * scale)}px`;
-  host.style.height = `${Math.ceil(initialH * scale)}px`;
+  // Smart Full-Page Auto-Fit: fits BOTH width & height cleanly when in Fit mode!
+  const calcScaleForHeight = (docH) => {
+    const fitW = availW / baseW;
+    const fitH = availH / docH;
+    const autoS = Math.max(0.28, Math.min(1, fitW, fitH));
+    storePreviewLastAutoScale = autoS;
+    return storePreviewZoomOverride !== null ? storePreviewZoomOverride : autoS;
+  };
 
-  const paperTransform = isManualZoomed
-    ? `transform: scale(${scale}); transform-origin: top left; left: 0;`
-    : `left: 50%; transform: translateX(-50%) scale(${scale}); transform-origin: top center;`;
+  let scale = calcScaleForHeight(initialH);
+  const applyScaleLayout = (docH, s) => {
+    const scaledW = Math.ceil(baseW * s);
+    const scaledH = Math.ceil(docH * s);
+    const isOverflowX = scaledW > availW;
+    stage.classList.toggle('zoomed-mode', isOverflowX);
+    host.style.width = `${scaledW}px`;
+    host.style.height = `${scaledH}px`;
+    const frame = document.getElementById('storePreviewPaperFrame');
+    if (frame) {
+      frame.style.left = isOverflowX ? '0' : '50%';
+      frame.style.transform = isOverflowX ? `scale(${s})` : `translateX(-50%) scale(${s})`;
+      frame.style.transformOrigin = isOverflowX ? 'top left' : 'top center';
+    }
+    const zoomPctEl = document.getElementById('storePreviewZoomPct');
+    if (zoomPctEl) {
+      zoomPctEl.textContent = `${Math.round(s * 100)}%`;
+    }
+  };
 
   host.innerHTML = `
-    <div class="store-preview-paper-frame paper-${storePreviewFormat}" id="storePreviewPaperFrame" style="position:absolute; top:0; ${paperTransform} width:${baseW}px;">
+    <div class="store-preview-paper-frame paper-${storePreviewFormat}" id="storePreviewPaperFrame" style="position:absolute; top:0; width:${baseW}px;">
       <iframe id="storeLivePreviewIframe" srcdoc="${html.replace(/"/g, '&quot;')}" style="width:${baseW}px; height:${initialH}px; border:none; display:block; background:#fff;" scrolling="no"></iframe>
     </div>
   `;
+  applyScaleLayout(initialH, scale);
 
   const iframe = document.getElementById('storeLivePreviewIframe');
   if (iframe) {
@@ -7334,9 +7347,10 @@ function renderStoreLivePreview() {
           doc.body.style.overflow = 'hidden';
           doc.documentElement.style.overflow = 'hidden';
           const contentH = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, doc.body.offsetHeight);
-          const finalH = Math.max(contentH + 14, storePreviewFormat === 'thermal' ? 360 : 580);
+          const finalH = Math.max(contentH + 14, storePreviewFormat === 'thermal' ? 360 : 540);
           iframe.style.height = `${finalH}px`;
-          host.style.height = `${Math.ceil(finalH * scale)}px`;
+          scale = calcScaleForHeight(finalH);
+          applyScaleLayout(finalH, scale);
         }
       } catch (err) {}
     };
