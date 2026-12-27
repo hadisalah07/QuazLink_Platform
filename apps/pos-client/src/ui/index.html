@@ -51,7 +51,7 @@
         </div>
         <div class="brand-expandable">
           <span class="brand-title">QuazLink <span class="badge-retail">ERP OS</span></span>
-          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.10</span>
+          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.11</span>
         </div>
       </div>
 
@@ -1130,10 +1130,10 @@
       </div>
     </div>
 
-    <!-- PANE 7: Store & ETA Tax Authority Profile + Real-Time Live Print Preview Studio -->
+    <!-- PANE 7: Store & ETA Tax Authority Profile + Pro Live Invoice Designer Studio -->
     <div id="paneSettingsStore" class="settings-pane" style="display: none; flex-direction: column; gap: 12px; flex: 1 1 0%; min-height: 0; overflow-y: auto; padding: 6px 8px 120px 8px;">
       <div class="store-settings-studio-grid">
-        <!-- RIGHT COLUMN (RTL): Store & Print Configuration Form -->
+        <!-- RIGHT COLUMN (RTL): Store, Invoice Designer & Print Configuration Form -->
         <div class="settings-card store-profile-card store-settings-form-col">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-glass); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
             <div>
@@ -1177,12 +1177,20 @@
           </div>
 
           <div class="form-grid-2">
+            <!-- Sleek Thermal Paper Width Segmented Selector (replaces ugly native dropdown) -->
             <div class="input-group">
               <label>عرض ورق الطابعة الحرارية (Receipt Width):</label>
-              <select id="setting_printer_width" onchange="onStorePrinterWidthChanged()">
-                <option value="80mm">طابعات عريضة 80mm (المعيار القياسي 576px)</option>
-                <option value="58mm">طابعات صغيرة 58mm (المعيار الصغير 384px)</option>
-              </select>
+              <input type="hidden" id="setting_printer_width" value="80mm">
+              <div class="sleek-seg-group" id="segPrinterWidth">
+                <button type="button" class="sleek-seg-btn active" data-val="80mm" onclick="selectPrinterWidth('80mm')">
+                  <span class="seg-main">🧾 80mm عريض</span>
+                  <span class="seg-sub">قياسي 576px</span>
+                </button>
+                <button type="button" class="sleek-seg-btn" data-val="58mm" onclick="selectPrinterWidth('58mm')">
+                  <span class="seg-main">🧾 58mm صغير</span>
+                  <span class="seg-sub">مدمج 384px</span>
+                </button>
+              </div>
             </div>
             <div class="input-group">
               <label>ملاحظة تذييل الإيصال (Receipt Footer Note):</label>
@@ -1207,52 +1215,186 @@
             </label>
           </div>
 
+          <!-- NEW: Invoice Design Studio Card (Template Style, Brand Logo + Position + Size, Accent Color, Extra Sections) -->
+          <div class="settings-card invoice-designer-card" style="margin-top: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-glass); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+              <div>
+                <h4 class="settings-card-title" style="display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.98rem;">
+                  <span style="font-size: 1.2rem;">🎨</span> تصميم وهوية الفاتورة (Invoice Style &amp; Branding)
+                </h4>
+                <span class="settings-hint-text" style="font-size: 0.74rem;">
+                  اختر ستايل الفاتورة، لون الهوية، وأضف لوجو متجرك ومكانه وحجمه — كل تعديل يظهر مباشرة على المعاينة.
+                </span>
+              </div>
+              <span class="badge-terminal" style="color: #c084fc; border-color: rgba(192, 132, 252, 0.4); font-size: 0.7rem; padding: 3px 8px;">
+                WYSIWYG Designer
+              </span>
+            </div>
+
+            <!-- 1. Invoice Template Style Cards -->
+            <div class="designer-section">
+              <label class="designer-label">ستايل وتصميم الفاتورة (Invoice Template Style):</label>
+              <input type="hidden" id="setting_invoice_style" value="classic">
+              <div class="invoice-style-grid" id="invoiceStyleSelector">
+                <button type="button" class="invoice-style-card active" data-style="classic" onclick="selectInvoiceStyle('classic')">
+                  <span class="style-card-icon">🏛️</span>
+                  <span class="style-card-name">كلاسيكي رسمي</span>
+                  <span class="style-card-desc">إطار رسمي وترويسة ضريبية</span>
+                </button>
+                <button type="button" class="invoice-style-card" data-style="modern" onclick="selectInvoiceStyle('modern')">
+                  <span class="style-card-icon">✨</span>
+                  <span class="style-card-name">مودرن ملون</span>
+                  <span class="style-card-desc">بانر علوي بلون الهوية</span>
+                </button>
+                <button type="button" class="invoice-style-card" data-style="minimal" onclick="selectInvoiceStyle('minimal')">
+                  <span class="style-card-icon">🤍</span>
+                  <span class="style-card-name">مينيمال فاخر</span>
+                  <span class="style-card-desc">بسيط وأنيق بدون إطارات</span>
+                </button>
+                <button type="button" class="invoice-style-card" data-style="bold" onclick="selectInvoiceStyle('bold')">
+                  <span class="style-card-icon">📦</span>
+                  <span class="style-card-name">تجاري بارز</span>
+                  <span class="style-card-desc">إطار مزدوج للجملة والشركات</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 2. Brand Accent Color Swatches -->
+            <div class="designer-section" style="margin-top: 12px;">
+              <label class="designer-label">لون هوية الفاتورة (Accent Color):</label>
+              <div class="accent-swatches-row" id="invoiceAccentSwatches">
+                <button type="button" class="accent-swatch active" data-color="#0f172a" style="background: #0f172a;" title="فحمي رسمي" onclick="selectInvoiceAccentColor('#0f172a')"></button>
+                <button type="button" class="accent-swatch" data-color="#047857" style="background: #047857;" title="زمردي فاخر" onclick="selectInvoiceAccentColor('#047857')"></button>
+                <button type="button" class="accent-swatch" data-color="#1d4ed8" style="background: #1d4ed8;" title="أزرق ملكي" onclick="selectInvoiceAccentColor('#1d4ed8')"></button>
+                <button type="button" class="accent-swatch" data-color="#6d28d9" style="background: #6d28d9;" title="بنفسجي أنيق" onclick="selectInvoiceAccentColor('#6d28d9')"></button>
+                <button type="button" class="accent-swatch" data-color="#b45309" style="background: #b45309;" title="ذهبي برونزي" onclick="selectInvoiceAccentColor('#b45309')"></button>
+                <button type="button" class="accent-swatch" data-color="#be123c" style="background: #be123c;" title="نبيتي تجاري" onclick="selectInvoiceAccentColor('#be123c')"></button>
+                <label class="accent-custom-picker" title="اختيار لون مخصص">
+                  <input type="color" id="setting_invoice_accent_color" value="#0f172a" oninput="selectInvoiceAccentColor(this.value, true)">
+                  <span>🎨 مخصص</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 3. Store Logo Upload + Position + Size -->
+            <div class="designer-section logo-upload-box" style="margin-top: 12px;">
+              <div class="logo-upload-top">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <div class="logo-thumb-box" id="storeLogoThumbBox">
+                    <span class="logo-thumb-placeholder">🖼️</span>
+                  </div>
+                  <div>
+                    <label class="designer-label" style="margin: 0;">شعار المتجر / اللوجو على الفاتورة (Store Logo):</label>
+                    <span class="settings-hint-text" style="font-size: 0.7rem;">PNG أو JPG بخلفية شفافة — يظهر على A4 و A5 والإيصال الحراري.</span>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <input type="file" id="invoiceLogoFileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display: none;" onchange="handleInvoiceLogoUpload(event)">
+                  <button type="button" class="btn-sm btn-action-cyan" style="padding: 6px 12px; border-radius: 7px; font-weight: 700; cursor: pointer;" onclick="document.getElementById('invoiceLogoFileInput').click()">
+                    📤 رفع لوجو
+                  </button>
+                  <button type="button" id="btnRemoveInvoiceLogo" class="btn-sm btn-sub" style="display: none; border-color: rgba(239,68,68,0.4); color: #f87171;" onclick="removeInvoiceLogo()">
+                    🗑️ إزالة
+                  </button>
+                </div>
+              </div>
+
+              <!-- Logo Position & Size Controls -->
+              <div class="form-grid-2" style="margin-top: 10px;">
+                <div class="input-group">
+                  <label style="font-size: 0.74rem;">مكان اللوجو في الفاتورة (Logo Position):</label>
+                  <input type="hidden" id="setting_invoice_logo_position" value="right">
+                  <div class="sleek-seg-group compact" id="segLogoPosition">
+                    <button type="button" class="sleek-seg-btn active" data-val="right" onclick="selectLogoPosition('right')">➡️ يمين</button>
+                    <button type="button" class="sleek-seg-btn" data-val="center" onclick="selectLogoPosition('center')">⬆️ منتصف</button>
+                    <button type="button" class="sleek-seg-btn" data-val="left" onclick="selectLogoPosition('left')">⬅️ يسار</button>
+                  </div>
+                </div>
+                <div class="input-group">
+                  <label style="font-size: 0.74rem;">حجم اللوجو (Logo Size):</label>
+                  <input type="hidden" id="setting_invoice_logo_size" value="md">
+                  <div class="sleek-seg-group compact" id="segLogoSize">
+                    <button type="button" class="sleek-seg-btn" data-val="sm" onclick="selectLogoSize('sm')">صغير (S)</button>
+                    <button type="button" class="sleek-seg-btn active" data-val="md" onclick="selectLogoSize('md')">متوسط (M)</button>
+                    <button type="button" class="sleek-seg-btn" data-val="lg" onclick="selectLogoSize('lg')">كبير (L)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Extra Invoice Element Toggle Chips -->
+            <div class="designer-section" style="margin-top: 12px;">
+              <label class="designer-label">عناصر إضافية تظهر على الفاتورة (Invoice Elements):</label>
+              <div class="designer-toggle-chips">
+                <label class="designer-chip">
+                  <input type="checkbox" id="setting_invoice_show_signatures" checked onchange="scheduleStoreLivePreview()">
+                  <span>✍️ التوقيعات والختم (A4/A5)</span>
+                </label>
+                <label class="designer-chip">
+                  <input type="checkbox" id="setting_invoice_show_tafqeet" checked onchange="scheduleStoreLivePreview()">
+                  <span>🔤 التفقيط كتابةً</span>
+                </label>
+                <label class="designer-chip">
+                  <input type="checkbox" id="setting_invoice_show_barcode" checked onchange="scheduleStoreLivePreview()">
+                  <span>🏷️ باركود الصنف</span>
+                </label>
+                <label class="designer-chip">
+                  <input type="checkbox" id="setting_invoice_show_powered_by" checked onchange="scheduleStoreLivePreview()">
+                  <span>⚡ تذييل QuazLink</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
           <!-- Print Formats & Paper Sizes Configuration Card -->
           <div class="settings-card print-formats-card" style="margin-top: 14px; border: 1px solid rgba(6, 182, 212, 0.35); background: rgba(6, 182, 212, 0.04); border-radius: 10px; padding: 14px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-glass); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
               <div>
-                <h4 class="settings-card-title" style="display: flex; align-items: center; gap: 8px; margin: 0; color: #fff; font-size: 1rem;">
-                  <span style="font-size: 1.25rem;">🖨️</span> نماذج وخيارات طباعة الفواتير (Print Layouts & Paper Sizes)
+                <h4 class="settings-card-title" style="display: flex; align-items: center; gap: 8px; margin: 0; color: #fff; font-size: 0.98rem;">
+                  <span style="font-size: 1.2rem;">🖨️</span> نماذج وخيارات طباعة الفواتير (Print Layouts &amp; Paper Sizes)
                 </h4>
-                <span class="settings-hint-text" style="font-size: 0.76rem; color: var(--text-muted);">
-                  تخصيص نماذج الطباعة المتاحة في الكاشير (حراري • A4 • A5)، وإخفاء النماذج غير المستخدمة لتلائم طبيعة نشاطك.
+                <span class="settings-hint-text" style="font-size: 0.74rem; color: var(--text-muted);">
+                  تخصيص النماذج المتاحة في الكاشير وتحديد النموذج الافتراضي للطباعة السريعة F12.
                 </span>
               </div>
-              <span class="badge-terminal" style="color: var(--accent-cyan); border-color: rgba(6, 182, 212, 0.4); font-size: 0.72rem; padding: 3px 8px;">
+              <span class="badge-terminal" style="color: var(--accent-cyan); border-color: rgba(6, 182, 212, 0.4); font-size: 0.7rem; padding: 3px 8px;">
                 A4 • A5 • Thermal
               </span>
             </div>
 
-            <!-- Default Format Selector -->
-            <div class="form-grid-2" style="margin-bottom: 14px; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.05);">
-              <div class="input-group">
-                <label style="font-weight: 700; color: #fff; font-size: 0.82rem;">النموذج الافتراضي للطباعة السريعة (Default Print Format):</label>
-                <select id="setting_default_print_format" onchange="onDefaultPrintFormatChanged()" style="font-weight: 700;">
-                  <option value="thermal">🧾 إيصال كاشير حراري (Thermal Receipt 80mm/58mm)</option>
-                  <option value="a4">📄 فاتورة ضريبية رسمية A4 (Corporate Invoice)</option>
-                  <option value="a5">📑 فاتورة تجارية مدمجة A5 (Compact Trade Invoice)</option>
-                </select>
+            <!-- Sleek Default Format Visual Selector (replaces ugly native dropdown) -->
+            <div style="margin-bottom: 14px; background: rgba(0,0,0,0.22); border-radius: 10px; padding: 11px; border: 1px solid rgba(255,255,255,0.06);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                <label style="font-weight: 700; color: var(--text-main); font-size: 0.8rem;">النموذج الافتراضي للطباعة السريعة (F12 Default Print Format):</label>
+                <span style="font-size: 0.7rem; color: var(--text-muted);">💡 يُستخدم تلقائياً عند الضغط على F12</span>
               </div>
-              <div class="input-group" style="justify-content: center;">
-                <span class="settings-hint-text" style="line-height: 1.6; font-size: 0.76rem; color: var(--text-dim);">
-                  💡 <b>الطباعة السريعة:</b> يتم استخدام هذا النموذج الافتراضي تلقائياً عند الضغط على مفتاح F12 لإنهاء وطباعة الفاتورة في واجهة الكاشير.
-                </span>
+              <input type="hidden" id="setting_default_print_format" value="thermal">
+              <div class="sleek-seg-group default-format-group" id="segDefaultPrintFormat">
+                <button type="button" class="sleek-seg-btn active" data-val="thermal" onclick="selectDefaultPrintFormat('thermal')">
+                  <span class="seg-main">🧾 إيصال حراري</span>
+                  <span class="seg-sub">Thermal 80mm / 58mm</span>
+                </button>
+                <button type="button" class="sleek-seg-btn" data-val="a4" onclick="selectDefaultPrintFormat('a4')">
+                  <span class="seg-main">📄 فاتورة A4 رسمية</span>
+                  <span class="seg-sub">Corporate Full Page</span>
+                </button>
+                <button type="button" class="sleek-seg-btn" data-val="a5" onclick="selectDefaultPrintFormat('a5')">
+                  <span class="seg-main">📑 فاتورة A5 مدمجة</span>
+                  <span class="seg-sub">Compact Half Page</span>
+                </button>
               </div>
             </div>
 
             <!-- Format Toggles Grid -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
               <!-- 1. Thermal Toggle -->
-              <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(16, 185, 129, 0.25);">
+              <div class="module-card" style="background: rgba(0,0,0,0.28); border: 1px solid rgba(16, 185, 129, 0.25);">
                 <div>
                   <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-                    <span style="font-size: 1.1rem;">🧾</span>
-                    <strong class="module-title">الطباعة الحرارية (Thermal)</strong>
-                    <span class="badge-terminal badge-emerald" style="font-size: 0.62rem;">80mm / 58mm</span>
+                    <span style="font-size: 1.05rem;">🧾</span>
+                    <strong class="module-title">حراري (Thermal)</strong>
                   </div>
-                  <p class="module-desc">
-                    إيصال الكاشير الحراري فائق السرعة مع رمز الضرائب ETA TLV QR.
-                  </p>
+                  <p class="module-desc">إيصال 80mm/58mm فائق السرعة مع ETA QR.</p>
                 </div>
                 <label class="switch-toggle">
                   <input type="checkbox" id="setting_print_thermal" checked onchange="onPrintFormatToggleChanged('thermal')">
@@ -1261,16 +1403,13 @@
               </div>
 
               <!-- 2. A4 Toggle -->
-              <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(37, 99, 235, 0.25);">
+              <div class="module-card" style="background: rgba(0,0,0,0.28); border: 1px solid rgba(37, 99, 235, 0.25);">
                 <div>
                   <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-                    <span style="font-size: 1.1rem;">📄</span>
-                    <strong class="module-title">فاتورة قياس A4</strong>
-                    <span class="badge-terminal" style="font-size: 0.62rem; color: #60a5fa; border-color: rgba(96, 165, 250, 0.4);">صفحة كاملة</span>
+                    <span style="font-size: 1.05rem;">📄</span>
+                    <strong class="module-title">فاتورة A4</strong>
                   </div>
-                  <p class="module-desc">
-                    فاتورة ضريبية رسمية للشركات بالتفقيط والتوقيع والختم.
-                  </p>
+                  <p class="module-desc">صفحة كاملة رسمية بالتفقيط والتوقيعات.</p>
                 </div>
                 <label class="switch-toggle">
                   <input type="checkbox" id="setting_print_a4" checked onchange="onPrintFormatToggleChanged('a4')">
@@ -1279,16 +1418,13 @@
               </div>
 
               <!-- 3. A5 Toggle -->
-              <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(139, 92, 246, 0.25);">
+              <div class="module-card" style="background: rgba(0,0,0,0.28); border: 1px solid rgba(139, 92, 246, 0.25);">
                 <div>
                   <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-                    <span style="font-size: 1.1rem;">📑</span>
-                    <strong class="module-title">فاتورة قياس A5</strong>
-                    <span class="badge-terminal" style="font-size: 0.62rem; color: #c084fc; border-color: rgba(192, 132, 252, 0.4);">نصف صفحة</span>
+                    <span style="font-size: 1.05rem;">📑</span>
+                    <strong class="module-title">فاتورة A5</strong>
                   </div>
-                  <p class="module-desc">
-                    فاتورة نصف صفحة اقتصادية مثالية للجملة ومراكز الصيانة والخدمات.
-                  </p>
+                  <p class="module-desc">نصف صفحة اقتصادية للجملة والخدمات.</p>
                 </div>
                 <label class="switch-toggle">
                   <input type="checkbox" id="setting_print_a5" checked onchange="onPrintFormatToggleChanged('a5')">
@@ -1299,11 +1435,11 @@
           </div>
 
           <div style="display: flex; justify-content: flex-end; margin-top: 14px;">
-            <button type="button" class="btn-checkout primary" style="width: auto; padding: 8px 24px;" onclick="saveStoreSettings()">💾 حفظ بيانات المحل وخيارات الطباعة</button>
+            <button type="button" class="btn-checkout primary" style="width: auto; padding: 9px 26px;" onclick="saveStoreSettings()">💾 حفظ بيانات المحل وتصميم الفاتورة</button>
           </div>
         </div>
 
-        <!-- LEFT COLUMN (RTL): Sticky Real-Time Live Print Preview Studio -->
+        <!-- LEFT COLUMN (RTL): Sticky Real-Time Live Print Preview Studio with Zoom -->
         <aside class="store-live-preview-panel" id="storeLivePreviewPanel">
           <div class="store-preview-header">
             <div class="store-preview-title-row">
@@ -1331,12 +1467,20 @@
               </button>
             </div>
 
-            <!-- Sample Content Toggle (Products vs Services) -->
+            <!-- Sample Content Toggle + Live Zoom Toolbar -->
             <div class="store-preview-sample-bar">
-              <span class="store-preview-sample-label">مثال المعاينة:</span>
               <div class="store-preview-sample-pills">
-                <button type="button" class="store-sample-pill active" id="btnStoreSampleProducts" onclick="switchStorePreviewSample('products')">📦 منتجات وجملة</button>
-                <button type="button" class="store-sample-pill" id="btnStoreSampleServices" onclick="switchStorePreviewSample('services')">🛠️ خدمات وخصم</button>
+                <button type="button" class="store-sample-pill active" id="btnStoreSampleProducts" onclick="switchStorePreviewSample('products')">📦 منتجات</button>
+                <button type="button" class="store-sample-pill" id="btnStoreSampleServices" onclick="switchStorePreviewSample('services')">🛠️ خدمات</button>
+              </div>
+
+              <!-- Live Zoom Controls (- / % / + / Fit / Fullscreen) -->
+              <div class="store-preview-zoom-bar">
+                <button type="button" class="preview-zoom-btn" onclick="adjustStorePreviewZoom(-0.15)" title="تصغير المعاينة">−</button>
+                <span class="preview-zoom-pct" id="storePreviewZoomPct">ملاءمة</span>
+                <button type="button" class="preview-zoom-btn" onclick="adjustStorePreviewZoom(0.15)" title="تكبير المعاينة">+</button>
+                <button type="button" class="preview-zoom-fit-btn" onclick="resetStorePreviewZoom()" title="ملاءمة تلقائية للصفحة">ملاءمة</button>
+                <button type="button" class="preview-zoom-btn" onclick="openStorePreviewFullscreen()" title="تكبير المعاينة بملء الشاشة">⛶</button>
               </div>
             </div>
           </div>
@@ -1350,7 +1494,7 @@
 
           <!-- Preview Footer Actions -->
           <div class="store-preview-footer">
-            <span class="store-preview-hint">✨ أي تعديل في بيانات المتجر أو التذييل أو ETA QR يظهر هنا فوراً</span>
+            <span class="store-preview-hint">✨ أي تعديل في التصميم أو اللوجو أو البيانات يظهر هنا فوراً</span>
             <button type="button" class="btn-sm btn-sub store-preview-test-btn" onclick="printStoreLivePreviewSample()" title="طباعة نموذج تجريبي بنفس الإعدادات الحالية">
               🖨️ طباعة تجريبية
             </button>
@@ -1370,7 +1514,7 @@
               <span style="font-size: 1.4rem;">🔄</span>
               <h3 class="update-card-title">تحديثات برنامج QuazLink POS & ERP</h3>
               <span class="update-version-badge">
-                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.10</span>
+                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.11</span>
               </span>
             </div>
             <p class="update-desc-text">

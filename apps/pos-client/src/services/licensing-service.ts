@@ -651,7 +651,7 @@ export class LicensingService {
             hardwareId: hwId,
             businessName: profile.business_name || 'Retail Store',
             hostname: os.hostname(),
-            appVersion: '1.4.10',
+            appVersion: '1.4.11',
             osRelease: os.release(),
             motherboardUuid: specs.motherboardUuid,
             motherboardSerial: specs.motherboardSerial,

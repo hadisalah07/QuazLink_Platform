@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.10";
+export const POS_LATEST_VERSION = "1.4.11";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• استوديو المعاينة الحية لشكل الفاتورة داخل الإعدادات (WYSIWYG): أي تعديل في اسم المتجر، الرقم الضريبي، كود الفرع ETA، العملة، الهاتف، العنوان، عرض الورق (80mm/58mm)، تذييل الإيصال، أو رمز ETA TLV QR يظهر لحظياً على ورقة الفاتورة قبل الحفظ.
-• تبديل فوري داخل الإعدادات بين 3 صيغ طباعة: 🧾 حراري 80mm/58mm • 📄 فاتورة A4 رسمية • 📑 فاتورة A5 مدمجة، مع زر طباعة تجريبية ومثالين (منتجات وجملة ↔ خدمات وخصم).
-• يشمل الشعار الرسمي الديناميكي ودرج الإعدادات السريعة والتحديث التلقائي الصامت بوضع Standby.`;
+export const POS_RELEASE_NOTES = `• استوديو تصميم وهوية الفاتورة الاحترافي: 4 قوالب جاهزة (كلاسيكي رسمي • مودرن ملون • مينيمال فاخر • تجاري بارز) + 6 ألوان هوية ومنتقي لون مخصص + تحكم في إظهار التوقيعات والتفقيط والباركود.
+• إضافة لوجو المتجر على الفاتورة: رفع شعار متجرك واختيار مكانه (يمين / منتصف / يسار) وحجمه (صغير / متوسط / كبير) مع انعكاس لحظي على A4 و A5 والإيصال الحراري.
+• أزرار تكبير وتصغير (Zoom) وملء الشاشة داخل المعاينة الحية + استبدال القوائم المنسدلة التقليدية بأزرار زجاجية حديثة أنيقة.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74278337;
-  const portableFileSize = isLegacyWin ? 73676907 : 73947465;
+  const setupFileSize = isLegacyWin ? 74014934 : 74282034;
+  const portableFileSize = isLegacyWin ? 73676907 : 73951224;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — معاينة الفاتورة الحية في الإعدادات)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (معاينة الفاتورة الحية WYSIWYG في الإعدادات A4 / A5 / حراري ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — استوديو تصميم الفاتورة واللوجو)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (استوديو تصميم الفاتورة: 4 قوالب + لوجو المتجر + Zoom ✨)`;
 
   return NextResponse.json({
     success: true,
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ...(supportsSafeFastPatch
       ? {
           patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-          patchSize: 1242850,
+          patchSize: 1249891,
         }
       : {}),
     assetSize: setupFileSize,

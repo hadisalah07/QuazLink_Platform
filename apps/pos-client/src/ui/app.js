@@ -4462,6 +4462,22 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
   const etaEnabled = cfg.enable_eta_receipts !== 'false' && cfg.enable_eta_receipts !== false;
   const receiptFooter = escapeHtml(cfg.receipt_footer || 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق قانون حماية المستهلك');
 
+  // v1.4.11: Invoice Designer Studio options (Templates, Brand Color, Custom Logo, Extra Sections)
+  const invStyle = ['classic', 'modern', 'minimal', 'bold'].includes(cfg.invoice_style) ? cfg.invoice_style : 'classic';
+  const rawAccent = String(cfg.invoice_accent_color || '#0f172a').trim();
+  const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(rawAccent) ? rawAccent : '#0f172a';
+  const logoData = typeof cfg.invoice_logo_data === 'string' && cfg.invoice_logo_data.startsWith('data:image/') ? cfg.invoice_logo_data : '';
+  const logoPos = ['right', 'center', 'left'].includes(cfg.invoice_logo_position) ? cfg.invoice_logo_position : 'right';
+  const logoSizeKey = ['sm', 'md', 'lg'].includes(cfg.invoice_logo_size) ? cfg.invoice_logo_size : 'md';
+  const showSignatures = cfg.invoice_show_signatures !== 'false' && cfg.invoice_show_signatures !== false;
+  const showTafqeet = cfg.invoice_show_tafqeet !== 'false' && cfg.invoice_show_tafqeet !== false;
+  const showBarcode = cfg.invoice_show_barcode !== 'false' && cfg.invoice_show_barcode !== false;
+  const showPoweredBy = cfg.invoice_show_powered_by !== 'false' && cfg.invoice_show_powered_by !== false;
+
+  const logoPxA4 = logoSizeKey === 'sm' ? 42 : logoSizeKey === 'lg' ? 84 : 62;
+  const logoPxA5 = logoSizeKey === 'sm' ? 32 : logoSizeKey === 'lg' ? 62 : 46;
+  const logoPxThermal = logoSizeKey === 'sm' ? 34 : logoSizeKey === 'lg' ? 68 : 50;
+
   const custName = escapeHtml(contact?.name || invoice.contactName || 'عميل نقدي');
   const custPhone = escapeHtml(contact?.phone || invoice.contactPhone || '-');
   const custAddress = escapeHtml(contact?.address || '-');
@@ -4498,7 +4514,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
         <td style="text-align: center; font-weight: 700;">${index + 1}</td>
         <td>
           <div style="font-weight: 800; font-size: ${format === 'a5' ? '11px' : '12.5px'}; color: #0f172a;">${pName}${uLabel ? ` <span style="font-size:10px; font-weight:700; color:#0f766e; background:#ccfbf1; padding:1px 5px; border-radius:3px;">${uLabel}</span>` : ''}</div>
-          ${pBarcode ? `<span style="font-size: 10px; color: #64748b; font-family: monospace;">[${pBarcode}]</span>` : ''}
+          ${showBarcode && pBarcode ? `<span style="font-size: 10px; color: #64748b; font-family: monospace;">[${pBarcode}]</span>` : ''}
           ${sn ? `<div style="margin-top: 2px;"><span style="background: #e2e8f0; color: #1e293b; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-family: monospace; font-weight: 700;">S/N: ${sn}</span></div>` : ''}
         </td>
         <td style="text-align: center; font-weight: 800; font-family: monospace;">${qty}</td>
@@ -4509,6 +4525,8 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
   });
 
   if (format === 'thermal') {
+    const thermalLogoAlign = logoPos === 'left' ? 'flex-end' : logoPos === 'right' ? 'flex-start' : 'center';
+    const thermalHeaderBorder = invStyle === 'modern' || invStyle === 'bold' ? `border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px;` : '';
     // 80mm / 58mm POS Receipt Layout
     return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -4519,23 +4537,28 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
     @page { size: ${printerWidth} auto; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', Courier, monospace; }
     body { background: #fff; color: #000; direction: rtl; text-align: center; padding: ${is58 ? '6px 4px' : '8px 6px'}; font-size: ${is58 ? '10px' : '12px'}; line-height: 1.35; }
+    .thermal-logo-wrap { display: flex; justify-content: ${thermalLogoAlign}; margin-bottom: 5px; }
+    .thermal-logo-wrap img { max-height: ${logoPxThermal}px; max-width: 85%; object-fit: contain; }
     .store-name { font-size: ${is58 ? '13.5px' : '16px'}; font-weight: 900; margin-bottom: 2px; }
     .meta-line { font-size: ${is58 ? '9.5px' : '11px'}; margin-bottom: 2px; }
-    .divider { border-bottom: 1px dashed #000; margin: 6px 0; }
+    .divider { border-bottom: ${invStyle === 'bold' ? '2px solid #000' : '1px dashed #000'}; margin: 6px 0; }
     .table-thermal { width: 100%; border-collapse: collapse; font-size: ${is58 ? '9.5px' : '11px'}; text-align: right; }
-    .table-thermal th { border-bottom: 1px solid #000; padding: 3px 0; font-weight: 900; }
+    .table-thermal th { border-bottom: 1.5px solid #000; padding: 3px 0; font-weight: 900; }
     .table-thermal td { padding: 4px 0; vertical-align: top; }
     .total-row { display: flex; justify-content: space-between; font-size: ${is58 ? '10px' : '12px'}; margin: 3px 0; }
-    .final-row { font-size: ${is58 ? '12.5px' : '15px'}; font-weight: 900; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 0; margin: 5px 0; }
+    .final-row { font-size: ${is58 ? '12.5px' : '15px'}; font-weight: 900; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 0; margin: 5px 0; }
     .qr-box { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 8px 0; }
     .footer-note { font-size: ${is58 ? '9px' : '10px'}; margin-top: 6px; }
   </style>
 </head>
 <body>
-  <div class="store-name">${storeName}</div>
-  <div class="meta-line">${storeAddress}</div>
-  <div class="meta-line">هاتف: ${storePhone}</div>
-  ${taxNumber ? `<div class="meta-line">رقم ضريبي: ${taxNumber}${taxBranch ? ` • فرع: ${taxBranch}` : ''}</div>` : (taxBranch ? `<div class="meta-line">كود الفرع: ${taxBranch}</div>` : '')}
+  <div style="${thermalHeaderBorder}">
+    ${logoData ? `<div class="thermal-logo-wrap"><img src="${logoData}" alt="Logo" /></div>` : ''}
+    <div class="store-name">${storeName}</div>
+    <div class="meta-line">${storeAddress}</div>
+    <div class="meta-line">هاتف: ${storePhone}</div>
+    ${taxNumber ? `<div class="meta-line">رقم ضريبي: ${taxNumber}${taxBranch ? ` • فرع: ${taxBranch}` : ''}</div>` : (taxBranch ? `<div class="meta-line">كود الفرع: ${taxBranch}</div>` : '')}
+  </div>
   <div class="divider"></div>
   <div class="total-row"><span>رقم الفاتورة:</span><b>${invNumber}</b></div>
   <div class="total-row"><span>التاريخ:</span><span>${invDate}</span></div>
@@ -4556,6 +4579,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
           <td>
             <b>${escapeHtml(i.productName || i.product?.name || '')}</b>
             ${i.unitLabel ? `<br><small style="font-size:9px;">[${escapeHtml(i.unitLabel)}]</small>` : ''}
+            ${showBarcode && (i.productBarcode || i.product?.barcode) ? `<br><small style="font-size:8.5px;">#${escapeHtml(i.productBarcode || i.product?.barcode)}</small>` : ''}
             ${i.serialNumber ? `<br><small style="font-size:9px;">[S/N: ${escapeHtml(i.serialNumber)}]</small>` : ''}
           </td>
           <td style="text-align:center;">${i.quantity || 1}</td>
@@ -4574,12 +4598,12 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
   <div class="divider"></div>
   ${etaEnabled ? `<div class="qr-box">${qrSvg}<span style="font-size:8.5px; color:#333;">ETA TLV E-Receipt Verified</span></div>` : ''}
   <div class="footer-note">${receiptFooter}</div>
-  <div style="font-size:9px; color:#444; margin-top:4px;">Powered by QuazLink POS & ERP</div>
+  ${showPoweredBy ? `<div style="font-size:9px; color:#444; margin-top:4px;">Powered by QuazLink POS & ERP</div>` : ''}
 </body>
 </html>`;
   }
 
-  // A4 and A5 Professional Vector ERP Templates
+  // A4 and A5 Professional Vector ERP Templates (4 selectable design styles + Logo Placement + Brand Color)
   const isA4 = format === 'a4';
   const isA5 = format === 'a5';
   const pageMargin = isA4 ? '10mm' : '6mm';
@@ -4587,6 +4611,73 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
   const baseFontSize = isA4 ? '12px' : '10.5px';
   const titleSize = isA4 ? '20px' : '15px';
   const headerPadding = isA4 ? '16px' : '10px';
+  const logoH = isA4 ? logoPxA4 : logoPxA5;
+
+  const isModern = invStyle === 'modern';
+  const isMinimal = invStyle === 'minimal';
+  const isBold = invStyle === 'bold';
+
+  const wrapperCss = isMinimal
+    ? `width: 100%; border: none; border-radius: 0; padding: ${isA4 ? '8px' : '4px'}; background: #fff;`
+    : isModern
+    ? `width: 100%; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; padding: 0; background: #fff;`
+    : isBold
+    ? `width: 100%; border: 3px double ${accentColor}; border-radius: 4px; padding: ${headerPadding}; background: #fff;`
+    : `width: 100%; border: 1.5px solid ${accentColor}; border-radius: 6px; padding: ${headerPadding}; background: #fff;`;
+
+  const innerPadCss = isModern ? `padding: ${headerPadding};` : '';
+
+  const logoImgHtml = logoData
+    ? `<img src="${logoData}" alt="${storeName}" style="max-height:${logoH}px; max-width:${Math.round(logoH * 2.4)}px; object-fit:contain; border-radius:4px; ${isModern ? 'background:#ffffff; padding:3px;' : ''}" />`
+    : '';
+
+  const storeDetailsHtml = `
+    <div>
+      <div class="store-title">${!logoData ? '<span>⚡</span> ' : ''}${storeName}</div>
+      <div class="store-sub">${storeAddress} • هاتف: <b>${storePhone}</b></div>
+      <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber || '000-000-000'}</b>${taxBranch ? ` • فرع ETA: <b>${taxBranch}</b>` : ''}</div>
+    </div>
+  `;
+
+  const docBadgeHtml = `
+    <div class="doc-badge-box">
+      <div class="doc-badge-title">${isA4 ? 'فاتورة ضريبية رسمية' : 'فاتورة مبيعات معتمدة'}</div>
+      <span class="doc-badge-en">${isA4 ? 'OFFICIAL TAX INVOICE' : 'SALES INVOICE (A5)'}</span>
+    </div>
+  `;
+
+  let headerInnerHtml = '';
+  if (logoPos === 'center') {
+    headerInnerHtml = `
+      <div class="inv-header inv-header-centered">
+        ${logoImgHtml ? `<div style="margin-bottom:6px;">${logoImgHtml}</div>` : ''}
+        <div class="store-title" style="justify-content:center;">${!logoData ? '<span>⚡</span> ' : ''}${storeName}</div>
+        <div class="store-sub">${storeAddress} • هاتف: <b>${storePhone}</b></div>
+        <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber || '000-000-000'}</b>${taxBranch ? ` • فرع ETA: <b>${taxBranch}</b>` : ''}</div>
+        <div style="margin-top:8px;">${docBadgeHtml}</div>
+      </div>
+    `;
+  } else if (logoPos === 'left') {
+    headerInnerHtml = `
+      <div class="inv-header">
+        ${storeDetailsHtml}
+        <div style="display:flex; align-items:center; gap:12px;">
+          ${docBadgeHtml}
+          ${logoImgHtml}
+        </div>
+      </div>
+    `;
+  } else {
+    headerInnerHtml = `
+      <div class="inv-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          ${logoImgHtml}
+          ${storeDetailsHtml}
+        </div>
+        ${docBadgeHtml}
+      </div>
+    `;
+  }
 
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -4609,177 +4700,207 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
       print-color-adjust: exact;
     }
     @media print {
-      body {
-        padding: 0 !important;
-      }
+      body { padding: 0 !important; }
     }
-    .inv-wrapper { width: 100%; border: 1.5px solid #0f172a; border-radius: 6px; padding: ${headerPadding}; background: #fff; box-sizing: border-box; }
-    
+    .inv-wrapper { ${wrapperCss} box-sizing: border-box; }
+    .inv-body-pad { ${innerPadCss} }
+
     /* Header Section */
-    .inv-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 12px; }
-    .store-title { font-size: ${titleSize}; font-weight: 900; color: #0f172a; margin-bottom: 3px; display: flex; align-items: center; gap: 6px; }
-    .store-sub { font-size: ${isA4 ? '11px' : '9.5px'}; color: #475569; }
-    .doc-badge-box { text-align: left; }
-    .doc-badge-title { background: #0f172a; color: #ffffff; padding: 4px 14px; border-radius: 4px; font-weight: 900; font-size: ${isA4 ? '14px' : '12px'}; display: inline-block; }
-    .doc-badge-en { font-size: 9px; font-weight: 700; color: #94a3b8; display: block; margin-top: 2px; }
+    .inv-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      ${isModern
+        ? `background: ${accentColor}; color: #ffffff; padding: ${isA4 ? '18px 20px' : '12px 14px'}; margin-bottom: 0;`
+        : isMinimal
+        ? `border-bottom: 1.5px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 14px;`
+        : isBold
+        ? `background: #f1f5f9; border-bottom: 3px solid ${accentColor}; padding: 10px 12px; margin-bottom: 12px; border-radius: 4px;`
+        : `border-bottom: 2px solid ${accentColor}; padding-bottom: 12px; margin-bottom: 12px;`}
+    }
+    .inv-header-centered {
+      flex-direction: column;
+      text-align: center;
+      align-items: center;
+    }
+    .inv-header-centered .doc-badge-box { text-align: center; }
+    .store-title { font-size: ${titleSize}; font-weight: 900; color: ${isModern ? '#ffffff' : accentColor}; margin-bottom: 3px; display: flex; align-items: center; gap: 6px; }
+    .store-sub { font-size: ${isA4 ? '11px' : '9.5px'}; color: ${isModern ? 'rgba(255,255,255,0.88)' : '#475569'}; }
+    .doc-badge-box { text-align: left; flex-shrink: 0; }
+    .doc-badge-title {
+      background: ${isModern ? '#ffffff' : isMinimal ? 'transparent' : accentColor};
+      color: ${isModern ? accentColor : isMinimal ? accentColor : '#ffffff'};
+      ${isMinimal ? `border: 1.5px solid ${accentColor};` : ''}
+      padding: 4px 14px;
+      border-radius: ${isModern ? '999px' : '4px'};
+      font-weight: 900;
+      font-size: ${isA4 ? '14px' : '12px'};
+      display: inline-block;
+    }
+    .doc-badge-en { font-size: 9px; font-weight: 700; color: ${isModern ? 'rgba(255,255,255,0.8)' : '#94a3b8'}; display: block; margin-top: 2px; }
 
     /* Metadata Cards Grid */
     .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-    .meta-card { border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 10px; background: #f8fafc; font-size: ${isA4 ? '11.5px' : '10px'}; }
-    .meta-card-title { font-weight: 900; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 6px; font-size: ${isA4 ? '12px' : '10.5px'}; }
+    .meta-card {
+      border: ${isMinimal ? 'none' : isBold ? `1.5px solid ${accentColor}` : '1px solid #cbd5e1'};
+      ${isMinimal ? 'border-bottom: 1px solid #e2e8f0; border-radius: 0; background: transparent; padding: 6px 2px;' : `border-radius: ${isModern ? '8px' : '5px'}; padding: 8px 10px; background: #f8fafc;`}
+      font-size: ${isA4 ? '11.5px' : '10px'};
+    }
+    .meta-card-title { font-weight: 900; color: ${accentColor}; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 6px; font-size: ${isA4 ? '12px' : '10.5px'}; }
     .meta-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
     .meta-label { color: #64748b; font-weight: 600; }
     .meta-val { font-weight: 700; color: #0f172a; }
 
     /* Items Table */
     .items-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: ${isA4 ? '11.5px' : '10px'}; }
-    .items-table th { background: #0f172a; color: #ffffff; padding: 6px 8px; font-weight: 800; border: 1px solid #0f172a; }
-    .items-table td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: middle; }
-    .items-table tr:nth-child(even) { background: #f8fafc; }
+    .items-table th {
+      background: ${isMinimal ? '#f8fafc' : accentColor};
+      color: ${isMinimal ? accentColor : '#ffffff'};
+      padding: 6px 8px;
+      font-weight: 800;
+      border: ${isMinimal ? 'none' : `1px solid ${accentColor}`};
+      ${isMinimal ? `border-top: 2px solid ${accentColor}; border-bottom: 1.5px solid ${accentColor};` : ''}
+    }
+    .items-table td {
+      padding: 6px 8px;
+      border: ${isMinimal ? 'none' : '1px solid #cbd5e1'};
+      ${isMinimal ? 'border-bottom: 1px solid #e2e8f0;' : ''}
+      vertical-align: middle;
+    }
+    .items-table tr:nth-child(even) { background: ${isMinimal ? 'transparent' : '#f8fafc'}; }
 
     /* Summary & QR Section */
     .summary-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 12px; margin-bottom: 14px; align-items: start; }
-    .tafqeet-box { border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 10px; background: #f8fafc; margin-bottom: 8px; }
+    .tafqeet-box { border: 1px solid #cbd5e1; border-radius: ${isModern ? '8px' : '5px'}; padding: 8px 10px; background: #f8fafc; margin-bottom: 8px; }
     .tafqeet-label { font-size: 10px; font-weight: 800; color: #475569; display: block; margin-bottom: 2px; }
     .tafqeet-val { font-weight: 900; color: #047857; font-size: ${isA4 ? '12px' : '10.5px'}; }
-    
+
     .financial-table { width: 100%; border-collapse: collapse; font-size: ${isA4 ? '11.5px' : '10px'}; }
-    .financial-table td { padding: 4px 8px; border: 1px solid #cbd5e1; }
+    .financial-table td { padding: 5px 8px; border: ${isMinimal ? 'none' : '1px solid #cbd5e1'}; ${isMinimal ? 'border-bottom: 1px solid #e2e8f0;' : ''} }
     .financial-table td.val { text-align: left; font-family: monospace; font-weight: 800; }
-    .financial-table tr.highlight td { background: #0f172a; color: #ffffff; font-size: ${isA4 ? '13px' : '11.5px'}; font-weight: 900; }
-    .financial-table tr.highlight td.val { color: #34d399; }
+    .financial-table tr.highlight td { background: ${accentColor}; color: #ffffff; font-size: ${isA4 ? '13px' : '11.5px'}; font-weight: 900; }
+    .financial-table tr.highlight td.val { color: #fde68a; }
 
     /* Footer & Signatures */
-    .legal-note { font-size: ${isA4 ? '10px' : '8.5px'}; color: #475569; line-height: 1.5; border-top: 1px dashed #cbd5e1; padding-top: 6px; margin-bottom: 12px; }
+    .legal-note { font-size: ${isA4 ? '10px' : '8.5px'}; color: #475569; line-height: 1.5; border-top: 1px dashed #cbd5e1; padding-top: 6px; margin-bottom: 10px; }
     .signatures-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; text-align: center; font-size: ${isA4 ? '11px' : '9.5px'}; }
-    .sig-box { border: 1px dashed #94a3b8; border-radius: 4px; padding: 8px; min-height: ${isA4 ? '65px' : '48px'}; display: flex; flex-direction: column; justify-content: space-between; }
+    .sig-box { border: 1px dashed #94a3b8; border-radius: 4px; padding: 8px; min-height: ${isA4 ? '62px' : '46px'}; display: flex; flex-direction: column; justify-content: space-between; }
     .sig-title { font-weight: 800; color: #334155; }
     .sig-line { border-bottom: 1px dotted #94a3b8; width: 70%; margin: 0 auto; }
+    .powered-footer { text-align: center; font-size: 9px; color: #94a3b8; margin-top: 8px; }
   </style>
 </head>
 <body>
   <div class="inv-wrapper">
-    <!-- Header -->
-    <div class="inv-header">
-      <div>
-        <div class="store-title">
-          <span>⚡</span> ${storeName}
+    ${headerInnerHtml}
+    <div class="inv-body-pad">
+      <!-- Metadata Grid -->
+      <div class="meta-grid">
+        <div class="meta-card">
+          <div class="meta-card-title">بيانات الفاتورة (Invoice Details):</div>
+          <div class="meta-row"><span class="meta-label">رقم الفاتورة:</span><span class="meta-val" style="font-family:monospace; color:${accentColor};">${invNumber}</span></div>
+          <div class="meta-row"><span class="meta-label">تاريخ الإصدار:</span><span class="meta-val">${invDate}</span></div>
+          <div class="meta-row"><span class="meta-label">طريقة السداد:</span><span class="meta-val">${methodStr}</span></div>
+          <div class="meta-row"><span class="meta-label">نقطة البيع:</span><span class="meta-val">كاشير رئيسي (POS01)</span></div>
         </div>
-        <div class="store-sub">${storeAddress} • هاتف: <b>${storePhone}</b></div>
-        <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber || '000-000-000'}</b>${taxBranch ? ` • فرع ETA: <b>${taxBranch}</b>` : ''}</div>
-      </div>
-      <div class="doc-badge-box">
-        <div class="doc-badge-title">${isA4 ? 'فاتورة ضريبية رسمية' : 'فاتورة مبيعات معتمدة'}</div>
-        <span class="doc-badge-en">${isA4 ? 'OFFICIAL TAX INVOICE' : 'SALES INVOICE (A5)'}</span>
-      </div>
-    </div>
-
-    <!-- Metadata Grid -->
-    <div class="meta-grid">
-      <!-- Invoice Details Card -->
-      <div class="meta-card">
-        <div class="meta-card-title">بيانات الفاتورة (Invoice Details):</div>
-        <div class="meta-row"><span class="meta-label">رقم الفاتورة:</span><span class="meta-val" style="font-family:monospace; color:#2563eb;">${invNumber}</span></div>
-        <div class="meta-row"><span class="meta-label">تاريخ الإصدار:</span><span class="meta-val">${invDate}</span></div>
-        <div class="meta-row"><span class="meta-label">طريقة السداد:</span><span class="meta-val">${methodStr}</span></div>
-        <div class="meta-row"><span class="meta-label">نقطة البيع:</span><span class="meta-val">كاشير رئيسي (POS01)</span></div>
-      </div>
-
-      <!-- Customer Details Card -->
-      <div class="meta-card">
-        <div class="meta-card-title">بيانات العميل / المنشأة (Customer):</div>
-        <div class="meta-row"><span class="meta-label">الاسم:</span><span class="meta-val">${custName}</span></div>
-        <div class="meta-row"><span class="meta-label">رقم الهاتف:</span><span class="meta-val" style="font-family:monospace;">${custPhone}</span></div>
-        <div class="meta-row"><span class="meta-label">العنوان:</span><span class="meta-val">${custAddress}</span></div>
-        ${custTaxId && custTaxId !== '-' ? `<div class="meta-row"><span class="meta-label">رقم التسجيل الضريبي:</span><span class="meta-val">${custTaxId}</span></div>` : ''}
-      </div>
-    </div>
-
-    <!-- Items Table -->
-    <table class="items-table">
-      <thead>
-        <tr>
-          <th style="width: 35px; text-align: center;">م</th>
-          <th>بيان الصنف والوصف (Description & Serials)</th>
-          <th style="width: 50px; text-align: center;">الكمية</th>
-          <th style="width: 85px; text-align: left;">سعر الوحدة</th>
-          <th style="width: 95px; text-align: left;">الإجمالي (${currency})</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${itemsHtml}
-      </tbody>
-    </table>
-
-    <!-- Financial Breakdown & Verification -->
-    <div class="summary-grid">
-      <div>
-        <div class="tafqeet-box">
-          <span class="tafqeet-label">المبلغ الإجمالي كتابةً (Tafqeet):</span>
-          <span class="tafqeet-val">${tafqeetText}</span>
+        <div class="meta-card">
+          <div class="meta-card-title">بيانات العميل / المنشأة (Customer):</div>
+          <div class="meta-row"><span class="meta-label">الاسم:</span><span class="meta-val">${custName}</span></div>
+          <div class="meta-row"><span class="meta-label">رقم الهاتف:</span><span class="meta-val" style="font-family:monospace;">${custPhone}</span></div>
+          <div class="meta-row"><span class="meta-label">العنوان:</span><span class="meta-val">${custAddress}</span></div>
+          ${custTaxId && custTaxId !== '-' ? `<div class="meta-row"><span class="meta-label">رقم التسجيل الضريبي:</span><span class="meta-val">${custTaxId}</span></div>` : ''}
         </div>
-        ${etaEnabled ? `<div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
-          <div>${qrSvg}</div>
-          <div style="font-size: ${isA4 ? '10px' : '8.5px'}; color: #64748b; line-height: 1.4;">
-            <b>رمز التحقق الإلكتروني المعتمد ETA TLV QR:</b><br>
-            معتمد طبقاً لمنظومة الإيصال والفاتورة الإلكترونية لمصلحة الضرائب المصرية.<br>
-            مسجل بالنظام المحلي برقم: <b style="font-family:monospace; color:#0f172a;">${invNumber}</b>
-          </div>
-        </div>` : `<div style="font-size: ${isA4 ? '10px' : '8.5px'}; color: #64748b; margin-top: 6px; padding: 6px 8px; border: 1px dashed #cbd5e1; border-radius: 4px;">فاتورة تجارية صادرة عبر نظام QuazLink POS & ERP — رقم مرجعي: <b style="font-family:monospace; color:#0f172a;">${invNumber}</b></div>`}
       </div>
 
-      <!-- Totals Table -->
-      <div>
-        <table class="financial-table">
+      <!-- Items Table -->
+      <table class="items-table">
+        <thead>
           <tr>
-            <td>المجموع قبل الخصم:</td>
-            <td class="val">${subtotal} ${currency}</td>
+            <th style="width: 35px; text-align: center;">م</th>
+            <th>بيان الصنف والوصف (Description & Serials)</th>
+            <th style="width: 50px; text-align: center;">الكمية</th>
+            <th style="width: 85px; text-align: left;">سعر الوحدة</th>
+            <th style="width: 95px; text-align: left;">الإجمالي (${currency})</th>
           </tr>
-          ${Number(discount) > 0 ? `
-          <tr>
-            <td>الخصم التجاري الممنوح:</td>
-            <td class="val" style="color:#d97706;">-${discount} ${currency}</td>
-          </tr>` : ''}
-          ${Number(vat) > 0 ? `
-          <tr>
-            <td>ضريبة القيمة المضافة (14% VAT):</td>
-            <td class="val">+${vat} ${currency}</td>
-          </tr>` : ''}
-          <tr class="highlight">
-            <td>الصافي النهائي المستحق:</td>
-            <td class="val">${finalAmount} ${currency}</td>
-          </tr>
-          <tr>
-            <td>المبلغ المدفوع:</td>
-            <td class="val">${paidAmount} ${currency}</td>
-          </tr>
-          <tr>
-            <td>المتبقي / الرصيد:</td>
-            <td class="val">${remaining} ${currency}</td>
-          </tr>
-        </table>
-      </div>
-    </div>
+        </thead>
+        <tbody>
+          ${itemsHtml}
+        </tbody>
+      </table>
 
-    <!-- Legal & Terms Footer -->
-    <div class="legal-note">
-      💡 <b>شروط وسياسة الاستبدال والاسترجاع:</b> ${receiptFooter}
-    </div>
+      <!-- Financial Breakdown & Verification -->
+      <div class="summary-grid">
+        <div>
+          ${showTafqeet ? `<div class="tafqeet-box">
+            <span class="tafqeet-label">المبلغ الإجمالي كتابةً (Tafqeet):</span>
+            <span class="tafqeet-val">${tafqeetText}</span>
+          </div>` : ''}
+          ${etaEnabled ? `<div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
+            <div>${qrSvg}</div>
+            <div style="font-size: ${isA4 ? '10px' : '8.5px'}; color: #64748b; line-height: 1.4;">
+              <b>رمز التحقق الإلكتروني المعتمد ETA TLV QR:</b><br>
+              معتمد طبقاً لمنظومة الإيصال والفاتورة الإلكترونية لمصلحة الضرائب المصرية.<br>
+              مسجل بالنظام المحلي برقم: <b style="font-family:monospace; color:#0f172a;">${invNumber}</b>
+            </div>
+          </div>` : `<div style="font-size: ${isA4 ? '10px' : '8.5px'}; color: #64748b; margin-top: 6px; padding: 6px 8px; border: 1px dashed #cbd5e1; border-radius: 4px;">فاتورة تجارية صادرة عبر نظام ${storeName} — رقم مرجعي: <b style="font-family:monospace; color:#0f172a;">${invNumber}</b></div>`}
+        </div>
 
-    <!-- Signatures -->
-    <div class="signatures-row">
-      <div class="sig-box">
-        <span class="sig-title">توقيع المستلم (العميل)</span>
-        <div class="sig-line"></div>
+        <!-- Totals Table -->
+        <div>
+          <table class="financial-table">
+            <tr>
+              <td>المجموع قبل الخصم:</td>
+              <td class="val">${subtotal} ${currency}</td>
+            </tr>
+            ${Number(discount) > 0 ? `
+            <tr>
+              <td>الخصم التجاري الممنوح:</td>
+              <td class="val" style="color:#d97706;">-${discount} ${currency}</td>
+            </tr>` : ''}
+            ${Number(vat) > 0 ? `
+            <tr>
+              <td>ضريبة القيمة المضافة (14% VAT):</td>
+              <td class="val">+${vat} ${currency}</td>
+            </tr>` : ''}
+            <tr class="highlight">
+              <td>الصافي النهائي المستحق:</td>
+              <td class="val">${finalAmount} ${currency}</td>
+            </tr>
+            <tr>
+              <td>المبلغ المدفوع:</td>
+              <td class="val">${paidAmount} ${currency}</td>
+            </tr>
+            <tr>
+              <td>المتبقي / الرصيد:</td>
+              <td class="val">${remaining} ${currency}</td>
+            </tr>
+          </table>
+        </div>
       </div>
-      <div class="sig-box">
-        <span class="sig-title">توقيع المحاسب / الكاشير</span>
-        <div class="sig-line"></div>
+
+      <!-- Legal & Terms Footer -->
+      <div class="legal-note">
+        💡 <b>شروط وسياسة الاستبدال والاسترجاع:</b> ${receiptFooter}
       </div>
-      <div class="sig-box">
-        <span class="sig-title">ختم واعتماد المنشأة الرسمي</span>
-        <div class="sig-line"></div>
-      </div>
+
+      ${showSignatures ? `<!-- Signatures -->
+      <div class="signatures-row">
+        <div class="sig-box">
+          <span class="sig-title">توقيع المستلم (العميل)</span>
+          <div class="sig-line"></div>
+        </div>
+        <div class="sig-box">
+          <span class="sig-title">توقيع المحاسب / الكاشير</span>
+          <div class="sig-line"></div>
+        </div>
+        <div class="sig-box">
+          <span class="sig-title">ختم واعتماد المنشأة الرسمي</span>
+          <div class="sig-line"></div>
+        </div>
+      </div>` : ''}
+
+      ${showPoweredBy ? `<div class="powered-footer">Powered by QuazLink POS & ERP</div>` : ''}
     </div>
   </div>
 </body>
@@ -5109,14 +5230,6 @@ function syncDefaultFormatDropdown() {
 
   if (!select) return;
 
-  const optThermal = select.querySelector('option[value="thermal"]');
-  const optA4 = select.querySelector('option[value="a4"]');
-  const optA5 = select.querySelector('option[value="a5"]');
-
-  if (optThermal) optThermal.disabled = !thermalChecked;
-  if (optA4) optA4.disabled = !a4Checked;
-  if (optA5) optA5.disabled = !a5Checked;
-
   // If currently selected format is disabled, automatically fallback to first available
   if (select.value === 'thermal' && !thermalChecked) {
     select.value = a4Checked ? 'a4' : 'a5';
@@ -5124,6 +5237,17 @@ function syncDefaultFormatDropdown() {
     select.value = thermalChecked ? 'thermal' : 'a5';
   } else if (select.value === 'a5' && !a5Checked) {
     select.value = thermalChecked ? 'thermal' : 'a4';
+  }
+
+  // Sync sleek segmented UI buttons
+  const seg = document.getElementById('segDefaultPrintFormat');
+  if (seg) {
+    seg.querySelectorAll('.sleek-seg-btn').forEach((btn) => {
+      const v = btn.getAttribute('data-val');
+      btn.classList.toggle('active', v === select.value);
+      const isOff = (v === 'thermal' && !thermalChecked) || (v === 'a4' && !a4Checked) || (v === 'a5' && !a5Checked);
+      btn.style.opacity = isOff ? '0.45' : '1';
+    });
   }
 }
 
@@ -6677,10 +6801,44 @@ async function loadStoreAndTaxSettings() {
     if (togglePrintA4) togglePrintA4.checked = s?.print_format_a4 !== 'false';
     if (togglePrintA5) togglePrintA5.checked = s?.print_format_a5 !== 'false';
     if (selectDefaultPrint) selectDefaultPrint.value = s?.default_print_format || 'thermal';
+
+    // v1.4.11: Sync Sleek Segmented Controls & Invoice Designer Studio State
+    syncSegmentedGroup('segPrinterWidth', s?.printer_width || '80mm');
+    const styleVal = s?.invoice_style || 'classic';
+    const accentVal = s?.invoice_accent_color || '#0f172a';
+    const logoPosVal = s?.invoice_logo_position || 'right';
+    const logoSizeVal = s?.invoice_logo_size || 'md';
+    liveInvoiceLogoData = s?.invoice_logo_data || '';
+
+    const elStyle = document.getElementById('setting_invoice_style');
+    const elAccent = document.getElementById('setting_invoice_accent_color');
+    const elLogoPos = document.getElementById('setting_invoice_logo_position');
+    const elLogoSize = document.getElementById('setting_invoice_logo_size');
+    const elShowSig = document.getElementById('setting_invoice_show_signatures');
+    const elShowTaf = document.getElementById('setting_invoice_show_tafqeet');
+    const elShowBar = document.getElementById('setting_invoice_show_barcode');
+    const elShowPow = document.getElementById('setting_invoice_show_powered_by');
+
+    if (elStyle) elStyle.value = styleVal;
+    if (elAccent) elAccent.value = accentVal;
+    if (elLogoPos) elLogoPos.value = logoPosVal;
+    if (elLogoSize) elLogoSize.value = logoSizeVal;
+    if (elShowSig) elShowSig.checked = s?.invoice_show_signatures !== 'false';
+    if (elShowTaf) elShowTaf.checked = s?.invoice_show_tafqeet !== 'false';
+    if (elShowBar) elShowBar.checked = s?.invoice_show_barcode !== 'false';
+    if (elShowPow) elShowPow.checked = s?.invoice_show_powered_by !== 'false';
+
+    syncInvoiceStyleCards(styleVal);
+    syncAccentSwatches(accentVal);
+    syncSegmentedGroup('segLogoPosition', logoPosVal);
+    syncSegmentedGroup('segLogoSize', logoSizeVal);
+    updateLogoThumbPreview();
+
     syncDefaultFormatDropdown();
     applyPrintFormatVisibility();
     updateCashierPrintFormatUI();
     storePreviewFormat = s?.default_print_format || 'thermal';
+    storePreviewZoomOverride = null;
     renderStoreLivePreview();
   } catch (e) {
     console.error('Error loading store & tax settings:', e);
@@ -6730,6 +6888,15 @@ async function saveStoreSettings() {
     print_format_a4: printA4,
     print_format_a5: printA5,
     default_print_format: defaultFormat,
+    invoice_style: document.getElementById('setting_invoice_style')?.value || 'classic',
+    invoice_accent_color: document.getElementById('setting_invoice_accent_color')?.value || '#0f172a',
+    invoice_logo_data: liveInvoiceLogoData || '',
+    invoice_logo_position: document.getElementById('setting_invoice_logo_position')?.value || 'right',
+    invoice_logo_size: document.getElementById('setting_invoice_logo_size')?.value || 'md',
+    invoice_show_signatures: document.getElementById('setting_invoice_show_signatures')?.checked ? 'true' : 'false',
+    invoice_show_tafqeet: document.getElementById('setting_invoice_show_tafqeet')?.checked ? 'true' : 'false',
+    invoice_show_barcode: document.getElementById('setting_invoice_show_barcode')?.checked ? 'true' : 'false',
+    invoice_show_powered_by: document.getElementById('setting_invoice_show_powered_by')?.checked ? 'true' : 'false',
   };
 
   const profilePayload = {
@@ -6770,12 +6937,175 @@ async function saveStoreSettings() {
 }
 
 // -------------------------------------------------------------
-// v1.4.10: Real-Time Live Invoice Preview Studio (Settings → Store)
+// v1.4.11: Pro Invoice Designer Studio + Live Zoom Preview (Settings → Store)
 // -------------------------------------------------------------
 let storePreviewFormat = 'thermal';
 let storePreviewSampleMode = 'products';
+let storePreviewZoomOverride = null; // null = Auto-Fit, number = manual zoom factor (0.4 to 1.8)
+let storePreviewLastAutoScale = 1;
+let liveInvoiceLogoData = '';
 let storeLivePreviewDebounce = null;
 let storePreviewResizeObserver = null;
+
+function syncSegmentedGroup(containerId, activeVal) {
+  const grp = document.getElementById(containerId);
+  if (!grp) return;
+  grp.querySelectorAll('.sleek-seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-val') === activeVal);
+  });
+}
+
+function syncInvoiceStyleCards(styleVal) {
+  const grp = document.getElementById('invoiceStyleSelector');
+  if (!grp) return;
+  grp.querySelectorAll('.invoice-style-card').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-style') === styleVal);
+  });
+}
+
+function syncAccentSwatches(hex) {
+  const norm = String(hex || '#0f172a').toLowerCase();
+  const grp = document.getElementById('invoiceAccentSwatches');
+  if (grp) {
+    grp.querySelectorAll('.accent-swatch').forEach((btn) => {
+      btn.classList.toggle('active', String(btn.getAttribute('data-color') || '').toLowerCase() === norm);
+    });
+  }
+  const picker = document.getElementById('setting_invoice_accent_color');
+  if (picker && /^#[0-9a-f]{6}$/i.test(norm)) {
+    picker.value = norm;
+  }
+}
+
+function updateLogoThumbPreview() {
+  const box = document.getElementById('storeLogoThumbBox');
+  const rmBtn = document.getElementById('btnRemoveInvoiceLogo');
+  if (box) {
+    if (liveInvoiceLogoData) {
+      box.innerHTML = `<img src="${liveInvoiceLogoData}" alt="Store Logo" />`;
+    } else {
+      box.innerHTML = `<span class="logo-thumb-placeholder">🖼️</span>`;
+    }
+  }
+  if (rmBtn) {
+    rmBtn.style.display = liveInvoiceLogoData ? 'inline-flex' : 'none';
+  }
+}
+
+function selectPrinterWidth(widthVal) {
+  const input = document.getElementById('setting_printer_width');
+  if (input) input.value = widthVal;
+  syncSegmentedGroup('segPrinterWidth', widthVal);
+  onStorePrinterWidthChanged();
+}
+
+function selectDefaultPrintFormat(fmt) {
+  const input = document.getElementById('setting_default_print_format');
+  if (input) input.value = fmt;
+  onDefaultPrintFormatChanged();
+  syncDefaultFormatDropdown();
+}
+
+function selectInvoiceStyle(styleVal) {
+  const input = document.getElementById('setting_invoice_style');
+  if (input) input.value = styleVal;
+  syncInvoiceStyleCards(styleVal);
+  renderStoreLivePreview();
+}
+
+function selectInvoiceAccentColor(hex, fromPicker = false) {
+  const picker = document.getElementById('setting_invoice_accent_color');
+  if (picker && !fromPicker) picker.value = hex;
+  syncAccentSwatches(hex);
+  scheduleStoreLivePreview();
+}
+
+function selectLogoPosition(pos) {
+  const input = document.getElementById('setting_invoice_logo_position');
+  if (input) input.value = pos;
+  syncSegmentedGroup('segLogoPosition', pos);
+  renderStoreLivePreview();
+}
+
+function selectLogoSize(sz) {
+  const input = document.getElementById('setting_invoice_logo_size');
+  if (input) input.value = sz;
+  syncSegmentedGroup('segLogoSize', sz);
+  renderStoreLivePreview();
+}
+
+function handleInvoiceLogoUpload(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    showToast('⚠️ يرجى اختيار ملف صورة صالح (PNG / JPG / WebP)', 'warning');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 320;
+        let w = img.width || maxDim;
+        let h = img.height || maxDim;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        liveInvoiceLogoData = canvas.toDataURL('image/png');
+        updateLogoThumbPreview();
+        renderStoreLivePreview();
+        showToast('✅ تم تحميل شعار المتجر — اضغط "حفظ" لتثبيته على جميع الفواتير.', 'success');
+      } catch (err) {
+        showToast('تعذر معالجة صورة الشعار', 'error');
+      }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+function removeInvoiceLogo() {
+  liveInvoiceLogoData = '';
+  updateLogoThumbPreview();
+  renderStoreLivePreview();
+  showToast('تم إزالة اللوجو من المعاينة (اضغط حفظ للتأكيد).', 'info');
+}
+
+function adjustStorePreviewZoom(delta) {
+  const current = storePreviewZoomOverride !== null ? storePreviewZoomOverride : storePreviewLastAutoScale;
+  storePreviewZoomOverride = Math.max(0.35, Math.min(1.8, Math.round((current + delta) * 100) / 100));
+  renderStoreLivePreview();
+}
+
+function resetStorePreviewZoom() {
+  storePreviewZoomOverride = null;
+  renderStoreLivePreview();
+}
+
+function openStorePreviewFullscreen() {
+  const liveCfg = getLiveStoreFormSettings();
+  const sample = getStorePreviewSampleData();
+  const html = generateInvoiceHtml(sample.invoice, sample.items, sample.contact, storePreviewFormat, liveCfg);
+  const w = window.open('', '_blank', 'width=940,height=980');
+  if (!w) {
+    showToast('⚠️ تعذر فتح نافذة المعاينة المكبرة', 'warning');
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+}
 
 function getLiveStoreFormSettings() {
   const sName = document.getElementById('setting_store_name')?.value?.trim();
@@ -6798,6 +7128,15 @@ function getLiveStoreFormSettings() {
     receipt_footer: sFooter || appSettingsCache.receipt_footer || 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفقاً لقانون حماية المستهلك',
     printer_width: sWidth,
     enable_eta_receipts: sEta ? (sEta.checked ? 'true' : 'false') : 'true',
+    invoice_style: document.getElementById('setting_invoice_style')?.value || 'classic',
+    invoice_accent_color: document.getElementById('setting_invoice_accent_color')?.value || '#0f172a',
+    invoice_logo_data: liveInvoiceLogoData || '',
+    invoice_logo_position: document.getElementById('setting_invoice_logo_position')?.value || 'right',
+    invoice_logo_size: document.getElementById('setting_invoice_logo_size')?.value || 'md',
+    invoice_show_signatures: document.getElementById('setting_invoice_show_signatures')?.checked !== false ? 'true' : 'false',
+    invoice_show_tafqeet: document.getElementById('setting_invoice_show_tafqeet')?.checked !== false ? 'true' : 'false',
+    invoice_show_barcode: document.getElementById('setting_invoice_show_barcode')?.checked !== false ? 'true' : 'false',
+    invoice_show_powered_by: document.getElementById('setting_invoice_show_powered_by')?.checked !== false ? 'true' : 'false',
   };
 }
 
@@ -6960,14 +7299,28 @@ function renderStoreLivePreview() {
       : (is58 ? 235 : 320);
 
   const availW = Math.max((stage.clientWidth || 400) - 28, 220);
-  const scale = Math.min(1, availW / baseW);
+  const autoScale = Math.min(1, availW / baseW);
+  storePreviewLastAutoScale = autoScale;
+  const scale = storePreviewZoomOverride !== null ? storePreviewZoomOverride : autoScale;
+  const isManualZoomed = storePreviewZoomOverride !== null && baseW * scale > availW;
+  stage.classList.toggle('zoomed-mode', isManualZoomed);
+
+  const zoomPctEl = document.getElementById('storePreviewZoomPct');
+  if (zoomPctEl) {
+    zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
+  }
+
   const initialH = storePreviewFormat === 'a4' ? 980 : storePreviewFormat === 'a5' ? 720 : 520;
 
   host.style.width = `${Math.ceil(baseW * scale)}px`;
   host.style.height = `${Math.ceil(initialH * scale)}px`;
 
+  const paperTransform = isManualZoomed
+    ? `transform: scale(${scale}); transform-origin: top left; left: 0;`
+    : `left: 50%; transform: translateX(-50%) scale(${scale}); transform-origin: top center;`;
+
   host.innerHTML = `
-    <div class="store-preview-paper-frame paper-${storePreviewFormat}" id="storePreviewPaperFrame" style="position:absolute; top:0; left:50%; transform:translateX(-50%) scale(${scale}); transform-origin:top center; width:${baseW}px;">
+    <div class="store-preview-paper-frame paper-${storePreviewFormat}" id="storePreviewPaperFrame" style="position:absolute; top:0; ${paperTransform} width:${baseW}px;">
       <iframe id="storeLivePreviewIframe" srcdoc="${html.replace(/"/g, '&quot;')}" style="width:${baseW}px; height:${initialH}px; border:none; display:block; background:#fff;" scrolling="no"></iframe>
     </div>
   `;
