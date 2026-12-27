@@ -38,8 +38,10 @@ import {
   Key,
 } from "lucide-react";
 import {
+  getMe,
   getPosLiveMonitor,
   createPosBranch,
+  type AuthUser,
   type PosLiveMonitorResponse,
   type PosRecentSaleItem,
   type PosActiveShiftItem,
@@ -50,6 +52,8 @@ import {
 
 export default function PosOwnerMonitorPage() {
   const [isAr, setIsAr] = React.useState(true);
+  const [authStatus, setAuthStatus] = React.useState<"checking" | "unauthenticated" | "forbidden" | "authorized">("checking");
+  const [currentUser, setCurrentUser] = React.useState<AuthUser | null>(null);
   const [selectedBranch, setSelectedBranch] = React.useState<string>("all");
   const [loading, setLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -72,36 +76,72 @@ export default function PosOwnerMonitorPage() {
   const [branchSuccessMsg, setBranchSuccessMsg] = React.useState<string | null>(null);
   const [branchErrorMsg, setBranchErrorMsg] = React.useState<string | null>(null);
 
-  // Fetch Live Data
+  // Strict Enterprise Cloud Authorization Gate
+  React.useEffect(() => {
+    let active = true;
+    getMe()
+      .then((user) => {
+        if (!active) return;
+        if (!user) {
+          setAuthStatus("unauthenticated");
+          setLoading(false);
+          return;
+        }
+        setCurrentUser(user);
+        const isAdmin = user.role === "admin" || user.email.toLowerCase() === "hadisalah07@gmail.com";
+        if (user.hasEnterpriseCloud || isAdmin) {
+          setAuthStatus("authorized");
+        } else {
+          setAuthStatus("forbidden");
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthStatus("unauthenticated");
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch Live Data (ONLY when authorized)
   const fetchData = React.useCallback(async (silent = false) => {
+    if (authStatus !== "authorized") return;
     if (!silent) setIsRefreshing(true);
     try {
       const data = await getPosLiveMonitor(selectedBranch);
       setMonitorData(data);
       setLastUpdated(new Date());
-    } catch (e) {
-      console.warn("Failed to fetch live monitor, using mock demo state", e);
-      // Fallback demo data to ensure pristine presentation
-      setMonitorData(getMockMonitorData(selectedBranch));
-      setLastUpdated(new Date());
+    } catch (e: any) {
+      const msg = String(e?.message || "");
+      if (msg.includes("ENTERPRISE_CLOUD_REQUIRED") || msg.includes("403")) {
+        setAuthStatus("forbidden");
+      } else if (msg.includes("AUTH_REQUIRED") || msg.includes("401")) {
+        setAuthStatus("unauthenticated");
+      }
+      console.warn("Failed to fetch live monitor:", e);
     } finally {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [selectedBranch]);
+  }, [selectedBranch, authStatus]);
 
   // Initial fetch and auto-refresh loop (every 5 seconds)
   React.useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (authStatus === "authorized") {
+      fetchData();
+    }
+  }, [fetchData, authStatus]);
 
   React.useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || authStatus !== "authorized") return;
     const interval = setInterval(() => {
       fetchData(true);
     }, 5000);
     return () => clearInterval(interval);
-  }, [autoRefresh, fetchData]);
+  }, [autoRefresh, fetchData, authStatus]);
 
   // Add & Link New Branch to Enterprise Account
   const handleAddBranch = async (e: React.FormEvent) => {
@@ -207,6 +247,78 @@ export default function PosOwnerMonitorPage() {
   const currentBranchName = selectedBranch === "all"
     ? (isAr ? "🏢 جميع الفروع (HQ Global)" : "🏢 All Branches (HQ Global)")
     : branches.find(b => b.branchCode === selectedBranch)?.name || selectedBranch;
+
+  // Strict Enterprise Cloud Access Gate: NEVER reveal monitor UI to public or non-Enterprise users
+  if (authStatus === "checking") {
+    return (
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#070A12] text-slate-100 flex flex-col items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center animate-pulse">
+            <Activity className="w-6 h-6 text-emerald-400" />
+          </div>
+          <p className="text-sm text-slate-400 font-medium">
+            {isAr ? "جاري التحقق من صلاحية اشتراك Enterprise Cloud..." : "Verifying Enterprise Cloud subscription..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === "unauthenticated" || authStatus === "forbidden") {
+    return (
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-screen bg-[#070A12] text-slate-100 flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-3xl bg-slate-900/80 backdrop-blur-2xl border border-emerald-500/30 p-8 text-center shadow-2xl space-y-5">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/40 flex items-center justify-center">
+            <ShieldCheck className="w-8 h-8 text-emerald-400" />
+          </div>
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
+              {isAr ? "🔒 حصرياً لمشتركي Enterprise Cloud" : "🔒 Enterprise Cloud Exclusive"}
+            </span>
+            <h1 className="text-xl font-extrabold text-white">
+              {authStatus === "unauthenticated"
+                ? (isAr ? "يرجى تسجيل الدخول أولاً" : "Sign In Required")
+                : (isAr ? "ميزة مخصصة لباقة Enterprise Cloud" : "Enterprise Cloud Subscription Required")}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+              {authStatus === "unauthenticated"
+                ? (isAr
+                    ? "برج المراقبة الحية للمبيعات والفروع متاح حصرياً لحسابات مشتركي باقة Enterprise Cloud. سجّل الدخول بحسابك للتحقق من الاشتراك."
+                    : "The Live POS Monitor is exclusively available to Enterprise Cloud subscribers. Please sign in to verify your subscription.")
+                : (isAr
+                    ? `حسابك (${currentUser?.email || ""}) غير مشترك حالياً في باقة Enterprise Cloud. قم بالترقية لتفعيل المراقبة الحية والمزامنة السحابية لجميع فروعك.`
+                    : `Your account (${currentUser?.email || ""}) does not currently have an active Enterprise Cloud subscription. Upgrade to unlock live multi-branch monitoring.`)}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            {authStatus === "unauthenticated" ? (
+              <Link
+                href="/login"
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-black font-bold text-sm hover:from-emerald-400 hover:to-cyan-400 transition-all"
+              >
+                {isAr ? "تسجيل الدخول" : "Sign In"}
+              </Link>
+            ) : (
+              <Link
+                href="/pricing"
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-black font-bold text-sm hover:from-emerald-400 hover:to-cyan-400 transition-all"
+              >
+                {isAr ? "💎 الترقية إلى Enterprise Cloud" : "💎 Upgrade to Enterprise Cloud"}
+              </Link>
+            )}
+            <Link
+              href={authStatus === "unauthenticated" ? "/pos" : "/dashboard"}
+              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-semibold text-sm transition-all"
+            >
+              {authStatus === "unauthenticated"
+                ? (isAr ? "العودة لصفحة البرنامج" : "Back to POS")
+                : (isAr ? "العودة للوحة التحكم" : "Back to Dashboard")}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -372,16 +484,6 @@ export default function PosOwnerMonitorPage() {
           </div>
 
           <div className="flex items-center gap-2.5 self-stretch md:self-center justify-between md:justify-end flex-wrap">
-            <Link
-              href="/pos/mobile"
-              target="_blank"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-emerald-200 text-xs font-bold transition-all shadow-sm"
-              title={isAr ? "فتح كاشير الموبايل الذكي" : "Open Mobile POS"}
-            >
-              <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isAr ? "📱 كاشير الموبايل" : "📱 Mobile POS"}</span>
-            </Link>
-
             <button
               onClick={() => setIsAddBranchModalOpen(true)}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-black text-xs font-bold shadow-md shadow-emerald-500/20 transition-all transform hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"

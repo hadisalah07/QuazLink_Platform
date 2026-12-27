@@ -17,6 +17,27 @@ const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
 
+export function hasEnterpriseCloudAccess(user: {
+  email: string;
+  role?: string | null;
+  subscriptionPlan?: string | null;
+  subscriptionExpiresAt?: Date | null;
+}): boolean {
+  if (user.email.toLowerCase() === 'hadisalah07@gmail.com') return true;
+  if ((user.role || '').toLowerCase() === 'admin') return true;
+  const plan = (user.subscriptionPlan || 'free').toLowerCase();
+  const isEnterprisePlan =
+    plan === 'enterprise_cloud' ||
+    plan === 'enterprise' ||
+    plan === 'cloud' ||
+    plan === 'saas_subscription';
+  if (!isEnterprisePlan) return false;
+  if (user.subscriptionExpiresAt && user.subscriptionExpiresAt.getTime() < Date.now()) {
+    return false;
+  }
+  return true;
+}
+
 // Only ever expose safe fields to the client — never passwordHash.
 function safeUser(user: {
   id: string;
@@ -24,18 +45,25 @@ function safeUser(user: {
   name: string | null;
   phone?: string | null;
   role?: string;
+  subscriptionPlan?: string | null;
+  subscriptionExpiresAt?: Date | null;
   country?: string | null;
   city?: string | null;
   countryCode?: string | null;
 }) {
   const isSuperAdmin = user.email.toLowerCase() === 'hadisalah07@gmail.com';
   const role = isSuperAdmin ? 'admin' : (user.role || 'user');
+  const subscriptionPlan = isSuperAdmin ? 'enterprise_cloud' : (user.subscriptionPlan || 'free');
+  const hasEnterpriseCloud = hasEnterpriseCloudAccess({ ...user, role, subscriptionPlan });
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     phone: user.phone ?? null,
     role,
+    subscriptionPlan,
+    subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
+    hasEnterpriseCloud,
     country: user.country,
     city: user.city,
     countryCode: user.countryCode,

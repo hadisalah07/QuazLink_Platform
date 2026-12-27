@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import * as crypto from 'node:crypto';
 import prisma from '../prisma';
 import { extractClientIp, resolveGeoLocation } from '../lib/geoip';
-import { optionalAuth } from '../middleware/auth';
+import { optionalAuth, requireAuth } from '../middleware/auth';
+import { hasEnterpriseCloudAccess } from './auth';
 
 const router = Router();
 
@@ -747,48 +748,62 @@ router.get('/sync/pull', async (req: Request, res: Response) => {
 });
 
 /**
- * GET /api/pos/branches
- * Returns all registered branches for the enterprise tenant or authenticated account.
+ * Helper guard ensuring the caller is an authenticated Enterprise Cloud subscriber or Admin.
  */
-router.get('/branches', optionalAuth, async (req: Request, res: Response) => {
+async function assertEnterpriseCloudUser(req: Request, res: Response) {
+  if (!req.userId) {
+    res.status(401).json({ error: 'AUTH_REQUIRED', message: 'Authentication required.' });
+    return null;
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: req.userId },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      subscriptionPlan: true,
+      subscriptionExpiresAt: true,
+    },
+  });
+  if (!user) {
+    res.status(401).json({ error: 'AUTH_REQUIRED', message: 'User session invalid.' });
+    return null;
+  }
+  if (!hasEnterpriseCloudAccess(user)) {
+    res.status(403).json({
+      error: 'ENTERPRISE_CLOUD_REQUIRED',
+      message: 'Live POS Monitor is exclusively available for Enterprise Cloud subscribers.',
+    });
+    return null;
+  }
+  return user;
+}
+
+/**
+ * GET /api/pos/branches
+ * Returns all registered branches for the authenticated Enterprise Cloud account.
+ */
+router.get('/branches', requireAuth, async (req: Request, res: Response) => {
   try {
-    const tenantId = req.userId || (req.query.tenantId as string) || 'default_tenant';
+    const user = await assertEnterpriseCloudUser(req, res);
+    if (!user) return;
+    const tenantId = user.id;
     let branches = await prisma.posBranch.findMany({
       where: { tenantId, isActive: true },
       orderBy: { createdAt: 'asc' },
     });
 
-    // If no branches exist yet, provide default branches
     if (branches.length === 0) {
-      if (req.userId) {
-        // Create initial primary branch for new user account
-        await prisma.posBranch.create({
-          data: {
-            tenantId,
-            branchCode: 'main',
-            name: 'الفرع الرئيسي (HQ)',
-            city: 'القاهرة',
-            isActive: true,
-          },
-        });
-      } else {
-        const defaultBranches = [
-          { branchCode: 'main', name: 'الفرع الرئيسي (المعادي)', city: 'القاهرة' },
-          { branchCode: 'branch_nasr', name: 'فرع مدينة نصر', city: 'القاهرة' },
-          { branchCode: 'branch_tagamoa', name: 'فرع التجمع الخامس', city: 'القاهرة الجديدة' },
-        ];
-        for (const b of defaultBranches) {
-          await prisma.posBranch.create({
-            data: {
-              tenantId,
-              branchCode: b.branchCode,
-              name: b.name,
-              city: b.city,
-              isActive: true,
-            },
-          });
-        }
-      }
+      await prisma.posBranch.create({
+        data: {
+          tenantId,
+          branchCode: 'main',
+          name: 'الفرع الرئيسي (HQ)',
+          city: 'القاهرة',
+          isActive: true,
+        },
+      });
       branches = await prisma.posBranch.findMany({ where: { tenantId, isActive: true }, orderBy: { createdAt: 'asc' } });
     }
 
@@ -802,9 +817,11 @@ router.get('/branches', optionalAuth, async (req: Request, res: Response) => {
  * POST /api/pos/branches
  * Creates or updates a branch linked to the owner's enterprise account.
  */
-router.post('/branches', optionalAuth, async (req: Request, res: Response) => {
+router.post('/branches', requireAuth, async (req: Request, res: Response) => {
   try {
-    const tenantId = req.userId || (req.body.tenantId as string) || 'default_tenant';
+    const user = await assertEnterpriseCloudUser(req, res);
+    if (!user) return;
+    const tenantId = user.id;
     const { branchCode: rawCode, name, city, phone, address } = req.body ?? {};
 
     if (!rawCode || typeof rawCode !== 'string' || !rawCode.trim()) {
@@ -850,57 +867,33 @@ router.post('/branches', optionalAuth, async (req: Request, res: Response) => {
 
 /**
  * GET /api/pos/monitor/live
- * The Live Command Center Endpoint: Fetches real-time KPIs, active shifts, and live sales stream.
+ * The Live Command Center Endpoint: Strictly restricted to Enterprise Cloud subscribers & Admins.
  */
-router.get('/monitor/live', optionalAuth, async (req: Request, res: Response) => {
+router.get('/monitor/live', requireAuth, async (req: Request, res: Response) => {
   try {
+    const user = await assertEnterpriseCloudUser(req, res);
+    if (!user) return;
+
     const {
       branchCode = 'all',
       date = getTodayDateString(),
-      tenantId: rawTenantId,
     } = req.query as Record<string, string>;
 
-    // Strict Account / Tenant resolution
-    let tenantId = (rawTenantId || '').toString().trim();
-    if (req.userId) {
-      tenantId = req.userId;
-    }
-    if (!tenantId) {
-      tenantId = 'default_tenant';
-    }
+    const tenantId = user.id;
 
     const isAllBranches = !branchCode || branchCode === 'all';
     const dayStart = new Date(`${date}T00:00:00.000Z`);
     const dayEnd = new Date(`${date}T23:59:59.999Z`);
 
-    // Fetch Account / Organization Info if authenticated
-    let accountInfo: {
-      userId: string | null;
-      email: string | null;
-      name: string | null;
-      businessName: string;
-      planName: string;
-      isEnterprise: boolean;
-      totalBranches: number;
-    } | null = null;
-
-    if (req.userId) {
-      const user = await prisma.user.findUnique({
-        where: { id: req.userId },
-        select: { id: true, email: true, name: true, role: true },
-      });
-      if (user) {
-        accountInfo = {
-          userId: user.id,
-          email: user.email,
-          name: user.name,
-          businessName: user.name ? `${user.name} Retail OS` : 'مؤسسة التجزئة الذكية',
-          planName: 'Enterprise Multi-Branch License',
-          isEnterprise: true,
-          totalBranches: 0,
-        };
-      }
-    }
+    const accountInfo = {
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      businessName: user.name ? `${user.name} Retail OS` : 'Enterprise Retail OS',
+      planName: 'Enterprise Cloud Subscription',
+      isEnterprise: true,
+      totalBranches: 0,
+    };
 
     // 1. Fetch Branches for this Tenant
     let branches = await prisma.posBranch.findMany({
@@ -909,34 +902,19 @@ router.get('/monitor/live', optionalAuth, async (req: Request, res: Response) =>
     });
 
     if (branches.length === 0) {
-      if (req.userId) {
-        // Create initial primary branch for new user account
-        await prisma.posBranch.create({
-          data: {
-            tenantId,
-            branchCode: 'main',
-            name: accountInfo?.businessName ? `الفرع الرئيسي - ${accountInfo.businessName}` : 'الفرع الرئيسي (HQ)',
-            city: 'القاهرة',
-            isActive: true,
-          },
-        });
-        branches = await prisma.posBranch.findMany({ where: { tenantId, isActive: true }, orderBy: { createdAt: 'asc' } });
-      } else {
-        // Seed default branches for public showcase
-        await prisma.posBranch.createMany({
-          data: [
-            { tenantId, branchCode: 'main', name: 'الفرع الرئيسي (المعادي)', city: 'القاهرة', isActive: true },
-            { tenantId, branchCode: 'branch_nasr', name: 'فرع مدينة نصر', city: 'القاهرة', isActive: true },
-            { tenantId, branchCode: 'branch_tagamoa', name: 'فرع التجمع الخامس', city: 'القاهرة الجديدة', isActive: true },
-          ],
-        });
-        branches = await prisma.posBranch.findMany({ where: { tenantId, isActive: true }, orderBy: { createdAt: 'asc' } });
-      }
+      await prisma.posBranch.create({
+        data: {
+          tenantId,
+          branchCode: 'main',
+          name: accountInfo.businessName ? `الفرع الرئيسي - ${accountInfo.businessName}` : 'الفرع الرئيسي (HQ)',
+          city: 'القاهرة',
+          isActive: true,
+        },
+      });
+      branches = await prisma.posBranch.findMany({ where: { tenantId, isActive: true }, orderBy: { createdAt: 'asc' } });
     }
 
-    if (accountInfo) {
-      accountInfo.totalBranches = branches.length;
-    }
+    accountInfo.totalBranches = branches.length;
 
     // 2. Query Invoices for KPI & Stream
     const invoiceFilter: any = {

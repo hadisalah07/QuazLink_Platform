@@ -45,6 +45,9 @@ export interface AuthUser {
   email: string;
   name: string | null;
   role?: string;
+  subscriptionPlan?: string;
+  subscriptionExpiresAt?: string | null;
+  hasEnterpriseCloud?: boolean;
   country?: string | null;
   city?: string | null;
   countryCode?: string | null;
@@ -600,6 +603,9 @@ export interface AdminUserItem {
   name: string | null;
   email: string;
   role: string;
+  subscriptionPlan?: string;
+  subscriptionExpiresAt?: string | null;
+  hasEnterpriseCloud?: boolean;
   isMasterAdmin: boolean;
   isOnline: boolean;
   createdAt: string;
@@ -651,6 +657,28 @@ export async function updateUserRole(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ role }),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function updateUserSubscription(
+  userId: string,
+  subscriptionPlan: "free" | "starter" | "business_pro" | "enterprise_cloud",
+  durationDays?: number
+): Promise<{
+  success: boolean;
+  user: {
+    id: string;
+    email: string;
+    subscriptionPlan: string;
+    subscriptionExpiresAt: string | null;
+    hasEnterpriseCloud: boolean;
+  };
+}> {
+  const res = await apiFetch(`/api/admin/users/${userId}/subscription`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ subscriptionPlan, durationDays }),
   });
   return jsonOrThrow(res);
 }

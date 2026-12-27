@@ -19,8 +19,6 @@ interface NavItem {
 
 const baseNavItems: NavItem[] = [
   { key: "dashboard", enName: "Dashboard", arName: "لوحة التحكم", href: "/dashboard", icon: LayoutDashboard },
-  { key: "monitor", enName: "Live POS Monitor", arName: "مراقبة نقاط البيع الحية", href: "/monitor", icon: Activity, badge: "LIVE" },
-  { key: "terminals", enName: "Mobile POS & Terminals", arName: "نقاط البيع والموبايل", href: "/terminals", icon: Smartphone, badge: "PWA" },
   { key: "workflows", enName: "Workflows", arName: "سير العمل المؤتمت", href: "/workflows", icon: Workflow },
   { key: "accounts", enName: "Accounts", arName: "الحسابات المرتبطة", href: "/accounts", icon: Users },
   { key: "catalogs", enName: "Catalogs", arName: "كتالوجات المنتجات", href: "/catalogs", icon: ShoppingBag },
@@ -49,10 +47,22 @@ export function Sidebar({ user }: { user: AuthUser }) {
   const isExpanded = isHovered;
 
   const isAdmin = user.role === "admin" || user.email.toLowerCase() === "hadisalah07@gmail.com";
+  const hasEnterpriseCloud = Boolean(user.hasEnterpriseCloud) || isAdmin;
   const navItems: NavItem[] = React.useMemo(() => {
-    if (!isAdmin) return baseNavItems;
-    // Insert Admin Console & Inquiries right after Dashboard for high visibility
     const items = [...baseNavItems];
+    // Show Live POS Monitor ONLY for Enterprise Cloud subscribers & Admins
+    if (hasEnterpriseCloud) {
+      items.splice(1, 0, {
+        key: "monitor",
+        enName: "Live POS Monitor",
+        arName: "مراقبة نقاط البيع الحية",
+        href: "/monitor",
+        icon: Activity,
+        badge: "CLOUD",
+      });
+    }
+    if (!isAdmin) return items;
+    // Insert Admin Console & Inquiries right after Dashboard for high visibility
     items.splice(1, 0, 
       {
         key: "admin",
@@ -80,7 +90,7 @@ export function Sidebar({ user }: { user: AuthUser }) {
       }
     );
     return items;
-  }, [isAdmin]);
+  }, [isAdmin, hasEnterpriseCloud]);
 
   const displayName = user.name || user.email.split("@")[0];
 

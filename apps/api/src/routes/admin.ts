@@ -3,6 +3,7 @@ import prisma from '../prisma';
 import { requireAuth } from '../middleware/auth';
 import { requireAdmin } from '../middleware/admin';
 import { getCountryFlag } from '../lib/geoip';
+import { hasEnterpriseCloudAccess } from './auth';
 
 const router = Router();
 
@@ -153,6 +154,9 @@ router.get('/analytics', async (req: Request, res: Response) => {
         role,
         isMasterAdmin,
         isOnline,
+        subscriptionPlan: u.subscriptionPlan || 'free',
+        subscriptionExpiresAt: u.subscriptionExpiresAt ? u.subscriptionExpiresAt.toISOString() : null,
+        hasEnterpriseCloud: hasEnterpriseCloudAccess(u),
         createdAt: u.createdAt,
         lastLoginAt: u.lastLoginAt,
         lastLoginIp: u.lastLoginIp || primaryDevice?.ipAddress || null,
@@ -359,6 +363,57 @@ router.patch('/users/:userId/role', async (req: Request, res: Response) => {
     });
 
     res.json({ success: true, user: updated });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * PATCH /api/admin/users/:userId/subscription
+ * Allows admins to grant or revoke Enterprise Cloud / Live Monitor access for any user.
+ */
+router.patch('/users/:userId/subscription', async (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { subscriptionPlan, durationDays } = req.body ?? {};
+    const allowedPlans = ['free', 'starter', 'business_pro', 'enterprise_cloud'];
+    if (!subscriptionPlan || !allowedPlans.includes(subscriptionPlan)) {
+      return res.status(400).json({ error: `subscriptionPlan must be one of: ${allowedPlans.join(', ')}` });
+    }
+
+    const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+    if (!targetUser) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    let expiresAt: Date | null = null;
+    if (subscriptionPlan === 'enterprise_cloud' && durationDays && Number(durationDays) > 0) {
+      expiresAt = new Date(Date.now() + Number(durationDays) * 24 * 60 * 60 * 1000);
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        subscriptionPlan,
+        subscriptionExpiresAt: expiresAt,
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        subscriptionPlan: true,
+        subscriptionExpiresAt: true,
+      },
+    });
+
+    res.json({
+      success: true,
+      user: {
+        ...updated,
+        hasEnterpriseCloud: hasEnterpriseCloudAccess(updated),
+      },
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

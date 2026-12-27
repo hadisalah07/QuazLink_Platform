@@ -46,6 +46,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   getAdminAnalytics,
   updateUserRole,
+  updateUserSubscription,
   deletePosTerminal,
   type AdminAnalyticsData,
   type AdminUserItem,
@@ -167,6 +168,46 @@ export default function AdminDashboardPage() {
       });
     } catch (err: any) {
       alert(err.message || "Failed to update role");
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
+
+  async function handleToggleEnterpriseCloud(user: AdminUserItem) {
+    const isCurrentlyEnterprise = user.subscriptionPlan === "enterprise_cloud" || user.hasEnterpriseCloud;
+    const nextPlan = isCurrentlyEnterprise ? "free" : "enterprise_cloud";
+    const confirmMsg =
+      nextPlan === "enterprise_cloud"
+        ? (isAr
+            ? `تفعيل اشتراك Enterprise Cloud (وصلاحية برج المراقبة Live Monitor) للحساب ${user.email} لمدة سنة؟`
+            : `Grant Enterprise Cloud & Live Monitor access to ${user.email} for 1 year?`)
+        : (isAr
+            ? `إلغاء اشتراك Enterprise Cloud وسحب صلاحية Live Monitor من ${user.email}؟`
+            : `Revoke Enterprise Cloud & Live Monitor access from ${user.email}?`);
+
+    if (!confirm(confirmMsg)) return;
+
+    setUpdatingUserId(user.id);
+    try {
+      const res = await updateUserSubscription(user.id, nextPlan, nextPlan === "enterprise_cloud" ? 365 : undefined);
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          users: prev.users.map((u) =>
+            u.id === user.id
+              ? {
+                  ...u,
+                  subscriptionPlan: res.user.subscriptionPlan,
+                  subscriptionExpiresAt: res.user.subscriptionExpiresAt,
+                  hasEnterpriseCloud: res.user.hasEnterpriseCloud,
+                }
+              : u
+          ),
+        };
+      });
+    } catch (err: any) {
+      alert(err.message || "Failed to update subscription");
     } finally {
       setUpdatingUserId(null);
     }
@@ -1511,19 +1552,33 @@ export default function AdminDashboardPage() {
                     {/* Actions */}
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       {u.isMasterAdmin ? (
-                        <span className="text-[11px] text-gray-500 italic">Super Admin</span>
+                        <span className="text-[11px] text-emerald-400 font-semibold italic">Super Admin • Cloud</span>
                       ) : (
-                        <button
-                          onClick={() => handleToggleRole(u)}
-                          disabled={updatingUserId === u.id}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
-                            u.role === "admin"
-                              ? "bg-purple-500/10 border-purple-500/30 text-purple-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-300"
-                              : "bg-white/5 border-white/10 text-gray-300 hover:bg-purple-500/20 hover:border-purple-500/30 hover:text-purple-300"
-                          }`}
-                        >
-                          {updatingUserId === u.id ? "Saving..." : u.role === "admin" ? "Demote" : "Make Admin"}
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleToggleEnterpriseCloud(u)}
+                            disabled={updatingUserId === u.id}
+                            title={u.subscriptionPlan === "enterprise_cloud" ? "Revoke Enterprise Cloud & Live Monitor" : "Grant Enterprise Cloud & Live Monitor"}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border cursor-pointer ${
+                              u.subscriptionPlan === "enterprise_cloud"
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-300"
+                                : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300 hover:bg-emerald-500/20 hover:border-emerald-500/40 hover:text-emerald-200"
+                            }`}
+                          >
+                            {u.subscriptionPlan === "enterprise_cloud" ? "☁️ Cloud ON" : "+ Cloud"}
+                          </button>
+                          <button
+                            onClick={() => handleToggleRole(u)}
+                            disabled={updatingUserId === u.id}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border cursor-pointer ${
+                              u.role === "admin"
+                                ? "bg-purple-500/10 border-purple-500/30 text-purple-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-300"
+                                : "bg-white/5 border-white/10 text-gray-300 hover:bg-purple-500/20 hover:border-purple-500/30 hover:text-purple-300"
+                            }`}
+                          >
+                            {updatingUserId === u.id ? "Saving..." : u.role === "admin" ? "Demote" : "Make Admin"}
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>

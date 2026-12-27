@@ -15,8 +15,10 @@ model User {
   email          String          @unique
   name           String?
   phone          String?
-  passwordHash   String?         // bcrypt hash; nullable so pre-auth rows/seed still migrate
-  role           String          @default("user") // 'user', 'admin'
+  passwordHash          String?         // bcrypt hash; nullable so pre-auth rows/seed still migrate
+  role                  String          @default("user") // 'user', 'admin'
+  subscriptionPlan      String          @default("free") // 'free', 'starter', 'business_pro', 'enterprise_cloud'
+  subscriptionExpiresAt DateTime?       // null = active indefinitely / lifetime; otherwise expiration date
   lastLoginAt    DateTime?
   lastLoginIp    String?
   country        String?

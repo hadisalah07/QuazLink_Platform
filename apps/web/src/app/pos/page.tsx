@@ -185,14 +185,6 @@ export default function PosPortalPage() {
             <span>{isAr ? "💎 الأسعار والباقات" : "💎 Pricing & Plans"}</span>
           </Link>
 
-          <Link
-            href="/monitor"
-            className="flex items-center gap-2 px-7 py-4 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 font-semibold text-base border border-cyan-500/40 shadow-lg shadow-cyan-500/10 transition-all transform hover:-translate-y-0.5"
-          >
-            <Activity className="w-5 h-5 text-cyan-400 animate-pulse" />
-            <span>{isAr ? "⚡ مراقبة المبيعات الحية" : "⚡ Live POS Monitor"}</span>
-          </Link>
-
           <a
             href="#features"
             className="flex items-center gap-2 px-6 py-4 rounded-2xl text-gray-400 hover:text-white text-sm font-medium transition-colors"
