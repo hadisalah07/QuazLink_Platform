@@ -246,7 +246,7 @@ export default function TermsOfServicePage() {
               <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
               <span>{isAr ? "سياسة الخصوصية" : "Privacy Policy"}</span>
             </Link>
-            <LanguageSwitcher />
+            <LanguageSwitcher variant="nav" />
           </div>
         </div>
       </header>

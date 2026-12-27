@@ -239,7 +239,7 @@ export default function PrivacyPolicyPage() {
               <FileText className="w-3.5 h-3.5 text-purple-400" />
               <span>{isAr ? "شروط الخدمة" : "Terms of Service"}</span>
             </Link>
-            <LanguageSwitcher />
+            <LanguageSwitcher variant="nav" />
           </div>
         </div>
       </header>
