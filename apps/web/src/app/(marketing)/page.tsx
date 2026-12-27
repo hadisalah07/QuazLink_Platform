@@ -195,10 +195,6 @@ export default function LandingPage() {
                   <Download className="w-4 h-4" />
                   <span>{t.downloads}</span>
                 </Link>
-                <Link href="/tv" className="px-6 py-3 sm:px-7 sm:py-3.5 bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 font-semibold text-sm sm:text-base rounded-full border border-cyan-500/40 hover:border-cyan-500/80 transition-colors shadow-lg flex items-center gap-2">
-                  <Tv className="w-4 h-4 text-cyan-400" />
-                  <span>{isAr ? "نظام الشاشة (TV)" : "TV Platform"}</span>
-                </Link>
               </div>
             </div>
           </motion.div>

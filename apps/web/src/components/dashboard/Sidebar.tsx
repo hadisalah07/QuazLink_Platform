@@ -25,7 +25,7 @@ const baseNavItems: NavItem[] = [
   { key: "compose", enName: "Compose", arName: "صانع المنشورات", href: "/compose", icon: PenSquare },
   { key: "integrations", enName: "Invoices & WhatsApp", arName: "الفواتير والواتساب", href: "/integrations", icon: Receipt },
   { key: "runs", enName: "Runs", arName: "سجل التشغيل", href: "/runs", icon: Zap },
-  { key: "pos", enName: "QuazLink POS Portal", arName: "بوابة كاشير ومخازن POS", href: "/pos", icon: Store },
+  { key: "pos", enName: "POS & ERP Portal | Prices", arName: "بوابة POS & ERP | الأسعار", href: "/pos", icon: Store },
   { key: "download", enName: "Downloads & Apps", arName: "التنزيلات والبرامج", href: "/download", icon: Download },
   { key: "contact", enName: "Support & Contact", arName: "الدعم والتواصل", href: "/contact", icon: Headphones },
   { key: "settings", enName: "Settings", arName: "الإعدادات", href: "/settings", icon: Settings },
