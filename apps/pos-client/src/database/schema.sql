@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS products (
     pack_pieces REAL NOT NULL DEFAULT 1.0,
     packs_per_carton REAL NOT NULL DEFAULT 12.0,
     retail_markup_pct REAL NOT NULL DEFAULT 10.0,
+    service_discount_type TEXT NOT NULL DEFAULT 'amount', -- 'amount' | 'percent'
+    service_discount_value REAL NOT NULL DEFAULT 0.0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

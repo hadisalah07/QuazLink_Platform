@@ -1615,6 +1615,17 @@ function getMultiUnitLabels(product) {
   };
 }
 
+function getServiceDiscountPerUnit(product) {
+  if (!product || !product.isService) return 0;
+  const official = Math.max(0, Number(product.sellPriceRetail || 0));
+  const val = Math.max(0, Number(product.serviceDiscountValue || 0));
+  if (val <= 0 || official <= 0) return 0;
+  if (product.serviceDiscountType === 'percent') {
+    return Number(Math.min(official, official * (val / 100)).toFixed(2));
+  }
+  return Number(Math.min(official, val).toFixed(2));
+}
+
 function addItemToCart(product, serialNumber = null) {
   const isPur = state.invoiceType === 'purchase';
   const isMu = Boolean(product.enableMultiUnit && !product.isService);
@@ -1622,6 +1633,7 @@ function addItemToCart(product, serialNumber = null) {
   let unitLabel = null;
   let stockFactor = 1;
   let price = 0;
+  const serviceDiscountPerUnit = isPur ? 0 : getServiceDiscountPerUnit(product);
 
   if (isMu) {
     const mu = getMultiUnitLabels(product);
@@ -1644,7 +1656,7 @@ function addItemToCart(product, serialNumber = null) {
     if (isPur) {
       price = (product.buyPrice !== undefined && product.buyPrice !== null) ? Number(product.buyPrice) : 0;
     } else {
-      price = state.priceType === 'wholesale' && product.sellPriceWholesale
+      price = state.priceType === 'wholesale' && product.sellPriceWholesale && !product.isService
         ? product.sellPriceWholesale
         : product.sellPriceRetail;
     }
@@ -1669,6 +1681,7 @@ function addItemToCart(product, serialNumber = null) {
     unitMode,
     unitLabel,
     stockFactor,
+    serviceDiscountPerUnit,
   });
 
   renderCart();
@@ -1783,14 +1796,24 @@ function closeSerialModal() {
 function promptChangeItemPrice(index) {
   const item = state.cart[index];
   if (!item) return;
-  const currentPrice = item.unitPrice;
-  const newPriceStr = prompt(`تعديل سعر تكلفة الشراء والتوريد للصنف:\n${item.product.name}`, currentPrice);
+  const isPur = state.invoiceType === 'purchase';
+  const currentNet = Math.max(0, Number(item.unitPrice) - Number(item.serviceDiscountPerUnit || 0));
+  const promptTitle = isPur
+    ? `تعديل سعر تكلفة الشراء والتوريد للصنف:\n${item.product.name}`
+    : `تعديل سعر البيع / تطبيق سعر خاص للصنف:\n${item.product.name}`;
+  const newPriceStr = prompt(promptTitle, currentNet);
   if (newPriceStr !== null) {
     const val = parseFloat(newPriceStr.trim());
     if (!isNaN(val) && val >= 0) {
-      item.unitPrice = val;
+      item.unitPrice = Number(val.toFixed(2));
+      item.serviceDiscountPerUnit = 0; // Custom price overrides built-in service discount cleanly
       renderCart();
-      showToast(`تم تحديث سعر الشراء للصنف إلى: ${val.toFixed(2)} EGP`, 'info');
+      showToast(
+        isPur
+          ? `تم تحديث سعر الشراء للصنف إلى: ${val.toFixed(2)} EGP`
+          : `تم تحديث سعر البيع للصنف إلى: ${val.toFixed(2)} EGP`,
+        'info'
+      );
     }
   }
 }
@@ -1830,11 +1853,19 @@ function renderCart() {
         </div>`;
     }
 
+    let svcDiscountBadgeHtml = '';
+    if (!isPur && item.serviceDiscountPerUnit > 0) {
+      const lineDisc = Number((item.serviceDiscountPerUnit * item.quantity).toFixed(2));
+      const netUnit = Number((item.unitPrice - item.serviceDiscountPerUnit).toFixed(2));
+      svcDiscountBadgeHtml = `<div style="font-size:0.71rem; color:#34d399; font-weight:700; margin-top:3px;">🏷️ خصم الخدمة: -${lineDisc.toFixed(2).replace(/\.00$/, '')} EGP (الصافي: ${netUnit.toFixed(2).replace(/\.00$/, '')})</div>`;
+    }
+
     tr.innerHTML = `
       <td>${index + 1}</td>
       <td class="item-name-cell">
         <div>${item.product.name}</div>
         ${unitToggleHtml}
+        ${svcDiscountBadgeHtml}
       </td>
       <td>${item.serialNumber ? `<span class="serial-badge">S/N: ${item.serialNumber}</span>` : '<span class="text-dim">—</span>'}</td>
       <td>
@@ -1844,8 +1875,8 @@ function renderCart() {
           ${!item.serialNumber ? `<button class="btn-qty" onclick="changeQty(${index}, 1)">+</button>` : ''}
         </div>
       </td>
-      <td class="price-text" ${isPur ? `style="cursor:pointer; color:#fbbf24; text-decoration: underline dotted #fbbf24;" title="اضغط لتعديل سعر تكلفة الشراء لهذا الصنف" onclick="promptChangeItemPrice(${index})"` : ''}>
-        ${Number(item.unitPrice).toFixed(2).replace(/\.00$/, '')}${isPur ? ' <span style="font-size:10px; opacity:0.8;">✏️</span>' : ''}
+      <td class="price-text" style="cursor:pointer; ${isPur ? 'color:#fbbf24; text-decoration: underline dotted #fbbf24;' : 'text-decoration: underline dotted rgba(56,189,248,0.6);'}" title="${isPur ? 'اضغط لتعديل سعر تكلفة الشراء' : 'اضغط لتعديل سعر البيع أو عمل سعر خاص'}" onclick="promptChangeItemPrice(${index})">
+        ${Number(item.unitPrice).toFixed(2).replace(/\.00$/, '')} <span style="font-size:10px; opacity:0.75;">✏️</span>
       </td>
       <td class="total-text">${total.toFixed(2).replace(/\.00$/, '')}</td>
       <td>
@@ -1887,11 +1918,19 @@ function clearCart() {
   }
 }
 
+function getTotalCartDiscount() {
+  const isPur = state.invoiceType === 'purchase';
+  const autoServiceDisc = isPur
+    ? 0
+    : state.cart.reduce((sum, item) => sum + Number(item.serviceDiscountPerUnit || 0) * item.quantity, 0);
+  return Number(((state.discountAmount || 0) + autoServiceDisc).toFixed(2));
+}
+
 function recalculateTotals() {
   const subtotal = state.cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   document.getElementById('subtotalVal').textContent = `${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`;
 
-  const discount = state.discountAmount || 0;
+  const discount = Math.min(subtotal, getTotalCartDiscount());
   const discountRow = document.querySelector('.summary-row.discount');
   const discountEl = document.getElementById('discountVal');
   if (discount > 0) {
@@ -1944,7 +1983,7 @@ function addCash(amount) {
 
 function setExactCash() {
   const subtotal = state.cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-  const discount = state.discountAmount || 0;
+  const discount = Math.min(subtotal, getTotalCartDiscount());
   const taxable = Math.max(0, subtotal - discount);
   const vatCheckbox = document.getElementById('vat14Checkbox');
   const vat14 = vatCheckbox.checked ? Number((taxable * 0.14).toFixed(2)) : 0;
@@ -1977,7 +2016,7 @@ async function handleCheckout(printThermal = true) {
   }
 
   const subtotal = state.cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-  const discount = state.discountAmount || 0;
+  const discount = Math.min(subtotal, getTotalCartDiscount());
   const taxable = Math.max(0, subtotal - discount);
   const vatCheckbox = document.getElementById('vat14Checkbox');
   const vat14 = vatCheckbox && vatCheckbox.checked ? Number((taxable * 0.14).toFixed(2)) : 0;
@@ -2686,14 +2725,16 @@ function renderInventoryTable(products) {
         : p.hasSerial
           ? '<span class="serial-badge">سيريال / IMEI</span>'
           : '<span style="color:var(--text-dim)">منتج عادي</span>';
+    const svcDisc = isSvc ? getServiceDiscountPerUnit(p) : 0;
+    const svcNet = isSvc ? Number((p.sellPriceRetail - svcDisc).toFixed(2)) : p.sellPriceRetail;
     const wholesaleVal = isMu ? (p.cartonSellPrice || p.sellPriceWholesale || p.sellPriceRetail) : (p.sellPriceWholesale || p.sellPriceRetail);
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><code>${p.barcode || p.sku}</code></td>
       <td class="item-name-cell">${p.name}</td>
       <td class="price-text">${p.buyPrice.toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:var(--text-dim);">كرتونة: ${Number(p.cartonBuyPrice || 0).toFixed(2)}</div>` : ''}</td>
-      <td class="price-text" style="color:var(--accent-cyan)">${p.sellPriceRetail.toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:#6ee7b7;">${p.packName || 'عبوة'} (${p.packPieces || 1}ق)</div>` : ''}</td>
-      <td class="price-text" style="color:var(--accent-indigo)">${Number(wholesaleVal).toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:#a5b4fc;">كرتونة (${p.cartonTotalPieces || 12}ق)</div>` : ''}</td>
+      <td class="price-text" style="color:var(--accent-cyan)">${p.sellPriceRetail.toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:#6ee7b7;">${p.packName || 'عبوة'} (${p.packPieces || 1}ق)</div>` : (isSvc && svcDisc > 0 ? `<div style="font-size:0.7rem; color:#34d399;">بعد الخصم: ${svcNet.toFixed(2)} (-${svcDisc.toFixed(0)})</div>` : '')}</td>
+      <td class="price-text" style="color:var(--accent-indigo)">${isSvc ? (svcDisc > 0 ? `<span style="color:#34d399; font-weight:700;">خصم ${p.serviceDiscountType === 'percent' ? p.serviceDiscountValue + '%' : svcDisc.toFixed(0) + ' ج.م'}</span>` : '<span style="color:var(--text-dim);">—</span>') : `${Number(wholesaleVal).toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:#a5b4fc;">كرتونة (${p.cartonTotalPieces || 12}ق)</div>` : ''}`}</td>
       <td><span class="badge-stock ${stockClass}">${stockDisplay}</span></td>
       <td><span style="color:var(--text-dim)">${minAlertDisplay}</span></td>
       <td>${typeDisplay}</td>
@@ -2763,6 +2804,39 @@ function computeMultiUnitMetrics(prefix) {
   };
 }
 
+function recalcServicePricing(prefix) {
+  const price = Math.max(0, parseFloat(document.getElementById(`${prefix}SvcPrice`)?.value) || 0);
+  const discVal = Math.max(0, parseFloat(document.getElementById(`${prefix}SvcDiscVal`)?.value) || 0);
+  const discType = document.getElementById(`${prefix}SvcDiscType`)?.value === 'percent' ? 'percent' : 'amount';
+  const cost = Math.max(0, parseFloat(document.getElementById(`${prefix}SvcCost`)?.value) || 0);
+
+  const discAmount = discType === 'percent'
+    ? Number(Math.min(price, price * (discVal / 100)).toFixed(2))
+    : Number(Math.min(price, discVal).toFixed(2));
+  const netPrice = Number(Math.max(0, price - discAmount).toFixed(2));
+  const pctDisplay = price > 0 && discAmount > 0 ? Number(((discAmount / price) * 100).toFixed(1)) : 0;
+  const netProfit = Number((netPrice - cost).toFixed(2));
+
+  const badge = document.getElementById(`${prefix}SvcNetBadge`);
+  if (badge) badge.textContent = `الصافي للعميل: ${netPrice.toFixed(2)} ج.م`;
+
+  const sumEl = document.getElementById(`${prefix}SvcSummary`);
+  if (sumEl) {
+    if (price <= 0) {
+      sumEl.innerHTML = '💡 أدخل <b>سعر الخدمة الرسمي</b>، ويمكنك إضافة خصم ثابت (بالجنيه) أو نسبة مئوية (%) ليُطبَّق تلقائياً في الفاتورة.';
+    } else if (discAmount > 0) {
+      sumEl.innerHTML =
+        `🏷️ <b>السعر الرسمي:</b> ${price.toFixed(2)} ج.م • <b>الخصم:</b> -${discAmount.toFixed(2)} ج.م (${pctDisplay}%) • ` +
+        `<b style="color:#34d399;">الصافي للعميل: ${netPrice.toFixed(2)} ج.م</b>` +
+        (cost > 0 ? ` • صافي الربح: <b>${netProfit.toFixed(2)} ج.م</b>` : '');
+    } else {
+      sumEl.innerHTML =
+        `✅ <b>سعر البيع النهائي للخدمة:</b> <b style="color:#34d399;">${price.toFixed(2)} ج.م</b> (بدون خصم — ويمكنك عمل خصم فوري من السلة وقت البيع).`;
+    }
+  }
+  return { price, discVal, discType, discAmount, netPrice, cost };
+}
+
 function toggleMultiUnitSection(prefix) {
   const isService = document.getElementById(`${prefix}IsService`)?.value === '1';
   const chk = document.getElementById(`${prefix}EnableMultiUnit`);
@@ -2770,23 +2844,27 @@ function toggleMultiUnitSection(prefix) {
   const card = document.getElementById(`${prefix}MultiUnitCard`);
   const panel = document.getElementById(`${prefix}MultiUnitPanel`);
   const stdPrices = document.getElementById(`${prefix}StandardPriceRow`);
+  const svcPanel = document.getElementById(`${prefix}ServicePricingPanel`);
 
   if (card) {
     card.style.display = isService ? 'none' : 'flex';
     card.classList.toggle('active', enabled);
   }
   if (panel) panel.style.display = enabled ? 'block' : 'none';
-  if (stdPrices) stdPrices.style.display = enabled ? 'none' : 'grid';
+  if (svcPanel) svcPanel.style.display = isService ? 'block' : 'none';
+  if (stdPrices) stdPrices.style.display = (isService || enabled) ? 'none' : 'grid';
 
   if (prefix === 'np') {
     const stdStock = document.getElementById('npStandardStockRow');
-    if (stdStock) stdStock.style.display = enabled ? 'none' : 'grid';
+    if (stdStock) stdStock.style.display = (isService || enabled) ? 'none' : 'grid';
   } else {
     const epStockRow = document.getElementById('epStockRow');
     if (epStockRow) epStockRow.style.display = enabled ? 'none' : 'grid';
   }
 
-  if (enabled) {
+  if (isService) {
+    recalcServicePricing(prefix);
+  } else if (enabled) {
     recalcMultiUnit(prefix, !muManualEditFlags[prefix]);
     updateMultiUnitStockSummary(prefix);
   }
@@ -3019,6 +3097,16 @@ function openNewProductModal() {
   document.getElementById('npStockExtraPacks').value = '0';
   document.getElementById('npMuMinAlert').value = '4';
 
+  // Reset Service pricing fields
+  const npSvcP = document.getElementById('npSvcPrice');
+  if (npSvcP) npSvcP.value = '';
+  const npSvcD = document.getElementById('npSvcDiscVal');
+  if (npSvcD) npSvcD.value = '0';
+  const npSvcDT = document.getElementById('npSvcDiscType');
+  if (npSvcDT) npSvcDT.value = 'amount';
+  const npSvcC = document.getElementById('npSvcCost');
+  if (npSvcC) npSvcC.value = '0';
+
   setNewProductType(false);
   document.getElementById('newProductModal').classList.add('active');
 }
@@ -3047,6 +3135,16 @@ function openEditProductModal(productId) {
   document.getElementById('epMinAlert').value = p.minStockAlert ?? 3;
   document.getElementById('epUnit').value = p.unit || (p.isService ? 'خدمة' : 'قطعة');
   document.getElementById('epHasSerial').checked = Boolean(p.hasSerial);
+
+  // Populate Service pricing & discount fields
+  const epSvcP = document.getElementById('epSvcPrice');
+  if (epSvcP) epSvcP.value = p.sellPriceRetail ?? 0;
+  const epSvcD = document.getElementById('epSvcDiscVal');
+  if (epSvcD) epSvcD.value = p.serviceDiscountValue ?? 0;
+  const epSvcDT = document.getElementById('epSvcDiscType');
+  if (epSvcDT) epSvcDT.value = p.serviceDiscountType === 'percent' ? 'percent' : 'amount';
+  const epSvcC = document.getElementById('epSvcCost');
+  if (epSvcC) epSvcC.value = p.buyPrice ?? 0;
 
   // Populate Multi-Unit fields
   const isMu = Boolean(p.enableMultiUnit && !p.isService);
@@ -3099,8 +3197,18 @@ async function submitEditProduct() {
   let minStockAlert = isService ? 0 : (parseFloat(document.getElementById('epMinAlert')?.value) || 3);
   let unit = document.getElementById('epUnit')?.value.trim() || (isService ? 'خدمة' : 'قطعة');
   let multiFields = { enableMultiUnit: false };
+  let serviceDiscountFields = { serviceDiscountType: 'amount', serviceDiscountValue: 0 };
 
-  if (enableMultiUnit) {
+  if (isService) {
+    const svc = recalcServicePricing('ep');
+    buyPrice = svc.cost;
+    sellPriceRetail = svc.price;
+    sellPriceWholesale = svc.netPrice;
+    serviceDiscountFields = {
+      serviceDiscountType: svc.discType,
+      serviceDiscountValue: svc.discVal,
+    };
+  } else if (enableMultiUnit) {
     const m = computeMultiUnitMetrics('ep');
     buyPrice = parseFloat(document.getElementById('epPackBuy')?.value);
     if (isNaN(buyPrice)) buyPrice = m.suggestedPackBuy;
@@ -3151,6 +3259,7 @@ async function submitEditProduct() {
         hasSerial,
         isService,
         ...multiFields,
+        ...serviceDiscountFields,
       }),
     });
     const data = await res.json();
@@ -3295,8 +3404,18 @@ async function submitNewProduct() {
   let minStockAlert = isService ? 0 : (parseFloat(document.getElementById('npMinAlert').value) || 3);
   let unit = isService ? 'خدمة' : 'قطعة';
   let multiFields = { enableMultiUnit: false };
+  let serviceDiscountFields = { serviceDiscountType: 'amount', serviceDiscountValue: 0 };
 
-  if (enableMultiUnit) {
+  if (isService) {
+    const svc = recalcServicePricing('np');
+    buyPrice = svc.cost;
+    sellPriceRetail = svc.price;
+    sellPriceWholesale = svc.netPrice;
+    serviceDiscountFields = {
+      serviceDiscountType: svc.discType,
+      serviceDiscountValue: svc.discVal,
+    };
+  } else if (enableMultiUnit) {
     const m = computeMultiUnitMetrics('np');
     buyPrice = parseFloat(document.getElementById('npPackBuy')?.value);
     if (isNaN(buyPrice)) buyPrice = m.suggestedPackBuy;
@@ -3357,6 +3476,7 @@ async function submitNewProduct() {
         isService,
         initialSerials,
         ...multiFields,
+        ...serviceDiscountFields,
       }),
     });
     const data = await res.json();

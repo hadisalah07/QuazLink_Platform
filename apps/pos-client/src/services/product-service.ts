@@ -25,6 +25,8 @@ export interface CreateProductInput {
   packPieces?: number;
   packsPerCarton?: number;
   retailMarkupPct?: number;
+  serviceDiscountType?: 'amount' | 'percent';
+  serviceDiscountValue?: number;
 }
 
 export class ProductService {
@@ -57,6 +59,8 @@ export class ProductService {
     const cartonBuyPrice = Math.max(0, Number(input.cartonBuyPrice ?? 0) || 0);
     const cartonSellPrice = Math.max(0, Number(input.cartonSellPrice ?? input.sellPriceWholesale ?? 0) || 0);
     const retailMarkupPct = Math.max(0, Number(input.retailMarkupPct ?? 10) || 0);
+    const serviceDiscountType = input.serviceDiscountType === 'percent' ? 'percent' : 'amount';
+    const serviceDiscountValue = isServiceInt ? Math.max(0, Number(input.serviceDiscountValue ?? 0) || 0) : 0;
 
     const unit = isServiceInt ? 'خدمة' : (enableMultiUnitInt ? packName : (input.unit || 'قطعة'));
     const sellPriceWholesale = enableMultiUnitInt
@@ -69,8 +73,9 @@ export class ProductService {
         sell_price_retail, sell_price_wholesale, stock_quantity,
         min_stock_alert, unit, image_url, has_serial, is_service,
         enable_multi_unit, carton_unit_mode, carton_unit_count, carton_total_pieces,
-        carton_buy_price, carton_sell_price, pack_name, pack_pieces, packs_per_carton, retail_markup_pct
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        carton_buy_price, carton_sell_price, pack_name, pack_pieces, packs_per_carton, retail_markup_pct,
+        service_discount_type, service_discount_value
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.barcode || null,
@@ -96,6 +101,8 @@ export class ProductService {
         packPieces,
         packsPerCarton,
         retailMarkupPct,
+        serviceDiscountType,
+        serviceDiscountValue,
       ]
     );
 
@@ -137,6 +144,14 @@ export class ProductService {
     const packPieces = input.packPieces !== undefined ? Math.max(0.01, Number(input.packPieces) || 1) : null;
     const packsPerCarton = input.packsPerCarton !== undefined ? Math.max(0.01, Number(input.packsPerCarton) || 1) : null;
     const retailMarkupPct = input.retailMarkupPct !== undefined ? Math.max(0, Number(input.retailMarkupPct) || 0) : null;
+    const serviceDiscountType = input.serviceDiscountType !== undefined
+      ? (input.serviceDiscountType === 'percent' ? 'percent' : 'amount')
+      : null;
+    const serviceDiscountValue = !effectiveIsService
+      ? 0
+      : input.serviceDiscountValue !== undefined
+        ? Math.max(0, Number(input.serviceDiscountValue) || 0)
+        : null;
 
     const syncedWholesale = effectiveMulti && cartonSellPrice !== null && cartonSellPrice > 0
       ? cartonSellPrice
@@ -168,6 +183,8 @@ export class ProductService {
         pack_pieces = COALESCE(?, pack_pieces),
         packs_per_carton = COALESCE(?, packs_per_carton),
         retail_markup_pct = COALESCE(?, retail_markup_pct),
+        service_discount_type = COALESCE(?, service_discount_type),
+        service_discount_value = COALESCE(?, service_discount_value),
         updated_at = datetime('now')
       WHERE id = ?`,
       [
@@ -192,6 +209,8 @@ export class ProductService {
         packPieces,
         packsPerCarton,
         retailMarkupPct,
+        serviceDiscountType,
+        serviceDiscountValue,
         id,
       ]
     );
@@ -381,6 +400,8 @@ export class ProductService {
       packPieces: Number(r.pack_pieces ?? 1),
       packsPerCarton: Number(r.packs_per_carton ?? 12),
       retailMarkupPct: Number(r.retail_markup_pct ?? 10),
+      serviceDiscountType: (r.service_discount_type === 'percent' ? 'percent' : 'amount'),
+      serviceDiscountValue: Number(r.service_discount_value ?? 0),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };

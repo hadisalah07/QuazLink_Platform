@@ -69,6 +69,8 @@ export interface Product {
   packPieces?: number;
   packsPerCarton?: number;
   retailMarkupPct?: number;
+  serviceDiscountType?: 'amount' | 'percent';
+  serviceDiscountValue?: number;
   createdAt: string;
   updatedAt: string;
 }

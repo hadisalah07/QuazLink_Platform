@@ -339,6 +339,8 @@ export class PosDatabase {
           ['pack_pieces', 'REAL NOT NULL DEFAULT 1.0'],
           ['packs_per_carton', 'REAL NOT NULL DEFAULT 12.0'],
           ['retail_markup_pct', 'REAL NOT NULL DEFAULT 10.0'],
+          ['service_discount_type', "TEXT NOT NULL DEFAULT 'amount'"],
+          ['service_discount_value', 'REAL NOT NULL DEFAULT 0.0'],
         ];
         for (const [col, def] of productMigrations) {
           if (!colNames.has(col)) {

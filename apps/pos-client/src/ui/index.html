@@ -48,7 +48,7 @@
       <div class="brand">
         <span class="brand-logo">⚡</span>
         <span class="brand-title">QuazLink <span class="badge-retail">ERP OS</span></span>
-        <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 8px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.6</span>
+        <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 8px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.7</span>
       </div>
 
       <!-- Top Auto-Update Indicator / Micro-Pill (Icon and Live Background Progress) -->
@@ -1302,7 +1302,7 @@
               <span style="font-size: 1.4rem;">🔄</span>
               <h3 class="update-card-title">تحديثات برنامج QuazLink POS & ERP</h3>
               <span class="update-version-badge">
-                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.6</span>
+                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.7</span>
               </span>
             </div>
             <p class="update-desc-text">
@@ -1631,7 +1631,7 @@
           <input type="checkbox" id="npEnableMultiUnit" onchange="toggleMultiUnitSection('np')" style="width:20px; height:20px; accent-color:#38bdf8; cursor:pointer;">
         </label>
 
-        <!-- Standard Single-Unit Pricing (shown when Multi-Unit is OFF or Service is ON) -->
+        <!-- Standard Single-Unit Pricing (shown when Multi-Unit is OFF and Service is OFF) -->
         <div class="form-grid-3" id="npStandardPriceRow">
           <div class="input-group">
             <label id="npBuyPriceLabel">سعر الشراء:*</label>
@@ -1644,6 +1644,39 @@
           <div class="input-group">
             <label id="npSellWholesaleLabel">سعر الجملة:</label>
             <input type="number" id="npSellWholesale" step="0.01" placeholder="0.00">
+          </div>
+        </div>
+
+        <!-- Dedicated Service Pricing & Discount Panel (shown ONLY when Service is ON) -->
+        <div id="npServicePricingPanel" style="display: none;">
+          <div class="mu-section retail">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>🛠️</span><span>تسعير الخدمة والخصم (Service Pricing & Discount)</span></div>
+              <span class="mu-formula-pill" id="npSvcNetBadge">الصافي: 0.00 ج.م</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="input-group">
+                <label>سعر الخدمة الرسمي (EGP):*</label>
+                <input type="number" id="npSvcPrice" step="0.01" placeholder="مثال: 3500" oninput="recalcServicePricing('np')">
+              </div>
+              <div class="input-group">
+                <label>خصم الخدمة (اختياري):</label>
+                <div class="mu-inline-pair">
+                  <input type="number" id="npSvcDiscVal" step="0.01" min="0" value="0" placeholder="0" oninput="recalcServicePricing('np')">
+                  <select id="npSvcDiscType" onchange="recalcServicePricing('np')">
+                    <option value="amount">ج.م (EGP)</option>
+                    <option value="percent">نسبة (%)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="input-group">
+                <label>التكلفة المباشرة (اختياري):</label>
+                <input type="number" id="npSvcCost" step="0.01" min="0" value="0" placeholder="0.00" oninput="recalcServicePricing('np')">
+              </div>
+            </div>
+            <div class="mu-live-summary" id="npSvcSummary">
+              💡 أدخل سعر الخدمة الرسمي، ويمكنك إضافة خصم ثابت (بالجنيه) أو نسبة مئوية (%) ليُطبَّق تلقائياً في الفاتورة.
+            </div>
           </div>
         </div>
 
@@ -1844,6 +1877,39 @@
           <div class="input-group">
             <label>سعر الجملة (EGP):</label>
             <input type="number" id="epSellWholesale" step="0.01" placeholder="0.00">
+          </div>
+        </div>
+
+        <!-- Dedicated Service Pricing & Discount Panel (shown ONLY when Service is ON) -->
+        <div id="epServicePricingPanel" style="display: none;">
+          <div class="mu-section retail">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>🛠️</span><span>تسعير الخدمة والخصم (Service Pricing & Discount)</span></div>
+              <span class="mu-formula-pill" id="epSvcNetBadge">الصافي: 0.00 ج.م</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="input-group">
+                <label>سعر الخدمة الرسمي (EGP):*</label>
+                <input type="number" id="epSvcPrice" step="0.01" placeholder="مثال: 3500" oninput="recalcServicePricing('ep')">
+              </div>
+              <div class="input-group">
+                <label>خصم الخدمة (اختياري):</label>
+                <div class="mu-inline-pair">
+                  <input type="number" id="epSvcDiscVal" step="0.01" min="0" value="0" placeholder="0" oninput="recalcServicePricing('ep')">
+                  <select id="epSvcDiscType" onchange="recalcServicePricing('ep')">
+                    <option value="amount">ج.م (EGP)</option>
+                    <option value="percent">نسبة (%)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="input-group">
+                <label>التكلفة المباشرة (اختياري):</label>
+                <input type="number" id="epSvcCost" step="0.01" min="0" value="0" placeholder="0.00" oninput="recalcServicePricing('ep')">
+              </div>
+            </div>
+            <div class="mu-live-summary" id="epSvcSummary">
+              💡 أدخل سعر الخدمة الرسمي، ويمكنك إضافة خصم ثابت (بالجنيه) أو نسبة مئوية (%) ليُطبَّق تلقائياً في الفاتورة.
+            </div>
           </div>
         </div>
 

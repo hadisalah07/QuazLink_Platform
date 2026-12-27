@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.6";
+export const POS_LATEST_VERSION = "1.4.7";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• نظام البيع المزدوج الجديد (جملة كرتونة مقفولة + فرط عبوة/طقم/قطعة) داخل كارت إضافة وتعديل الأصناف.
-• تحديد سعة الكرتونة بالدستة (×12) أو بالقطعة مع اقتراح تلقائي ذكي لسعر شراء وبيع العبوة الفرط (+10% افتراضياً مع إمكانية التعديل اليدوي).
-• محوّل فوري داخل سلة الكاشير بين الكرتونة المقفولة والعبوة الفرط مع خصم دقيق وتلقائي للمخزن في البيع والشراء والمرتجعات والطباعة.`;
+export const POS_RELEASE_NOTES = `• لوحة تسعير وخصم مخصصة للخدمات والمنتجات الرقمية (السعر الرسمي + خصم ثابت بالجنيه أو نسبة % + التكلفة المباشرة) مع تطبيق الخصم تلقائياً في السلة والفاتورة.
+• تعديل سعر أي صنف أو خدمة بضغطة واحدة داخل سلة الكاشير في فواتير البيع والشراء.
+• معالج تحديث سريع صامت 100% على Windows 11/10/7 بدون ظهور أي شاشة Terminal سوداء.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74268963;
-  const portableFileSize = isLegacyWin ? 73676907 : 73935183;
+  const setupFileSize = isLegacyWin ? 74014934 : 74269481;
+  const portableFileSize = isLegacyWin ? 73676907 : 73935705;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — نظام البيع جملة كرتونة + فرط عبوات)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (نظام البيع المزدوج: جملة كرتونة + فرط عبوات وأطقم 📦🛍️)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تسعير وخصم الخدمات + تحديث صامت)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تسعير وخصم الخدمات + تعديل السعر بالسلة + تحديث صامت 🛠️)`;
 
   return NextResponse.json({
     success: true,
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ...(supportsSafeFastPatch
       ? {
           patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-          patchSize: 1143649,
+          patchSize: 1146038,
         }
       : {}),
     assetSize: setupFileSize,

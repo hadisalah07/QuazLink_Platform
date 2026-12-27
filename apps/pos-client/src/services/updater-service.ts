@@ -25,7 +25,7 @@ export type UpdateProgressCallback = (percent: number, downloadedMB: string, tot
 const GITHUB_REPO_OWNER = 'hadisalah07';
 const GITHUB_REPO_NAME = 'QuazLink_Platform';
 const POS_ASSET_NAME = 'QuazLink-POS-Setup.exe';
-export const CURRENT_VERSION = '1.4.6';
+export const CURRENT_VERSION = '1.4.7';
 
 export class PosUpdaterService {
   private currentVersion: string = CURRENT_VERSION;
@@ -606,12 +606,19 @@ if (-not $extracted) {
     Write-PatchLog "ERROR: Failed to extract patch after 6 attempts."
 }
 
-# 4. Relaunch the application
+# 4. Relaunch the application completely detached from any console window (GUI-only)
 Start-Sleep -Milliseconds 500
 if (Test-Path "${currentExe}") {
     Write-PatchLog "Relaunching: ${currentExe} in ${exeDir}"
-    Start-Process -FilePath "${currentExe}" -WorkingDirectory "${exeDir}"
-    Write-PatchLog "Application relaunch command dispatched."
+    try {
+        $wsh = New-Object -ComObject WScript.Shell
+        $wsh.CurrentDirectory = "${exeDir}"
+        $wsh.Run('"' + "${currentExe}" + '"', 1, $false) | Out-Null
+        Write-PatchLog "Application relaunched silently via WScript.Shell (no console attachment)."
+    } catch {
+        Start-Process -FilePath "${currentExe}" -WorkingDirectory "${exeDir}"
+        Write-PatchLog "Application relaunch fallback command dispatched."
+    }
 } else {
     Write-PatchLog "ERROR: Cannot find executable at: ${currentExe}"
 }
@@ -622,7 +629,14 @@ Write-PatchLog "=== Fast Patch Process Complete ==="
 
         fs.writeFileSync(scriptPath, psScript, 'utf8');
 
-        const helperCmdLine = `powershell.exe -ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File "${scriptPath}"`;
+        // Write a native GUI VBScript wrapper so Windows 11 Terminal NEVER opens a black console window
+        const vbsPath = path.join(tempDir, 'quazlink-fast-patch.vbs');
+        const vbsContent =
+          `Set sh = CreateObject("WScript.Shell")\r\n` +
+          `sh.Run "powershell.exe -ExecutionPolicy Bypass -NoProfile -NonInteractive -WindowStyle Hidden -File ""${scriptPath}""", 0, False\r\n`;
+        fs.writeFileSync(vbsPath, vbsContent, 'utf8');
+
+        const helperCmdLine = `wscript.exe //B //NoLogo "${vbsPath}"`;
         const helperAlive = await this.spawnBreakawayProcess(helperCmdLine, readyMarkerPath);
 
         if (!helperAlive) {
@@ -670,9 +684,9 @@ Write-PatchLog "=== Fast Patch Process Complete ==="
         });
       });
 
-    // Tier 1: CIM Win32_Process.Create (works on Windows 10 & Windows 11 24H2/25H2 where WMIC is removed)
+    // Tier 1: CIM Win32_Process.Create with Win32_ProcessStartup ShowWindow=0 (zero visible terminal on Windows 10/11)
     const psEscaped = commandLine.replace(/'/g, "''");
-    const cimCmd = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${psEscaped}'}; if ($r.ReturnValue -ne 0) { exit 1 }"`;
+    const cimCmd = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "$si = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ShowWindow=[uint16]0} -ClientOnly; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${psEscaped}'; ProcessStartupInformation=$si}; if ($r.ReturnValue -ne 0) { exit 1 }"`;
     const tier1 = await runExec(cimCmd, 8000);
     if (tier1.ok && (await waitForMarker(3000))) {
       console.log('✅ [PosUpdater] Detached helper launched via CIM Win32_Process.Create (Job-Object breakaway).');
