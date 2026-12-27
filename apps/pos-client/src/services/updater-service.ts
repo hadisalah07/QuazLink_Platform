@@ -25,7 +25,7 @@ export type UpdateProgressCallback = (percent: number, downloadedMB: string, tot
 const GITHUB_REPO_OWNER = 'hadisalah07';
 const GITHUB_REPO_NAME = 'QuazLink_Platform';
 const POS_ASSET_NAME = 'QuazLink-POS-Setup.exe';
-export const CURRENT_VERSION = '1.4.7';
+export const CURRENT_VERSION = '1.4.8';
 
 export class PosUpdaterService {
   private currentVersion: string = CURRENT_VERSION;
@@ -33,6 +33,10 @@ export class PosUpdaterService {
   private isDownloading: boolean = false;
   private cachedUpdate: PosUpdateCheckResult | null = null;
   private downloadProgress = { percent: 0, downloadedMB: '0', totalMB: '0' };
+  private stagedPatchPath: string | null = null;
+  private stagedInstallerPath: string | null = null;
+  private stagedVersion: string | null = null;
+  private stagedError: string | null = null;
 
   constructor(currentVersion?: string, platformUrl?: string) {
     if (currentVersion) {
@@ -58,9 +62,15 @@ export class PosUpdaterService {
   }
 
   public getDownloadStatus() {
+    const patchReady = Boolean(this.stagedPatchPath && fs.existsSync(this.stagedPatchPath));
+    const installerReady = Boolean(this.stagedInstallerPath && fs.existsSync(this.stagedInstallerPath));
     return {
       isDownloading: this.isDownloading,
       ...this.downloadProgress,
+      stagedReady: patchReady || installerReady,
+      stagedVersion: patchReady || installerReady ? this.stagedVersion : null,
+      stagedType: patchReady ? 'patch' : installerReady ? 'installer' : null,
+      stagedError: this.stagedError,
     };
   }
 
@@ -462,25 +472,47 @@ export class PosUpdaterService {
   }
 
   /**
-   * Fast In-Place Code/UI Update (التحديث السريع في ثانيتين)
-   * Downloads lightweight patch bundle (~1.5MB) and extracts it directly into the app directory,
-   * then relaunches the application in 2-3 seconds without full NSIS reinstall.
+  /**
+   * Background Silent Stage (تحميل التحديث تلقائياً في الخلفية والبقاء في وضع الاستعداد Standby)
+   * Downloads and verifies the update package without closing or restarting the app.
+   * The user then clicks "تحديث الآن / Update Now" whenever they are ready for an instant restart.
    */
-  public async applyFastPatch(
-    patchUrl?: string,
-    onProgress?: UpdateProgressCallback,
-    onBeforeExit?: () => Promise<void> | void
-  ): Promise<boolean> {
+  public async stageUpdateInBackground(
+    opts: { patchUrl?: string; downloadUrl?: string; latestVersion?: string },
+    onProgress?: UpdateProgressCallback
+  ): Promise<{ stagedType: 'patch' | 'installer'; stagedPath: string; version: string }> {
+    const targetVersion = opts.latestVersion || this.cachedUpdate?.latestVersion || '';
+
+    // Already staged for this exact version? Return immediately without re-downloading.
+    if (
+      targetVersion &&
+      this.stagedVersion === targetVersion &&
+      ((this.stagedPatchPath && fs.existsSync(this.stagedPatchPath)) ||
+        (this.stagedInstallerPath && fs.existsSync(this.stagedInstallerPath)))
+    ) {
+      this.downloadProgress = { percent: 100, downloadedMB: this.downloadProgress.totalMB || '1.1', totalMB: this.downloadProgress.totalMB || '1.1' };
+      return {
+        stagedType: this.stagedPatchPath ? 'patch' : 'installer',
+        stagedPath: (this.stagedPatchPath || this.stagedInstallerPath)!,
+        version: targetVersion,
+      };
+    }
+
     if (this.isDownloading) {
       throw new Error('عملية تحميل التحديث جارية بالفعل في الخلفية.');
     }
 
-    const url = patchUrl || this.cachedUpdate?.patchUrl;
-    if (!url) {
-      throw new Error('لم يتم العثور على حزمة تحديث سريع (Fast Patch).');
+    const patchUrl = opts.patchUrl || this.cachedUpdate?.patchUrl;
+    const downloadUrl = opts.downloadUrl || this.cachedUpdate?.downloadUrl;
+    if (!patchUrl && !downloadUrl) {
+      throw new Error('لم يتم العثور على رابط تحميل التحديث.');
     }
 
     this.isDownloading = true;
+    this.stagedError = null;
+    this.stagedPatchPath = null;
+    this.stagedInstallerPath = null;
+    this.stagedVersion = null;
     this.downloadProgress = { percent: 0, downloadedMB: '0', totalMB: '0' };
 
     try {
@@ -489,50 +521,135 @@ export class PosUpdaterService {
         fs.mkdirSync(tempDir, { recursive: true });
       }
 
-      const patchZip = path.join(tempDir, 'quazlink-patch.zip');
-      if (fs.existsSync(patchZip)) {
-        try { fs.unlinkSync(patchZip); } catch {}
-      }
-
-      await this.downloadWithRedirects(url, patchZip, (percent, dlMB, totMB) => {
-        this.downloadProgress = { percent, downloadedMB: dlMB, totalMB: totMB };
-        onProgress?.(percent, dlMB, totMB);
-      });
-
-      this.isDownloading = false;
-
-      // Integrity guard: verify downloaded zip is non-empty and has PK zip header before exiting
-      const zipStat = fs.existsSync(patchZip) ? fs.statSync(patchZip) : null;
-      if (!zipStat || zipStat.size < 10_000) {
-        throw new Error('حزمة التحديث غير مكتملة أو تالفة — تم إلغاء التثبيت حفاظاً على استقرار النظام.');
-      }
-      const hdr = Buffer.alloc(2);
-      const fd = fs.openSync(patchZip, 'r');
-      fs.readSync(fd, hdr, 0, 2, 0);
-      fs.closeSync(fd);
-      if (hdr[0] !== 0x50 || hdr[1] !== 0x4b) {
-        throw new Error('ملف التحديث المحمّل ليس أرشيف ZIP صالحاً.');
-      }
-
-      // Determine target app root directory
-      let targetAppDir = '';
-      const resourcesPath = (process as any).resourcesPath;
-      if (resourcesPath && typeof resourcesPath === 'string') {
-        const candidate = path.join(resourcesPath, 'app');
-        if (fs.existsSync(candidate)) {
-          targetAppDir = candidate;
+      if (patchUrl) {
+        const patchZip = path.join(tempDir, 'quazlink-patch.zip');
+        if (fs.existsSync(patchZip)) {
+          try { fs.unlinkSync(patchZip); } catch {}
         }
-      }
-      if (!targetAppDir) {
-        targetAppDir = path.resolve(__dirname, '..', '..');
-      }
 
-      console.log(`⚡ [PosUpdater] Fast patch downloaded (${zipStat.size} bytes), extracting to: ${targetAppDir}`);
+        await this.downloadWithRedirects(patchUrl, patchZip, (percent, dlMB, totMB) => {
+          this.downloadProgress = { percent, downloadedMB: dlMB, totalMB: totMB };
+          onProgress?.(percent, dlMB, totMB);
+        });
 
+        // Integrity guard: verify downloaded zip is non-empty and has PK zip header
+        const zipStat = fs.existsSync(patchZip) ? fs.statSync(patchZip) : null;
+        if (!zipStat || zipStat.size < 10_000) {
+          throw new Error('حزمة التحديث غير مكتملة أو تالفة — تم إلغاء التثبيت حفاظاً على استقرار النظام.');
+        }
+        const hdr = Buffer.alloc(2);
+        const fd = fs.openSync(patchZip, 'r');
+        fs.readSync(fd, hdr, 0, 2, 0);
+        fs.closeSync(fd);
+        if (hdr[0] !== 0x50 || hdr[1] !== 0x4b) {
+          throw new Error('ملف التحديث المحمّل ليس أرشيف ZIP صالحاً.');
+        }
+
+        this.stagedPatchPath = patchZip;
+        this.stagedVersion = targetVersion || 'latest';
+        this.downloadProgress.percent = 100;
+        this.isDownloading = false;
+        console.log(`✅ [PosUpdater] Patch v${this.stagedVersion} staged in background (${zipStat.size} bytes) — standing by for user "Update Now".`);
+        return { stagedType: 'patch', stagedPath: patchZip, version: this.stagedVersion };
+      } else {
+        const installerExe = path.join(tempDir, POS_ASSET_NAME);
+        if (fs.existsSync(installerExe)) {
+          try { fs.unlinkSync(installerExe); } catch {}
+        }
+
+        await this.downloadWithRedirects(downloadUrl!, installerExe, (percent, dlMB, totMB) => {
+          this.downloadProgress = { percent, downloadedMB: dlMB, totalMB: totMB };
+          onProgress?.(percent, dlMB, totMB);
+        });
+
+        const exeStat = fs.existsSync(installerExe) ? fs.statSync(installerExe) : null;
+        if (!exeStat || exeStat.size < 1_000_000) {
+          throw new Error('ملف المثبّت المحمّل غير مكتمل.');
+        }
+
+        this.stagedInstallerPath = installerExe;
+        this.stagedVersion = targetVersion || 'latest';
+        this.downloadProgress.percent = 100;
+        this.isDownloading = false;
+        console.log(`✅ [PosUpdater] Installer v${this.stagedVersion} staged in background (${exeStat.size} bytes) — standing by for user "Update Now".`);
+        return { stagedType: 'installer', stagedPath: installerExe, version: this.stagedVersion };
+      }
+    } catch (err: any) {
+      this.isDownloading = false;
+      this.stagedError = err?.message || 'فشل تحميل التحديث في الخلفية.';
+      throw err;
+    }
+  }
+
+  /**
+   * Immediately applies the already-staged update and restarts the app cleanly.
+   * Called ONLY when the user clicks "تحديث الآن / Update Now".
+   */
+  public async applyStagedUpdateNow(onBeforeExit?: () => Promise<void> | void): Promise<boolean> {
+    if (this.stagedPatchPath && fs.existsSync(this.stagedPatchPath)) {
+      return this.extractAndRelaunchPatch(this.stagedPatchPath, onBeforeExit);
+    }
+
+    if (this.stagedInstallerPath && fs.existsSync(this.stagedInstallerPath)) {
+      const installerExe = this.stagedInstallerPath;
       if (process.platform === 'win32') {
-        const currentExe = process.execPath;
-        const currentPid = process.pid;
-        const exeDir = path.dirname(currentExe);
+        const launched = await this.spawnBreakawayProcess(`"${installerExe}" /S`);
+        if (!launched) {
+          const child = spawn(installerExe, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
+          child.unref();
+        }
+        if (onBeforeExit) {
+          try { await onBeforeExit(); } catch {}
+        }
+        setTimeout(() => process.exit(0), 600);
+        return true;
+      }
+      throw new Error('Installer relaunch is currently supported on Windows.');
+    }
+
+    throw new Error('لا يوجد تحديث محمّل جاهز بعد — يرجى فحص التحديثات أولاً.');
+  }
+
+  /**
+   * Fast In-Place Code/UI Update (التحديث السريع في ثانيتين)
+   * Downloads lightweight patch bundle (~1.1MB) and extracts it directly into the app directory,
+   * then relaunches the application in 2-3 seconds without full NSIS reinstall.
+   */
+  public async applyFastPatch(
+    patchUrl?: string,
+    onProgress?: UpdateProgressCallback,
+    onBeforeExit?: () => Promise<void> | void
+  ): Promise<boolean> {
+    const staged = await this.stageUpdateInBackground({ patchUrl }, onProgress);
+    return this.extractAndRelaunchPatch(staged.stagedPath, onBeforeExit);
+  }
+
+  private async extractAndRelaunchPatch(
+    patchZip: string,
+    onBeforeExit?: () => Promise<void> | void
+  ): Promise<boolean> {
+    const tempDir = path.dirname(patchZip);
+    const zipStat = fs.statSync(patchZip);
+
+    // Determine target app root directory
+    let targetAppDir = '';
+    const resourcesPath = (process as any).resourcesPath;
+    if (resourcesPath && typeof resourcesPath === 'string') {
+      const candidate = path.join(resourcesPath, 'app');
+      if (fs.existsSync(candidate)) {
+        targetAppDir = candidate;
+      }
+    }
+    if (!targetAppDir) {
+      targetAppDir = path.resolve(__dirname, '..', '..');
+    }
+
+    console.log(`⚡ [PosUpdater] Applying staged fast patch (${zipStat.size} bytes) to: ${targetAppDir}`);
+
+    if (process.platform === 'win32') {
+      const currentExe = process.execPath;
+      const currentPid = process.pid;
+      const exeDir = path.dirname(currentExe);
         const scriptPath = path.join(tempDir, 'quazlink-fast-patch.ps1');
         const readyMarkerPath = path.join(tempDir, `patch_ready_${currentPid}.marker`);
         try {
@@ -648,14 +765,10 @@ Write-PatchLog "=== Fast Patch Process Complete ==="
           try { await onBeforeExit(); } catch {}
         }
 
-        setTimeout(() => process.exit(0), 500);
-        return true;
-      } else {
-        throw new Error('Fast patch extraction is currently supported on Windows.');
-      }
-    } catch (err: any) {
-      this.isDownloading = false;
-      throw err;
+      setTimeout(() => process.exit(0), 500);
+      return true;
+    } else {
+      throw new Error('Fast patch extraction is currently supported on Windows.');
     }
   }
 

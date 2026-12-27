@@ -1021,6 +1021,47 @@ export class PosServer {
       return;
     }
 
+    // 46. POST /api/update/stage (تحميل التحديث تلقائياً في الخلفية والبقاء في وضع Standby بدون إعادة تشغيل)
+    if (pathname === '/api/update/stage' && req.method === 'POST') {
+      try {
+        const body = await this.readBody(req);
+        this.updaterService
+          .stageUpdateInBackground({
+            patchUrl: body.patchUrl,
+            downloadUrl: body.downloadUrl,
+            latestVersion: body.latestVersion,
+          })
+          .catch((e) => console.error('[PosUpdater Stage Error]:', e));
+
+        this.sendJson(res, {
+          success: true,
+          message: 'بدأ تحميل التحديث تلقائياً في الخلفية (وضع الاستعداد Standby).',
+        });
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
+      return;
+    }
+
+    // 47. POST /api/update/apply-now (تطبيق التحديث المحمّل مسبقاً وإعادة التشغيل فوراً عند ضغط المستخدم)
+    if (pathname === '/api/update/apply-now' && req.method === 'POST') {
+      try {
+        this.updaterService
+          .applyStagedUpdateNow(async () => {
+            await this.stop();
+          })
+          .catch((e) => console.error('[PosUpdater ApplyNow Error]:', e));
+
+        this.sendJson(res, {
+          success: true,
+          message: 'جاري تطبيق التحديث وإعادة التشغيل الآن...',
+        });
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 400);
+      }
+      return;
+    }
+
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: false, error: 'Endpoint Not Found' }));
 

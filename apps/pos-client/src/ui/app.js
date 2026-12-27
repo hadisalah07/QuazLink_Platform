@@ -5918,22 +5918,18 @@ async function startSilentAutoUpdate(data) {
   showToast(`⚡ يتوفر تحديث جديد (v${data.latestVersion})! جاري التنزيل تلقائياً في الخلفية بدون تعطيل عملك...`, 'info');
 
   try {
-    // Choose fast patch if available, otherwise setup installer download
-    if (data.patchUrl) {
-      fetch('/api/update/fast-patch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patchUrl: data.patchUrl }),
-      }).catch((e) => console.warn('[AutoUpdater] FastPatch request dispatched:', e));
-    } else if (data.downloadUrl) {
-      fetch('/api/update/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ downloadUrl: data.downloadUrl }),
-      }).catch((e) => console.warn('[AutoUpdater] Download request dispatched:', e));
-    }
+    // Stage update silently in the background (Standby mode — NEVER auto-restarts until user clicks "Update Now")
+    await fetch('/api/update/stage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patchUrl: data.patchUrl || undefined,
+        downloadUrl: data.downloadUrl || undefined,
+        latestVersion: data.latestVersion || undefined,
+      }),
+    }).catch((e) => console.warn('[AutoUpdater] Stage request dispatched:', e));
 
-    // Poll download progress
+    // Poll background download progress until stagedReady === true
     if (silentUpdatePollInterval) clearInterval(silentUpdatePollInterval);
     silentUpdatePollInterval = setInterval(async () => {
       try {
@@ -5943,7 +5939,7 @@ async function startSilentAutoUpdate(data) {
         if (sData.success) {
           const pct = sData.percent || 0;
           if (bar) bar.style.width = `${pct}%`;
-          if (txt) txt.textContent = `تحديث v${data.latestVersion} (${pct}%)`;
+          if (txt) txt.textContent = `جاري تحميل v${data.latestVersion} (${pct}%)`;
 
           // Also mirror to settings tab progress bar if visible
           const progBar = document.getElementById('updateProgressBar');
@@ -5951,15 +5947,26 @@ async function startSilentAutoUpdate(data) {
           if (progBar) progBar.style.width = `${pct}%`;
           if (progStats) progStats.textContent = `${pct}% (${sData.downloadedMB || '0'} MB / ${sData.totalMB || '0'} MB)`;
 
-          if (pct >= 100 || !sData.isDownloading) {
+          if (sData.stagedError) {
             clearInterval(silentUpdatePollInterval);
+            isSilentAutoUpdating = false;
+            if (txt) txt.textContent = 'تعذر تحميل التحديث';
+            setTimeout(() => {
+              if (pill && !pill.classList.contains('ready')) pill.style.display = 'none';
+            }, 4000);
+            return;
+          }
+
+          if (sData.stagedReady || (!sData.isDownloading && pct >= 100)) {
+            clearInterval(silentUpdatePollInterval);
+            isSilentAutoUpdating = false;
             onSilentUpdateComplete(data);
           }
         }
       } catch (pollErr) {
-        // Ignored during restart
+        // Ignored during network hiccup
       }
-    }, 700);
+    }, 650);
 
   } catch (err) {
     console.error('[AutoUpdater] Silent update error:', err);
@@ -5974,57 +5981,67 @@ async function startSilentAutoUpdate(data) {
 function onSilentUpdateComplete(data) {
   const pill = document.getElementById('headerAutoUpdateIndicator');
   const txt = document.getElementById('headerUpdateText');
+  const bar = document.getElementById('headerUpdateBar');
   const icon = document.getElementById('headerUpdateIcon');
+
+  pendingAutoRelaunch = true;
 
   if (pill) {
     pill.classList.add('ready');
     pill.style.display = 'inline-flex';
+    pill.title = `التحديث v${data.latestVersion} محمّل وجاهز — اضغط هنا لإعادة التشغيل وتطبيق التحديث فوراً`;
   }
+  if (bar) bar.style.width = '100%';
   if (icon) {
     icon.className = 'header-update-icon';
     icon.innerHTML = '<span style="font-size:12px;">🚀</span>';
   }
-
-  // Cashier safety protection: if customer is being served, wait until invoice is done
-  const hasActiveCart = typeof state !== 'undefined' && Array.isArray(state.cart) && state.cart.length > 0;
-  if (hasActiveCart) {
-    pendingAutoRelaunch = true;
-    if (txt) txt.textContent = `⚡ التحديث جاهز v${data.latestVersion} (سيطبق فور إتمام الفاتورة)`;
-    showToast(`✅ اكتمل تنزيل التحديث v${data.latestVersion}! سيتم تطبيقه تلقائياً بمجرد إتمام الفاتورة الحالية.`, 'success');
-  } else {
-    startAutoRelaunchCountdown(data);
+  if (txt) {
+    txt.textContent = `تحديث الآن (v${data.latestVersion})`;
   }
+
+  // Also update Settings -> Updates CTA button to instant "Update Now"
+  const dlBtn = document.getElementById('btnDownloadUpdate');
+  if (dlBtn) {
+    dlBtn.disabled = false;
+    dlBtn.innerHTML = `🚀 تحديث الآن وإعادة التشغيل (v${data.latestVersion} جاهز)`;
+    dlBtn.onclick = () => applyStagedUpdateNow();
+  }
+
+  // Stay in Standby (NEVER force-restart while user is working!)
+  showToast(`✅ التحديث v${data.latestVersion} محمّل وجاهز في الخلفية! اضغط على زر "تحديث الآن" في الأعلى وقتما تشاء.`, 'success');
 }
 
 function checkPendingAutoUpdateRestart() {
-  if (pendingAutoRelaunch && cachedUpdateInfo) {
-    pendingAutoRelaunch = false;
-    startAutoRelaunchCountdown(cachedUpdateInfo);
-  }
+  // Standby mode: keep the "تحديث الآن / Update Now" button visible until user clicks it
 }
 
-function startAutoRelaunchCountdown(data, immediate = false) {
+async function applyStagedUpdateNow() {
+  const pill = document.getElementById('headerAutoUpdateIndicator');
   const txt = document.getElementById('headerUpdateText');
-  updateCountdownSeconds = immediate ? 0 : 5;
+  const ver = cachedUpdateInfo?.latestVersion || '';
 
-  if (immediate) {
-    if (txt) txt.textContent = '🚀 جاري تشغيل الإصدار الجديد...';
-    showToast(`🚀 جاري تطبيق التحديث v${data?.latestVersion || ''} وإعادة التشغيل...`, 'success');
-    return;
+  const hasActiveCart = typeof state !== 'undefined' && Array.isArray(state.cart) && state.cart.length > 0;
+  if (hasActiveCart) {
+    const ok = confirm(`يوجد أصناف مفتوحة في السلة حالياً!\n\nهل تريد إعادة تشغيل البرنامج الآن لتطبيق التحديث v${ver}؟`);
+    if (!ok) return;
   }
 
-  showToast(`✅ اكتمل تنزيل التحديث v${data?.latestVersion || ''}! سيتم إعادة التشغيل لتطبيق التحديث خلال 5 ثوانٍ...`, 'success');
+  if (txt) txt.textContent = `🚀 جاري التحديث وإعادة التشغيل...`;
+  if (pill) pill.style.pointerEvents = 'none';
+  showToast(`🚀 جاري تطبيق التحديث v${ver} وإعادة التشغيل في ثوانٍ...`, 'success');
 
-  if (updateCountdownTimer) clearInterval(updateCountdownTimer);
-  updateCountdownTimer = setInterval(() => {
-    if (txt) txt.textContent = `🚀 إعادة التشغيل لتطبيق التحديث (${updateCountdownSeconds}ث)`;
-    updateCountdownSeconds--;
-
-    if (updateCountdownSeconds < 0) {
-      clearInterval(updateCountdownTimer);
-      if (txt) txt.textContent = '🚀 جاري تشغيل الإصدار الجديد...';
+  try {
+    const res = await fetch('/api/update/apply-now', { method: 'POST' });
+    const data = await res.json();
+    if (!data.success) {
+      if (pill) pill.style.pointerEvents = '';
+      if (txt) txt.textContent = `تحديث الآن (v${ver})`;
+      showToast(`تعذر تطبيق التحديث: ${data.error || 'خطأ غير معروف'}`, 'error');
     }
-  }, 1000);
+  } catch (err) {
+    // Expected if app closes immediately during restart
+  }
 }
 
 function handleHeaderUpdateClick() {
@@ -6035,11 +6052,9 @@ function handleHeaderUpdateClick() {
   }
 
   if (pill && pill.classList.contains('ready')) {
-    if (confirm(`اكتمل تنزيل تحديث QuazLink POS الجديد (v${cachedUpdateInfo.latestVersion}).\n\nهل تريد إعادة تشغيل البرنامج الآن لتطبيق التحديث فوراً؟`)) {
-      startAutoRelaunchCountdown(cachedUpdateInfo, true);
-    }
+    applyStagedUpdateNow();
   } else if (isSilentAutoUpdating) {
-    showToast(`⚡ جاري تنزيل التحديث تلقائياً في الخلفية (v${cachedUpdateInfo.latestVersion}). يمكنك مواصلة العمل بكل حرية وسرعة.`, 'info');
+    showToast(`⚡ جاري تحميل التحديث v${cachedUpdateInfo.latestVersion} في الخلفية — سيظهر زر "تحديث الآن" فور الاكتمال.`, 'info');
   } else {
     switchView('settingsView');
     switchSettingsSubtab('updates');

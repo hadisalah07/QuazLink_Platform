@@ -8,11 +8,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.7';
+export const POS_LATEST_VERSION = '1.4.8';
 export const POS_RELEASE_DATE = '2026-12-27';
-export const POS_RELEASE_NOTES = `• لوحة تسعير وخصم مخصصة للخدمات والمنتجات الرقمية (السعر الرسمي + خصم ثابت بالجنيه أو نسبة % + التكلفة المباشرة) مع تطبيق الخصم تلقائياً في السلة والفاتورة.
-• تعديل سعر أي صنف أو خدمة بضغطة واحدة داخل سلة الكاشير في فواتير البيع والشراء.
-• معالج تحديث سريع صامت 100% على Windows 11/10/7 بدون ظهور أي شاشة Terminal سوداء.`;
+export const POS_RELEASE_NOTES = `• نظام التحديث التلقائي الذكي في وضع الاستعداد (Standby): يتم تحميل التحديث تلقائياً في الخلفية بدون أي إغلاق مفاجئ أو مقاطعة للعمل.
+• ظهور زر "🚀 تحديث الآن" في الشريط العلوي فور اكتمال التحميل — بضغطة واحدة يعيد التشغيل ويطبّق التحديث في ثانية بدون إعادة تحميل.
+• يشمل تسعير وخصم الخدمات والبيع المزدوج جملة كرتونة + فرط عبوات.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -251,8 +251,8 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تسعير وخصم الخدمات + تحديث صامت)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تسعير وخصم الخدمات + تعديل السعر بالسلة + تحديث صامت 🛠️)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحديث تلقائي في وضع Standby + زر تحديث الآن)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحديث تلقائي في وضع Standby + زر "تحديث الآن" 🚀)`;
 
     // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
     const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.1') >= 0;
@@ -270,11 +270,11 @@ router.get('/updates', async (req: Request, res: Response) => {
       ...(supportsSafeFastPatch
         ? {
             patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip`,
-            patchSize: 1146038,
+            patchSize: 1147572,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74269481,
-      portableSize: isLegacyWin ? 73676907 : 73935705,
+      assetSize: isLegacyWin ? 74014934 : 74273142,
+      portableSize: isLegacyWin ? 73676907 : 73939362,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,
