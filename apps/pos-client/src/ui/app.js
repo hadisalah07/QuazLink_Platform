@@ -4449,12 +4449,18 @@ function generateSvgQr(text, size = 110) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" shape-rendering="crispEdges" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:4px; padding:2px;">${paths}</svg>`;
 }
 
-function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
-  const storeName = escapeHtml(appSettingsCache.store_name || 'كويزلينك ستور للتجارة');
-  const storePhone = escapeHtml(appSettingsCache.store_phone || '01009876543');
-  const storeAddress = escapeHtml(appSettingsCache.store_address || 'القاهرة، جمهورية مصر العربية');
-  const taxNumber = escapeHtml(appSettingsCache.tax_number || '000-000-000');
-  const receiptFooter = escapeHtml(appSettingsCache.receipt_footer || 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق قانون حماية المستهلك');
+function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOverride = null) {
+  const cfg = settingsOverride ? { ...appSettingsCache, ...settingsOverride } : appSettingsCache;
+  const storeName = escapeHtml(cfg.store_name || 'كويزلينك ستور للتجارة');
+  const storePhone = escapeHtml(cfg.store_phone || '01009876543');
+  const storeAddress = escapeHtml(cfg.store_address || 'القاهرة، جمهورية مصر العربية');
+  const taxNumber = escapeHtml(cfg.tax_number || '');
+  const taxBranch = escapeHtml(cfg.tax_branch || cfg.branch_code || '');
+  const currency = escapeHtml(cfg.currency || 'EGP');
+  const printerWidth = cfg.printer_width === '58mm' ? '58mm' : '80mm';
+  const is58 = printerWidth === '58mm';
+  const etaEnabled = cfg.enable_eta_receipts !== 'false' && cfg.enable_eta_receipts !== false;
+  const receiptFooter = escapeHtml(cfg.receipt_footer || 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق قانون حماية المستهلك');
 
   const custName = escapeHtml(contact?.name || invoice.contactName || 'عميل نقدي');
   const custPhone = escapeHtml(contact?.phone || invoice.contactPhone || '-');
@@ -4510,26 +4516,26 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
   <meta charset="UTF-8">
   <title>${invNumber}</title>
   <style>
-    @page { size: ${appSettingsCache.printer_width || '80mm'} auto; margin: 0; }
+    @page { size: ${printerWidth} auto; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', Courier, monospace; }
-    body { background: #fff; color: #000; direction: rtl; text-align: center; padding: 8px 6px; font-size: 12px; line-height: 1.35; }
-    .store-name { font-size: 16px; font-weight: 900; margin-bottom: 2px; }
-    .meta-line { font-size: 11px; margin-bottom: 2px; }
+    body { background: #fff; color: #000; direction: rtl; text-align: center; padding: ${is58 ? '6px 4px' : '8px 6px'}; font-size: ${is58 ? '10px' : '12px'}; line-height: 1.35; }
+    .store-name { font-size: ${is58 ? '13.5px' : '16px'}; font-weight: 900; margin-bottom: 2px; }
+    .meta-line { font-size: ${is58 ? '9.5px' : '11px'}; margin-bottom: 2px; }
     .divider { border-bottom: 1px dashed #000; margin: 6px 0; }
-    .table-thermal { width: 100%; border-collapse: collapse; font-size: 11px; text-align: right; }
+    .table-thermal { width: 100%; border-collapse: collapse; font-size: ${is58 ? '9.5px' : '11px'}; text-align: right; }
     .table-thermal th { border-bottom: 1px solid #000; padding: 3px 0; font-weight: 900; }
     .table-thermal td { padding: 4px 0; vertical-align: top; }
-    .total-row { display: flex; justify-content: space-between; font-size: 12px; margin: 3px 0; }
-    .final-row { font-size: 15px; font-weight: 900; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 0; margin: 5px 0; }
-    .qr-box { display: flex; justify-content: center; margin: 8px 0; }
-    .footer-note { font-size: 10px; margin-top: 6px; }
+    .total-row { display: flex; justify-content: space-between; font-size: ${is58 ? '10px' : '12px'}; margin: 3px 0; }
+    .final-row { font-size: ${is58 ? '12.5px' : '15px'}; font-weight: 900; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 0; margin: 5px 0; }
+    .qr-box { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 8px 0; }
+    .footer-note { font-size: ${is58 ? '9px' : '10px'}; margin-top: 6px; }
   </style>
 </head>
 <body>
   <div class="store-name">${storeName}</div>
   <div class="meta-line">${storeAddress}</div>
   <div class="meta-line">هاتف: ${storePhone}</div>
-  ${taxNumber ? `<div class="meta-line">رقم ضريبي: ${taxNumber}</div>` : ''}
+  ${taxNumber ? `<div class="meta-line">رقم ضريبي: ${taxNumber}${taxBranch ? ` • فرع: ${taxBranch}` : ''}</div>` : (taxBranch ? `<div class="meta-line">كود الفرع: ${taxBranch}</div>` : '')}
   <div class="divider"></div>
   <div class="total-row"><span>رقم الفاتورة:</span><b>${invNumber}</b></div>
   <div class="total-row"><span>التاريخ:</span><span>${invDate}</span></div>
@@ -4549,6 +4555,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
         <tr>
           <td>
             <b>${escapeHtml(i.productName || i.product?.name || '')}</b>
+            ${i.unitLabel ? `<br><small style="font-size:9px;">[${escapeHtml(i.unitLabel)}]</small>` : ''}
             ${i.serialNumber ? `<br><small style="font-size:9px;">[S/N: ${escapeHtml(i.serialNumber)}]</small>` : ''}
           </td>
           <td style="text-align:center;">${i.quantity || 1}</td>
@@ -4558,14 +4565,14 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
     </tbody>
   </table>
   <div class="divider"></div>
-  <div class="total-row"><span>المجموع الفرعي:</span><span>${subtotal} EGP</span></div>
-  ${Number(discount) > 0 ? `<div class="total-row"><span>الخصم:</span><span>-${discount} EGP</span></div>` : ''}
-  ${Number(vat) > 0 ? `<div class="total-row"><span>ضريبة القيمة المضافة (14%):</span><span>+${vat} EGP</span></div>` : ''}
-  <div class="total-row final-row"><span>الصافي المطلوب:</span><span>${finalAmount} EGP</span></div>
-  <div class="total-row"><span>المدفوع:</span><span>${paidAmount} EGP</span></div>
-  <div class="total-row"><span>الباقي / المتبقي:</span><span>${remaining} EGP</span></div>
+  <div class="total-row"><span>المجموع الفرعي:</span><span>${subtotal} ${currency}</span></div>
+  ${Number(discount) > 0 ? `<div class="total-row"><span>الخصم:</span><span>-${discount} ${currency}</span></div>` : ''}
+  ${Number(vat) > 0 ? `<div class="total-row"><span>ضريبة القيمة المضافة (14%):</span><span>+${vat} ${currency}</span></div>` : ''}
+  <div class="total-row final-row"><span>الصافي المطلوب:</span><span>${finalAmount} ${currency}</span></div>
+  <div class="total-row"><span>المدفوع:</span><span>${paidAmount} ${currency}</span></div>
+  <div class="total-row"><span>الباقي / المتبقي:</span><span>${remaining} ${currency}</span></div>
   <div class="divider"></div>
-  <div class="qr-box">${qrSvg}</div>
+  ${etaEnabled ? `<div class="qr-box">${qrSvg}<span style="font-size:8.5px; color:#333;">ETA TLV E-Receipt Verified</span></div>` : ''}
   <div class="footer-note">${receiptFooter}</div>
   <div style="font-size:9px; color:#444; margin-top:4px;">Powered by QuazLink POS & ERP</div>
 </body>
@@ -4659,7 +4666,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
           <span>⚡</span> ${storeName}
         </div>
         <div class="store-sub">${storeAddress} • هاتف: <b>${storePhone}</b></div>
-        <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber}</b></div>
+        <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber || '000-000-000'}</b>${taxBranch ? ` • فرع ETA: <b>${taxBranch}</b>` : ''}</div>
       </div>
       <div class="doc-badge-box">
         <div class="doc-badge-title">${isA4 ? 'فاتورة ضريبية رسمية' : 'فاتورة مبيعات معتمدة'}</div>
@@ -4696,7 +4703,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
           <th>بيان الصنف والوصف (Description & Serials)</th>
           <th style="width: 50px; text-align: center;">الكمية</th>
           <th style="width: 85px; text-align: left;">سعر الوحدة</th>
-          <th style="width: 95px; text-align: left;">الإجمالي (EGP)</th>
+          <th style="width: 95px; text-align: left;">الإجمالي (${currency})</th>
         </tr>
       </thead>
       <tbody>
@@ -4711,14 +4718,14 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
           <span class="tafqeet-label">المبلغ الإجمالي كتابةً (Tafqeet):</span>
           <span class="tafqeet-val">${tafqeetText}</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
+        ${etaEnabled ? `<div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
           <div>${qrSvg}</div>
           <div style="font-size: ${isA4 ? '10px' : '8.5px'}; color: #64748b; line-height: 1.4;">
             <b>رمز التحقق الإلكتروني المعتمد ETA TLV QR:</b><br>
             معتمد طبقاً لمنظومة الإيصال والفاتورة الإلكترونية لمصلحة الضرائب المصرية.<br>
             مسجل بالنظام المحلي برقم: <b style="font-family:monospace; color:#0f172a;">${invNumber}</b>
           </div>
-        </div>
+        </div>` : `<div style="font-size: ${isA4 ? '10px' : '8.5px'}; color: #64748b; margin-top: 6px; padding: 6px 8px; border: 1px dashed #cbd5e1; border-radius: 4px;">فاتورة تجارية صادرة عبر نظام QuazLink POS & ERP — رقم مرجعي: <b style="font-family:monospace; color:#0f172a;">${invNumber}</b></div>`}
       </div>
 
       <!-- Totals Table -->
@@ -4726,29 +4733,29 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
         <table class="financial-table">
           <tr>
             <td>المجموع قبل الخصم:</td>
-            <td class="val">${subtotal} EGP</td>
+            <td class="val">${subtotal} ${currency}</td>
           </tr>
           ${Number(discount) > 0 ? `
           <tr>
             <td>الخصم التجاري الممنوح:</td>
-            <td class="val" style="color:#d97706;">-${discount} EGP</td>
+            <td class="val" style="color:#d97706;">-${discount} ${currency}</td>
           </tr>` : ''}
           ${Number(vat) > 0 ? `
           <tr>
             <td>ضريبة القيمة المضافة (14% VAT):</td>
-            <td class="val">+${vat} EGP</td>
+            <td class="val">+${vat} ${currency}</td>
           </tr>` : ''}
           <tr class="highlight">
             <td>الصافي النهائي المستحق:</td>
-            <td class="val">${finalAmount} EGP</td>
+            <td class="val">${finalAmount} ${currency}</td>
           </tr>
           <tr>
             <td>المبلغ المدفوع:</td>
-            <td class="val">${paidAmount} EGP</td>
+            <td class="val">${paidAmount} ${currency}</td>
           </tr>
           <tr>
             <td>المتبقي / الرصيد:</td>
-            <td class="val">${remaining} EGP</td>
+            <td class="val">${remaining} ${currency}</td>
           </tr>
         </table>
       </div>
@@ -5091,6 +5098,7 @@ function onPrintFormatToggleChanged(format) {
   }
 
   syncDefaultFormatDropdown();
+  scheduleStoreLivePreview();
 }
 
 function syncDefaultFormatDropdown() {
@@ -5128,6 +5136,7 @@ function onDefaultPrintFormatChanged() {
     targetCheck.checked = true;
     showToast(`تم تفعيل خيار طباعة (${chosen.toUpperCase()}) تلقائياً لأنه تم تحديده كافتراضي.`, 'info');
   }
+  switchStorePreviewFormat(chosen);
 }
 
 async function sendWhatsappForInvoice(invoiceId) {
@@ -6671,6 +6680,8 @@ async function loadStoreAndTaxSettings() {
     syncDefaultFormatDropdown();
     applyPrintFormatVisibility();
     updateCashierPrintFormatUI();
+    storePreviewFormat = s?.default_print_format || 'thermal';
+    renderStoreLivePreview();
   } catch (e) {
     console.error('Error loading store & tax settings:', e);
   }
@@ -6747,14 +6758,270 @@ async function saveStoreSettings() {
 
     const dataSet = await resSet.json();
     if (dataSet.success) {
-      appSettingsCache = { ...appSettingsCache, ...dataSet.settings };
+      appSettingsCache = { ...appSettingsCache, ...dataSet.settings, currency: sCurr || 'EGP', tax_branch: sBranch || '0' };
       applyPrintFormatVisibility();
       updateCashierPrintFormatUI();
+      renderStoreLivePreview();
       showToast('✅ تم حفظ بيانات المنشأة وخيارات الطباعة بنجاح!', 'success');
     }
   } catch (e) {
     showToast('تعذر حفظ بيانات المحل والملف الضريبي', 'error');
   }
+}
+
+// -------------------------------------------------------------
+// v1.4.10: Real-Time Live Invoice Preview Studio (Settings → Store)
+// -------------------------------------------------------------
+let storePreviewFormat = 'thermal';
+let storePreviewSampleMode = 'products';
+let storeLivePreviewDebounce = null;
+let storePreviewResizeObserver = null;
+
+function getLiveStoreFormSettings() {
+  const sName = document.getElementById('setting_store_name')?.value?.trim();
+  const sTax = document.getElementById('setting_tax_number')?.value?.trim();
+  const sPhone = document.getElementById('setting_store_phone')?.value?.trim();
+  const sAddr = document.getElementById('setting_store_address')?.value?.trim();
+  const sBranch = document.getElementById('setting_tax_branch')?.value?.trim();
+  const sCurr = document.getElementById('setting_currency')?.value?.trim();
+  const sFooter = document.getElementById('setting_receipt_footer')?.value?.trim();
+  const sWidth = document.getElementById('setting_printer_width')?.value || '80mm';
+  const sEta = document.getElementById('setting_enable_eta_receipts');
+
+  return {
+    store_name: sName || appSettingsCache.store_name || 'اسم متجرك هنا',
+    tax_number: sTax !== undefined ? sTax : (appSettingsCache.tax_number || ''),
+    store_phone: sPhone || appSettingsCache.store_phone || '01000000000',
+    store_address: sAddr || appSettingsCache.store_address || 'القاهرة، مصر',
+    tax_branch: sBranch || '',
+    currency: sCurr || 'EGP',
+    receipt_footer: sFooter || appSettingsCache.receipt_footer || 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفقاً لقانون حماية المستهلك',
+    printer_width: sWidth,
+    enable_eta_receipts: sEta ? (sEta.checked ? 'true' : 'false') : 'true',
+  };
+}
+
+function getStorePreviewSampleData() {
+  const nowIso = new Date().toISOString();
+  if (storePreviewSampleMode === 'services') {
+    return {
+      invoice: {
+        invoiceNumber: 'INV-SRV-2026-0094',
+        createdAt: nowIso,
+        paymentMethod: 'cash',
+        subtotal: 5100,
+        discountAmount: 560,
+        taxVat14: 0,
+        finalAmount: 4540,
+        paidAmount: 4540,
+        remainingAmount: 0,
+      },
+      items: [
+        {
+          productName: 'باقة برنامج QuazLink ERP (رخصة دائمة)',
+          productBarcode: 'SRV-ERP-PRO',
+          unitLabel: 'خدمة / باقة',
+          quantity: 1,
+          unitPrice: 4500,
+          totalPrice: 4000,
+        },
+        {
+          productName: 'تركيب وتعريف طابعة حرارية + قارئ باركود',
+          productBarcode: 'SRV-SETUP-01',
+          unitLabel: 'خدمة فنية',
+          quantity: 1,
+          unitPrice: 600,
+          totalPrice: 540,
+        },
+      ],
+      contact: {
+        name: 'أكاديمية المستقبل للتدريب',
+        phone: '01099887766',
+        address: 'مدينة نصر، القاهرة',
+        taxId: '489-182-502',
+      },
+    };
+  }
+
+  return {
+    invoice: {
+      invoiceNumber: 'INV-B01-POS01-0042',
+      createdAt: nowIso,
+      paymentMethod: 'cash',
+      subtotal: 6600,
+      discountAmount: 0,
+      taxVat14: 0,
+      finalAmount: 6600,
+      paidAmount: 6600,
+      remainingAmount: 0,
+    },
+    items: [
+      {
+        productName: 'طقم كاسات كريستال بوهيمي فاخر',
+        productBarcode: '6224008812005',
+        unitLabel: 'كرتونة (4 عبوات)',
+        quantity: 2,
+        unitPrice: 2400,
+        totalPrice: 4800,
+      },
+      {
+        productName: 'طقم شاي بورسلين حراري 18 قطعة',
+        productBarcode: '6224008819901',
+        unitLabel: 'عبوة فرط',
+        serialNumber: 'PR-2026-8841',
+        quantity: 2,
+        unitPrice: 900,
+        totalPrice: 1800,
+      },
+    ],
+    contact: {
+      name: 'شركة النيل للتجارة (عميل نموذجي)',
+      phone: '01122334455',
+      address: 'المعادي، القاهرة',
+      taxId: '310-445-900',
+    },
+  };
+}
+
+function switchStorePreviewFormat(fmt) {
+  if (!['thermal', 'a4', 'a5'].includes(fmt)) return;
+  storePreviewFormat = fmt;
+  renderStoreLivePreview();
+}
+
+function switchStorePreviewSample(mode) {
+  storePreviewSampleMode = mode === 'services' ? 'services' : 'products';
+  renderStoreLivePreview();
+}
+
+function onStorePrinterWidthChanged() {
+  storePreviewFormat = 'thermal';
+  renderStoreLivePreview();
+}
+
+function scheduleStoreLivePreview() {
+  if (storeLivePreviewDebounce) clearTimeout(storeLivePreviewDebounce);
+  storeLivePreviewDebounce = setTimeout(() => {
+    renderStoreLivePreview();
+  }, 45);
+}
+
+function renderStoreLivePreview() {
+  const stage = document.getElementById('storeLivePreviewStage');
+  const host = document.getElementById('storeLivePreviewHost');
+  if (!stage || !host) return;
+
+  const liveCfg = getLiveStoreFormSettings();
+  const is58 = liveCfg.printer_width === '58mm';
+
+  // Update active format tabs & disabled states
+  const thermalEnabled = document.getElementById('setting_print_thermal')?.checked !== false;
+  const a4Enabled = document.getElementById('setting_print_a4')?.checked !== false;
+  const a5Enabled = document.getElementById('setting_print_a5')?.checked !== false;
+
+  const btnT = document.getElementById('btnStorePreviewThermal');
+  const btnA4 = document.getElementById('btnStorePreviewA4');
+  const btnA5 = document.getElementById('btnStorePreviewA5');
+  const thermalLbl = document.getElementById('storePreviewThermalTabLabel');
+  const metaPill = document.getElementById('storePreviewPaperMeta');
+
+  if (thermalLbl) thermalLbl.textContent = is58 ? 'حراري 58mm' : 'حراري 80mm';
+  if (btnT) {
+    btnT.classList.toggle('active', storePreviewFormat === 'thermal');
+    btnT.classList.toggle('format-disabled', !thermalEnabled);
+  }
+  if (btnA4) {
+    btnA4.classList.toggle('active', storePreviewFormat === 'a4');
+    btnA4.classList.toggle('format-disabled', !a4Enabled);
+  }
+  if (btnA5) {
+    btnA5.classList.toggle('active', storePreviewFormat === 'a5');
+    btnA5.classList.toggle('format-disabled', !a5Enabled);
+  }
+
+  const btnSampProd = document.getElementById('btnStoreSampleProducts');
+  const btnSampSrv = document.getElementById('btnStoreSampleServices');
+  if (btnSampProd) btnSampProd.classList.toggle('active', storePreviewSampleMode === 'products');
+  if (btnSampSrv) btnSampSrv.classList.toggle('active', storePreviewSampleMode === 'services');
+
+  if (metaPill) {
+    if (storePreviewFormat === 'a4') metaPill.textContent = 'A4 • 210 × 297 mm';
+    else if (storePreviewFormat === 'a5') metaPill.textContent = 'A5 • 148 × 210 mm';
+    else metaPill.textContent = is58 ? '58mm Thermal (384px)' : '80mm Thermal (576px)';
+  }
+
+  const sample = getStorePreviewSampleData();
+  const html = generateInvoiceHtml(sample.invoice, sample.items, sample.contact, storePreviewFormat, liveCfg);
+
+  const baseW = storePreviewFormat === 'a4'
+    ? 794
+    : storePreviewFormat === 'a5'
+      ? 559
+      : (is58 ? 235 : 320);
+
+  const availW = Math.max((stage.clientWidth || 400) - 28, 220);
+  const scale = Math.min(1, availW / baseW);
+  const initialH = storePreviewFormat === 'a4' ? 980 : storePreviewFormat === 'a5' ? 720 : 520;
+
+  host.style.width = `${Math.ceil(baseW * scale)}px`;
+  host.style.height = `${Math.ceil(initialH * scale)}px`;
+
+  host.innerHTML = `
+    <div class="store-preview-paper-frame paper-${storePreviewFormat}" id="storePreviewPaperFrame" style="position:absolute; top:0; left:50%; transform:translateX(-50%) scale(${scale}); transform-origin:top center; width:${baseW}px;">
+      <iframe id="storeLivePreviewIframe" srcdoc="${html.replace(/"/g, '&quot;')}" style="width:${baseW}px; height:${initialH}px; border:none; display:block; background:#fff;" scrolling="no"></iframe>
+    </div>
+  `;
+
+  const iframe = document.getElementById('storeLivePreviewIframe');
+  if (iframe) {
+    const syncFrameHeight = () => {
+      try {
+        const doc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (doc && doc.body) {
+          doc.body.style.overflow = 'hidden';
+          doc.documentElement.style.overflow = 'hidden';
+          const contentH = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, doc.body.offsetHeight);
+          const finalH = Math.max(contentH + 14, storePreviewFormat === 'thermal' ? 360 : 580);
+          iframe.style.height = `${finalH}px`;
+          host.style.height = `${Math.ceil(finalH * scale)}px`;
+        }
+      } catch (err) {}
+    };
+    iframe.onload = syncFrameHeight;
+    setTimeout(syncFrameHeight, 50);
+    setTimeout(syncFrameHeight, 220);
+  }
+
+  // Keep preview cleanly fitted when window/panel resizes
+  if (!storePreviewResizeObserver && typeof ResizeObserver !== 'undefined') {
+    storePreviewResizeObserver = new ResizeObserver(() => {
+      const pane = document.getElementById('paneSettingsStore');
+      if (pane && pane.style.display !== 'none') {
+        scheduleStoreLivePreview();
+      }
+    });
+    storePreviewResizeObserver.observe(stage);
+  }
+}
+
+function printStoreLivePreviewSample() {
+  const liveCfg = getLiveStoreFormSettings();
+  const sample = getStorePreviewSampleData();
+  const html = generateInvoiceHtml(sample.invoice, sample.items, sample.contact, storePreviewFormat, liveCfg);
+  const w = window.open('', '_blank', 'width=860,height=920');
+  if (!w) {
+    showToast('⚠️ تعذر فتح نافذة الطباعة التجريبية', 'warning');
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => {
+    try {
+      w.focus();
+      w.print();
+    } catch (e) {}
+  }, 260);
 }
 
 // -------------------------------------------------------------

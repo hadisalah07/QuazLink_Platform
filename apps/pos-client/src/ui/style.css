@@ -6457,3 +6457,298 @@ body.light-mode .quick-settings-pill.open {
 body.light-mode .brand.brand-dynamic .brand-title {
   color: #0f172a;
 }
+
+/* ==========================================================================
+   v1.4.10: Store Settings Real-Time Live Invoice Preview Studio
+   ========================================================================== */
+.store-settings-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(360px, 0.88fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .store-settings-studio-grid {
+    grid-template-columns: 1fr;
+  }
+  .store-live-preview-panel {
+    position: static !important;
+  }
+}
+
+.store-live-preview-panel {
+  position: sticky;
+  top: 4px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(10, 15, 28, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.store-preview-header {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.store-preview-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.store-preview-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
+  animation: pulseDotLive 1.8s infinite;
+}
+
+@keyframes pulseDotLive {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.store-preview-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.store-preview-live-badge {
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.store-preview-size-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+}
+
+.store-preview-format-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.store-preview-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.store-preview-tab:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.store-preview-tab.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.22));
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.18);
+}
+
+.store-preview-tab.format-disabled {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.store-preview-sample-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.store-preview-sample-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.store-preview-sample-pills {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.store-sample-pill {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: #94a3b8;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.store-sample-pill:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.store-sample-pill.active {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #e9d5ff;
+}
+
+.store-preview-stage {
+  padding: 14px 12px;
+  min-height: 440px;
+  max-height: calc(100vh - 285px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background-color: #0b1120;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.store-preview-scale-host {
+  position: relative;
+  margin: 0 auto;
+  transition: width 0.2s ease, height 0.2s ease;
+}
+
+.store-preview-paper-frame {
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.store-preview-paper-frame.paper-thermal {
+  border-radius: 4px;
+  border-top: 3px dashed #cbd5e1;
+  border-bottom: 3px dashed #cbd5e1;
+}
+
+.store-preview-footer {
+  padding: 9px 14px;
+  border-top: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.store-preview-hint {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.store-preview-test-btn {
+  padding: 5px 11px !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  color: #38bdf8 !important;
+  white-space: nowrap;
+}
+
+.store-preview-test-btn:hover {
+  background: rgba(56, 189, 248, 0.15) !important;
+}
+
+/* Light Mode styling for Live Invoice Preview Studio */
+body.theme-light .store-live-preview-panel,
+[data-theme="light"] .store-live-preview-panel,
+body.light-mode .store-live-preview-panel {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+body.theme-light .store-preview-format-tabs,
+[data-theme="light"] .store-preview-format-tabs,
+body.light-mode .store-preview-format-tabs {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+body.theme-light .store-preview-tab,
+[data-theme="light"] .store-preview-tab,
+body.light-mode .store-preview-tab {
+  color: #475569;
+}
+
+body.theme-light .store-preview-tab.active,
+[data-theme="light"] .store-preview-tab.active,
+body.light-mode .store-preview-tab.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+body.theme-light .store-preview-stage,
+[data-theme="light"] .store-preview-stage,
+body.light-mode .store-preview-stage {
+  background-color: #e2e8f0;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+}
+
+body.theme-light .store-sample-pill,
+[data-theme="light"] .store-sample-pill,
+body.light-mode .store-sample-pill {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+body.theme-light .store-sample-pill.active,
+[data-theme="light"] .store-sample-pill.active,
+body.light-mode .store-sample-pill.active {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+

@@ -51,7 +51,7 @@
         </div>
         <div class="brand-expandable">
           <span class="brand-title">QuazLink <span class="badge-retail">ERP OS</span></span>
-          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.9</span>
+          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.10</span>
         </div>
       </div>
 
@@ -160,10 +160,6 @@
                 <option value="a5">مدمجة (A5)</option>
               </select>
             </div>
-          </div>
-
-          <div class="scanner-status">
-            <span class="pulse-indicator"></span> <span>مسدس الباركود جاهز</span>
           </div>
         </div>
 
@@ -1134,175 +1130,232 @@
       </div>
     </div>
 
-    <!-- PANE 7: Store & ETA Tax Authority Profile -->
+    <!-- PANE 7: Store & ETA Tax Authority Profile + Real-Time Live Print Preview Studio -->
     <div id="paneSettingsStore" class="settings-pane" style="display: none; flex-direction: column; gap: 12px; flex: 1 1 0%; min-height: 0; overflow-y: auto; padding: 6px 8px 120px 8px;">
-      <div class="settings-card store-profile-card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-glass); padding-bottom: 10px;">
-          <div>
-            <h4 class="settings-card-title">بيانات المنشأة والملف الضريبي المصري (ETA E-Receipt):</h4>
-            <span class="settings-hint-text">بيانات الترويسة ومصلحة الضرائب المصرية لتوليد الباركود الذكي TLV QR ومطابقة الإيصال الإلكتروني.</span>
-          </div>
-          <span class="badge-terminal badge-eta">منظومة الضرائب المصرية ETA</span>
-        </div>
-
-        <div class="form-grid-2">
-          <div class="input-group">
-            <label>اسم المتجر / الشركة (يظهر في ترويسة الإيصال ورمز ETA):</label>
-            <input type="text" id="setting_store_name" placeholder="اسم المحل أو الشركة التجارية">
-          </div>
-          <div class="input-group">
-            <label>رقم التسجيل الضريبي لمصلحة الضرائب (9 أرقام):</label>
-            <input type="text" id="setting_tax_number" placeholder="مثال: 123456789 (9 أرقام ضريبية)">
-          </div>
-        </div>
-
-        <div class="form-grid-2">
-          <div class="input-group">
-            <label>رقم هاتف المتجر / خدمة العملاء:</label>
-            <input type="text" id="setting_store_phone" placeholder="01xxxxxxxxx">
-          </div>
-          <div class="input-group">
-            <label>عنوان المتجر / الفرع:</label>
-            <input type="text" id="setting_store_address" placeholder="المدينة، الشارع، رقم العقار">
-          </div>
-        </div>
-
-        <div class="form-grid-2">
-          <div class="input-group">
-            <label>كود الفرع الضريبي ETA:</label>
-            <input type="text" id="setting_tax_branch" placeholder="0" value="0">
-          </div>
-          <div class="input-group">
-            <label>العملة الرسمية للفواتير:</label>
-            <input type="text" id="setting_currency" placeholder="EGP" value="EGP">
-          </div>
-        </div>
-
-        <div class="form-grid-2">
-          <div class="input-group">
-            <label>عرض ورق الطابعة الحرارية (Receipt Width):</label>
-            <select id="setting_printer_width">
-              <option value="80mm">طابعات عريضة 80mm (المعيار القياسي 576px)</option>
-              <option value="58mm">طابعات صغيرة 58mm (المعيار الصغير 384px)</option>
-            </select>
-          </div>
-          <div class="input-group">
-            <label>ملاحظة تذييل الإيصال (Receipt Footer Note):</label>
-            <input type="text" id="setting_receipt_footer" placeholder="البضاعة المباعة ترد وتستبدل خلال 14 يوماً طبقا لحماية المستهلك">
-          </div>
-        </div>
-
-        <!-- ETA E-Receipt Toggle -->
-        <div class="module-card eta-card" style="margin-top: 10px;">
-          <div>
-            <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-              <span style="font-size: 1.1rem;">🏛️</span>
-              <strong class="module-title">تفعيل منظومة الإيصال الإلكتروني ورمز ETA TLV QR</strong>
-            </div>
-            <p class="module-desc">
-              طباعة رمز الاستجابة السريع المعتمد المكون من 5 حقول مشفرة (اسم البائع، الرقم الضريبي، التوقيت، الإجمالي، وقيمة الضريبة) على الإيصالات الحرارية 80mm/58mm.
-            </p>
-          </div>
-          <label class="switch-toggle">
-            <input type="checkbox" id="setting_enable_eta_receipts" checked>
-            <span class="switch-slider"></span>
-          </label>
-        </div>
-
-        <!-- Print Formats & Paper Sizes Configuration Card -->
-        <div class="settings-card print-formats-card" style="margin-top: 14px; border: 1px solid rgba(6, 182, 212, 0.35); background: rgba(6, 182, 212, 0.04); border-radius: 10px; padding: 14px;">
+      <div class="store-settings-studio-grid">
+        <!-- RIGHT COLUMN (RTL): Store & Print Configuration Form -->
+        <div class="settings-card store-profile-card store-settings-form-col">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-glass); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
             <div>
-              <h4 class="settings-card-title" style="display: flex; align-items: center; gap: 8px; margin: 0; color: #fff; font-size: 1rem;">
-                <span style="font-size: 1.25rem;">🖨️</span> نماذج وخيارات طباعة الفواتير (Print Layouts & Paper Sizes)
-              </h4>
-              <span class="settings-hint-text" style="font-size: 0.76rem; color: var(--text-muted);">
-                تخصيص نماذج الطباعة المتاحة في الكاشير (حراري • A4 • A5)، وإخفاء النماذج غير المستخدمة لتلائم طبيعة نشاطك.
-              </span>
+              <h4 class="settings-card-title">بيانات المنشأة والملف الضريبي المصري (ETA E-Receipt):</h4>
+              <span class="settings-hint-text">بيانات الترويسة ومصلحة الضرائب المصرية لتوليد الباركود الذكي TLV QR ومطابقة الإيصال الإلكتروني.</span>
             </div>
-            <span class="badge-terminal" style="color: var(--accent-cyan); border-color: rgba(6, 182, 212, 0.4); font-size: 0.72rem; padding: 3px 8px;">
-              A4 • A5 • Thermal
-            </span>
+            <span class="badge-terminal badge-eta">منظومة الضرائب المصرية ETA</span>
           </div>
 
-          <!-- Default Format Selector -->
-          <div class="form-grid-2" style="margin-bottom: 14px; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.05);">
+          <div class="form-grid-2">
             <div class="input-group">
-              <label style="font-weight: 700; color: #fff; font-size: 0.82rem;">النموذج الافتراضي للطباعة السريعة (Default Print Format):</label>
-              <select id="setting_default_print_format" onchange="onDefaultPrintFormatChanged()" style="font-weight: 700;">
-                <option value="thermal">🧾 إيصال كاشير حراري (Thermal Receipt 80mm/58mm)</option>
-                <option value="a4">📄 فاتورة ضريبية رسمية A4 (Corporate Invoice)</option>
-                <option value="a5">📑 فاتورة تجارية مدمجة A5 (Compact Trade Invoice)</option>
+              <label>اسم المتجر / الشركة (يظهر في ترويسة الإيصال ورمز ETA):</label>
+              <input type="text" id="setting_store_name" placeholder="اسم المحل أو الشركة التجارية" oninput="scheduleStoreLivePreview()">
+            </div>
+            <div class="input-group">
+              <label>رقم التسجيل الضريبي لمصلحة الضرائب (9 أرقام):</label>
+              <input type="text" id="setting_tax_number" placeholder="مثال: 123456789 (9 أرقام ضريبية)" oninput="scheduleStoreLivePreview()">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="input-group">
+              <label>رقم هاتف المتجر / خدمة العملاء:</label>
+              <input type="text" id="setting_store_phone" placeholder="01xxxxxxxxx" oninput="scheduleStoreLivePreview()">
+            </div>
+            <div class="input-group">
+              <label>عنوان المتجر / الفرع:</label>
+              <input type="text" id="setting_store_address" placeholder="المدينة، الشارع، رقم العقار" oninput="scheduleStoreLivePreview()">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="input-group">
+              <label>كود الفرع الضريبي ETA:</label>
+              <input type="text" id="setting_tax_branch" placeholder="0" value="0" oninput="scheduleStoreLivePreview()">
+            </div>
+            <div class="input-group">
+              <label>العملة الرسمية للفواتير:</label>
+              <input type="text" id="setting_currency" placeholder="EGP" value="EGP" oninput="scheduleStoreLivePreview()">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="input-group">
+              <label>عرض ورق الطابعة الحرارية (Receipt Width):</label>
+              <select id="setting_printer_width" onchange="onStorePrinterWidthChanged()">
+                <option value="80mm">طابعات عريضة 80mm (المعيار القياسي 576px)</option>
+                <option value="58mm">طابعات صغيرة 58mm (المعيار الصغير 384px)</option>
               </select>
             </div>
-            <div class="input-group" style="justify-content: center;">
-              <span class="settings-hint-text" style="line-height: 1.6; font-size: 0.76rem; color: var(--text-dim);">
-                💡 <b>الطباعة السريعة:</b> يتم استخدام هذا النموذج الافتراضي تلقائياً عند الضغط على مفتاح F12 لإنهاء وطباعة الفاتورة في واجهة الكاشير.
+            <div class="input-group">
+              <label>ملاحظة تذييل الإيصال (Receipt Footer Note):</label>
+              <input type="text" id="setting_receipt_footer" placeholder="البضاعة المباعة ترد وتستبدل خلال 14 يوماً طبقا لحماية المستهلك" oninput="scheduleStoreLivePreview()">
+            </div>
+          </div>
+
+          <!-- ETA E-Receipt Toggle -->
+          <div class="module-card eta-card" style="margin-top: 10px;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
+                <span style="font-size: 1.1rem;">🏛️</span>
+                <strong class="module-title">تفعيل منظومة الإيصال الإلكتروني ورمز ETA TLV QR</strong>
+              </div>
+              <p class="module-desc">
+                طباعة رمز الاستجابة السريع المعتمد المكون من 5 حقول مشفرة (اسم البائع، الرقم الضريبي، التوقيت، الإجمالي، وقيمة الضريبة) على الفواتير والإيصالات.
+              </p>
+            </div>
+            <label class="switch-toggle">
+              <input type="checkbox" id="setting_enable_eta_receipts" checked onchange="scheduleStoreLivePreview()">
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <!-- Print Formats & Paper Sizes Configuration Card -->
+          <div class="settings-card print-formats-card" style="margin-top: 14px; border: 1px solid rgba(6, 182, 212, 0.35); background: rgba(6, 182, 212, 0.04); border-radius: 10px; padding: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border-glass); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+              <div>
+                <h4 class="settings-card-title" style="display: flex; align-items: center; gap: 8px; margin: 0; color: #fff; font-size: 1rem;">
+                  <span style="font-size: 1.25rem;">🖨️</span> نماذج وخيارات طباعة الفواتير (Print Layouts & Paper Sizes)
+                </h4>
+                <span class="settings-hint-text" style="font-size: 0.76rem; color: var(--text-muted);">
+                  تخصيص نماذج الطباعة المتاحة في الكاشير (حراري • A4 • A5)، وإخفاء النماذج غير المستخدمة لتلائم طبيعة نشاطك.
+                </span>
+              </div>
+              <span class="badge-terminal" style="color: var(--accent-cyan); border-color: rgba(6, 182, 212, 0.4); font-size: 0.72rem; padding: 3px 8px;">
+                A4 • A5 • Thermal
               </span>
             </div>
+
+            <!-- Default Format Selector -->
+            <div class="form-grid-2" style="margin-bottom: 14px; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.05);">
+              <div class="input-group">
+                <label style="font-weight: 700; color: #fff; font-size: 0.82rem;">النموذج الافتراضي للطباعة السريعة (Default Print Format):</label>
+                <select id="setting_default_print_format" onchange="onDefaultPrintFormatChanged()" style="font-weight: 700;">
+                  <option value="thermal">🧾 إيصال كاشير حراري (Thermal Receipt 80mm/58mm)</option>
+                  <option value="a4">📄 فاتورة ضريبية رسمية A4 (Corporate Invoice)</option>
+                  <option value="a5">📑 فاتورة تجارية مدمجة A5 (Compact Trade Invoice)</option>
+                </select>
+              </div>
+              <div class="input-group" style="justify-content: center;">
+                <span class="settings-hint-text" style="line-height: 1.6; font-size: 0.76rem; color: var(--text-dim);">
+                  💡 <b>الطباعة السريعة:</b> يتم استخدام هذا النموذج الافتراضي تلقائياً عند الضغط على مفتاح F12 لإنهاء وطباعة الفاتورة في واجهة الكاشير.
+                </span>
+              </div>
+            </div>
+
+            <!-- Format Toggles Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;">
+              <!-- 1. Thermal Toggle -->
+              <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(16, 185, 129, 0.25);">
+                <div>
+                  <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
+                    <span style="font-size: 1.1rem;">🧾</span>
+                    <strong class="module-title">الطباعة الحرارية (Thermal)</strong>
+                    <span class="badge-terminal badge-emerald" style="font-size: 0.62rem;">80mm / 58mm</span>
+                  </div>
+                  <p class="module-desc">
+                    إيصال الكاشير الحراري فائق السرعة مع رمز الضرائب ETA TLV QR.
+                  </p>
+                </div>
+                <label class="switch-toggle">
+                  <input type="checkbox" id="setting_print_thermal" checked onchange="onPrintFormatToggleChanged('thermal')">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <!-- 2. A4 Toggle -->
+              <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(37, 99, 235, 0.25);">
+                <div>
+                  <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
+                    <span style="font-size: 1.1rem;">📄</span>
+                    <strong class="module-title">فاتورة قياس A4</strong>
+                    <span class="badge-terminal" style="font-size: 0.62rem; color: #60a5fa; border-color: rgba(96, 165, 250, 0.4);">صفحة كاملة</span>
+                  </div>
+                  <p class="module-desc">
+                    فاتورة ضريبية رسمية للشركات بالتفقيط والتوقيع والختم.
+                  </p>
+                </div>
+                <label class="switch-toggle">
+                  <input type="checkbox" id="setting_print_a4" checked onchange="onPrintFormatToggleChanged('a4')">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <!-- 3. A5 Toggle -->
+              <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(139, 92, 246, 0.25);">
+                <div>
+                  <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
+                    <span style="font-size: 1.1rem;">📑</span>
+                    <strong class="module-title">فاتورة قياس A5</strong>
+                    <span class="badge-terminal" style="font-size: 0.62rem; color: #c084fc; border-color: rgba(192, 132, 252, 0.4);">نصف صفحة</span>
+                  </div>
+                  <p class="module-desc">
+                    فاتورة نصف صفحة اقتصادية مثالية للجملة ومراكز الصيانة والخدمات.
+                  </p>
+                </div>
+                <label class="switch-toggle">
+                  <input type="checkbox" id="setting_print_a5" checked onchange="onPrintFormatToggleChanged('a5')">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
           </div>
 
-          <!-- Format Toggles Grid -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px;">
-            <!-- 1. Thermal Toggle -->
-            <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(16, 185, 129, 0.25);">
-              <div>
-                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-                  <span style="font-size: 1.2rem;">🧾</span>
-                  <strong class="module-title">الطباعة الحرارية (Thermal POS)</strong>
-                  <span class="badge-terminal badge-emerald" style="font-size: 0.65rem;">80mm / 58mm</span>
-                </div>
-                <p class="module-desc">
-                  إيصال الكاشير الحراري فائق السرعة، متوافق مع طابعات USB والبلوتوث ورمز الضرائب ETA TLV QR.
-                </p>
-              </div>
-              <label class="switch-toggle">
-                <input type="checkbox" id="setting_print_thermal" checked onchange="onPrintFormatToggleChanged('thermal')">
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <!-- 2. A4 Toggle -->
-            <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(37, 99, 235, 0.25);">
-              <div>
-                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-                  <span style="font-size: 1.2rem;">📄</span>
-                  <strong class="module-title">فاتورة قياس A4 (Corporate Invoice)</strong>
-                  <span class="badge-terminal" style="font-size: 0.65rem; color: #60a5fa; border-color: rgba(96, 165, 250, 0.4);">صفحة كاملة</span>
-                </div>
-                <p class="module-desc">
-                  فاتورة ضريبية رسمية للشركات والمؤسسات تشمل جدول تفصيلي بالأصناف، السيريالات، والتفقيط، والتوقيع والختم.
-                </p>
-              </div>
-              <label class="switch-toggle">
-                <input type="checkbox" id="setting_print_a4" checked onchange="onPrintFormatToggleChanged('a4')">
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <!-- 3. A5 Toggle -->
-            <div class="module-card" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(139, 92, 246, 0.25);">
-              <div>
-                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
-                  <span style="font-size: 1.2rem;">📑</span>
-                  <strong class="module-title">فاتورة قياس A5 (Compact Invoice)</strong>
-                  <span class="badge-terminal" style="font-size: 0.65rem; color: #c084fc; border-color: rgba(192, 132, 252, 0.4);">نصف صفحة</span>
-                </div>
-                <p class="module-desc">
-                  فاتورة نصف صفحة موفرة للورق والتكاليف، مثالية لتجار الجملة ومراكز الصيانة والمحلات التجارية.
-                </p>
-              </div>
-              <label class="switch-toggle">
-                <input type="checkbox" id="setting_print_a5" checked onchange="onPrintFormatToggleChanged('a5')">
-                <span class="switch-slider"></span>
-              </label>
-            </div>
+          <div style="display: flex; justify-content: flex-end; margin-top: 14px;">
+            <button type="button" class="btn-checkout primary" style="width: auto; padding: 8px 24px;" onclick="saveStoreSettings()">💾 حفظ بيانات المحل وخيارات الطباعة</button>
           </div>
         </div>
 
-        <div style="display: flex; justify-content: flex-end; margin-top: 14px;">
-          <button type="button" class="btn-checkout primary" style="width: auto; padding: 8px 24px;" onclick="saveStoreSettings()">💾 حفظ بيانات المحل وخيارات الطباعة</button>
-        </div>
+        <!-- LEFT COLUMN (RTL): Sticky Real-Time Live Print Preview Studio -->
+        <aside class="store-live-preview-panel" id="storeLivePreviewPanel">
+          <div class="store-preview-header">
+            <div class="store-preview-title-row">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="store-preview-live-dot"></span>
+                <h4 class="store-preview-title">معاينة الفاتورة الحية</h4>
+                <span class="store-preview-live-badge">LIVE</span>
+              </div>
+              <span class="store-preview-size-pill" id="storePreviewPaperMeta">80mm Thermal</span>
+            </div>
+
+            <!-- 3 Print Format Switcher Tabs (Thermal / A4 / A5) -->
+            <div class="store-preview-format-tabs" role="tablist">
+              <button type="button" class="store-preview-tab active" id="btnStorePreviewThermal" onclick="switchStorePreviewFormat('thermal')">
+                <span>🧾</span>
+                <span id="storePreviewThermalTabLabel">حراري 80mm</span>
+              </button>
+              <button type="button" class="store-preview-tab" id="btnStorePreviewA4" onclick="switchStorePreviewFormat('a4')">
+                <span>📄</span>
+                <span>A4 رسمية</span>
+              </button>
+              <button type="button" class="store-preview-tab" id="btnStorePreviewA5" onclick="switchStorePreviewFormat('a5')">
+                <span>📑</span>
+                <span>A5 مدمجة</span>
+              </button>
+            </div>
+
+            <!-- Sample Content Toggle (Products vs Services) -->
+            <div class="store-preview-sample-bar">
+              <span class="store-preview-sample-label">مثال المعاينة:</span>
+              <div class="store-preview-sample-pills">
+                <button type="button" class="store-sample-pill active" id="btnStoreSampleProducts" onclick="switchStorePreviewSample('products')">📦 منتجات وجملة</button>
+                <button type="button" class="store-sample-pill" id="btnStoreSampleServices" onclick="switchStorePreviewSample('services')">🛠️ خدمات وخصم</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real-Time WYSIWYG Paper Desk Stage -->
+          <div class="store-preview-stage" id="storeLivePreviewStage">
+            <div class="store-preview-scale-host" id="storeLivePreviewHost">
+              <!-- Populated dynamically with live scaled invoice paper -->
+            </div>
+          </div>
+
+          <!-- Preview Footer Actions -->
+          <div class="store-preview-footer">
+            <span class="store-preview-hint">✨ أي تعديل في بيانات المتجر أو التذييل أو ETA QR يظهر هنا فوراً</span>
+            <button type="button" class="btn-sm btn-sub store-preview-test-btn" onclick="printStoreLivePreviewSample()" title="طباعة نموذج تجريبي بنفس الإعدادات الحالية">
+              🖨️ طباعة تجريبية
+            </button>
+          </div>
+        </aside>
       </div>
     </div>
 
@@ -1317,7 +1370,7 @@
               <span style="font-size: 1.4rem;">🔄</span>
               <h3 class="update-card-title">تحديثات برنامج QuazLink POS & ERP</h3>
               <span class="update-version-badge">
-                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.9</span>
+                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.10</span>
               </span>
             </div>
             <p class="update-desc-text">

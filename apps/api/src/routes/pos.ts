@@ -8,11 +8,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.9';
+export const POS_LATEST_VERSION = '1.4.10';
 export const POS_RELEASE_DATE = '2026-12-27';
-export const POS_RELEASE_NOTES = `• شعار QuazLink الرسمي الديناميكي في الهيدر: يظهر كأيقونة أنيقة فقط لتوفير المساحة ويتوسع بسلاسة عند تمرير الماوس لعرض QuazLink ERP OS ورقم الإصدار.
-• درج الإعدادات السريعة الديناميكي (Quick Settings): يطوي التكبير وملء الشاشة والوضع الليلي وشارة الفرع داخل سهم صغير يفتح بسلاسة عند تمرير الماوس أو بالضغط.
-• يشمل التحديث التلقائي الصامت بوضع Standby وزر "🚀 تحديث الآن".`;
+export const POS_RELEASE_NOTES = `• استوديو المعاينة الحية لشكل الفاتورة داخل الإعدادات (WYSIWYG): أي تعديل في اسم المتجر، الرقم الضريبي، كود الفرع ETA، العملة، الهاتف، العنوان، عرض الورق (80mm/58mm)، تذييل الإيصال، أو رمز ETA TLV QR يظهر لحظياً على ورقة الفاتورة قبل الحفظ.
+• تبديل فوري داخل الإعدادات بين 3 صيغ طباعة: 🧾 حراري 80mm/58mm • 📄 فاتورة A4 رسمية • 📑 فاتورة A5 مدمجة، مع زر طباعة تجريبية ومثالين (منتجات وجملة ↔ خدمات وخصم).
+• يشمل الشعار الرسمي الديناميكي ودرج الإعدادات السريعة والتحديث التلقائي الصامت بوضع Standby.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -251,8 +251,8 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — الهيدر الديناميكي وشعار QuazLink الرسمي)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (شعار QuazLink الرسمي الديناميكي + درج Quick Settings ✨)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — معاينة الفاتورة الحية في الإعدادات)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (معاينة الفاتورة الحية WYSIWYG في الإعدادات A4 / A5 / حراري ✨)`;
 
     // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
     const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.1') >= 0;
@@ -270,11 +270,11 @@ router.get('/updates', async (req: Request, res: Response) => {
       ...(supportsSafeFastPatch
         ? {
             patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip`,
-            patchSize: 1231394,
+            patchSize: 1242850,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74273067,
-      portableSize: isLegacyWin ? 73676907 : 73939320,
+      assetSize: isLegacyWin ? 74014934 : 74278337,
+      portableSize: isLegacyWin ? 73676907 : 73947465,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,
