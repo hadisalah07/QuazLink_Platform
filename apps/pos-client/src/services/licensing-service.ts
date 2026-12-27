@@ -70,6 +70,7 @@ export class LicensingService {
   private db: PosDatabase;
   private cachedHardwareId: string | null = null;
   private cachedLegacyHardwareId: string | null = null;
+  private cachedHwComponents: { mbUuid: string; cpuId: string; mbSerial: string } | null = null;
   private cachedSpecs: DetailedHardwareSpecs | null = null;
   private readonly SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
   private readonly TRIAL_DURATION_DAYS = 30; // 30-day strict trial
@@ -103,80 +104,117 @@ export class LicensingService {
   }
 
   /**
+   * قراءة آمنة ومستقرة لمكوّن عتاد واحد (WMI مع مهلة سخية وإعادة محاولة تلقائية للأجهزة البطيئة/القديمة
+   * ثم PowerShell CIM/WMI كبديل متوافق مع Windows 11 24H2+ و Windows 7).
+   */
+  private queryHardwareComponent(
+    wmicCmd: string,
+    psCimExpr: string,
+    psWmiExpr: string,
+    isValid?: (val: string) => boolean
+  ): string {
+    const check = (val: string): string => {
+      const cleaned = (val || '').trim();
+      if (!cleaned) return '';
+      if (isValid && !isValid(cleaned)) return '';
+      return cleaned;
+    };
+
+    // المحاولة 1 و 2: WMIC مع مهلة 8 ثوانٍ (تمنع الـ Timeout عند أول تشغيل بارد على هاردات HDD و Win 7)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const wmicOut = cp.execSync(wmicCmd, {
+          encoding: 'utf8',
+          timeout: 8000,
+          stdio: ['pipe', 'pipe', 'ignore'],
+        });
+        const lines = wmicOut
+          .trim()
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (lines.length > 1) {
+          const val = check(lines[1]);
+          if (val) return val;
+        }
+      } catch {}
+    }
+
+    // البديل: PowerShell CIM (لويندوز 10/11 بعد إزالة WMIC) مع رجوع تلقائي لـ Get-WmiObject (لويندوز 7)
+    try {
+      const psScript = `try { $v = ${psCimExpr} } catch { $v = ${psWmiExpr} }; if ($v) { $v }`;
+      const psOut = cp.execSync(`powershell -NoProfile -NonInteractive -Command "${psScript}"`, {
+        encoding: 'utf8',
+        timeout: 10000,
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      const firstLine = psOut
+        .trim()
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)[0] || '';
+      const val = check(firstLine);
+      if (val) return val;
+    } catch {}
+
+    return '';
+  }
+
+  private getHardwareComponents(): { mbUuid: string; cpuId: string; mbSerial: string } {
+    if (this.cachedHwComponents) return this.cachedHwComponents;
+
+    const isValidUuid = (v: string) =>
+      v !== '00000000-0000-0000-0000-000000000000' &&
+      v.toUpperCase() !== 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF';
+
+    const mbUuid = this.queryHardwareComponent(
+      'wmic csproduct get uuid',
+      '(Get-CimInstance Win32_ComputerSystemProduct).UUID',
+      '(Get-WmiObject Win32_ComputerSystemProduct).UUID',
+      isValidUuid
+    );
+
+    const cpuId = this.queryHardwareComponent(
+      'wmic cpu get processorid',
+      '(Get-CimInstance Win32_Processor | Select-Object -First 1).ProcessorId',
+      '(Get-WmiObject Win32_Processor | Select-Object -First 1).ProcessorId'
+    );
+
+    const mbSerial = this.queryHardwareComponent(
+      'wmic baseboard get serialnumber',
+      '(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).SerialNumber',
+      '(Get-WmiObject Win32_BaseBoard | Select-Object -First 1).SerialNumber'
+    );
+
+    this.cachedHwComponents = { mbUuid, cpuId, mbSerial };
+    return this.cachedHwComponents;
+  }
+
+  private hashRawHardware(rawHw: string): string {
+    const hash = crypto.createHash('sha256').update(rawHw).digest('hex').toUpperCase();
+    return `QL-HW-${hash.slice(0, 4)}-${hash.slice(4, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}`;
+  }
+
+  /**
    * حساب البصمة الفيزيائية الحقيقية الدائمة للوحة الأم والمعالج (Permanent Motherboard Hardware ID)
    * هذه البصمة محفورة في عتاد الجهاز (SMBIOS/CPU) وتظل ثابتة بنسبة 100% حتى لو تم عمل فورمات للويندوز أو إعادة تثبيته.
    */
   public getHardwareId(): string {
     if (this.cachedHardwareId) return this.cachedHardwareId;
 
+    const { mbUuid, cpuId, mbSerial } = this.getHardwareComponents();
+
     let rawHw = '';
-
-    // 1. استخراج Motherboard UUID
-    try {
-      const wmicOut = cp.execSync('wmic csproduct get uuid', { encoding: 'utf8', timeout: 2500, stdio: ['pipe', 'pipe', 'ignore'] });
-      const lines = wmicOut.trim().split(/\r?\n/);
-      if (lines.length > 1 && lines[1].trim() && lines[1].trim() !== '00000000-0000-0000-0000-000000000000') {
-        rawHw += lines[1].trim();
-      }
-    } catch {}
-
-    // Fallback: PowerShell في حال عدم توفر WMIC (كما في بعض أنظمة Win 11 المخففة)
-    if (!rawHw) {
-      try {
-        const psOut = cp.execSync('powershell -NoProfile -Command "(Get-CimInstance Win32_ComputerSystemProduct).UUID"', {
-          encoding: 'utf8',
-          timeout: 3500,
-          stdio: ['pipe', 'pipe', 'ignore'],
-        });
-        const uuid = psOut.trim();
-        if (uuid && uuid !== '00000000-0000-0000-0000-000000000000') {
-          rawHw += uuid;
-        }
-      } catch {}
-    }
-
-    // 2. استخراج كود المعالج الفيزيائي (CPU Processor ID)
-    try {
-      const cpuOut = cp.execSync('wmic cpu get processorid', { encoding: 'utf8', timeout: 2500, stdio: ['pipe', 'pipe', 'ignore'] });
-      const lines = cpuOut.trim().split(/\r?\n/);
-      if (lines.length > 1 && lines[1].trim()) {
-        rawHw += '::' + lines[1].trim();
-      }
-    } catch {
-      try {
-        const psCpu = cp.execSync('powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).ProcessorId"', {
-          encoding: 'utf8',
-          timeout: 3000,
-          stdio: ['pipe', 'pipe', 'ignore'],
-        });
-        if (psCpu.trim()) rawHw += '::' + psCpu.trim();
-      } catch {}
-    }
-
-    // 3. استخراج سيريال اللوحة الأم (BaseBoard Serial)
-    try {
-      const mbOut = cp.execSync('wmic baseboard get serialnumber', { encoding: 'utf8', timeout: 2500, stdio: ['pipe', 'pipe', 'ignore'] });
-      const lines = mbOut.trim().split(/\r?\n/);
-      if (lines.length > 1 && lines[1].trim()) {
-        rawHw += '::' + lines[1].trim();
-      }
-    } catch {
-      try {
-        const psMb = cp.execSync('powershell -NoProfile -Command "(Get-CimInstance Win32_BaseBoard).SerialNumber"', {
-          encoding: 'utf8',
-          timeout: 3000,
-          stdio: ['pipe', 'pipe', 'ignore'],
-        });
-        if (psMb.trim()) rawHw += '::' + psMb.trim();
-      } catch {}
-    }
+    if (mbUuid) rawHw += mbUuid;
+    if (cpuId) rawHw += '::' + cpuId;
+    if (mbSerial) rawHw += '::' + mbSerial;
 
     // 4. Fallback في حال البيئات الافتراضية الصارمة (Strict VM)
     if (!rawHw) {
       try {
         const regOut = cp.execSync('reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid', {
           encoding: 'utf8',
-          timeout: 2000,
+          timeout: 4000,
           stdio: ['pipe', 'pipe', 'ignore'],
         });
         const match = regOut.match(/MachineGuid\s+REG_SZ\s+([a-zA-Z0-9-]+)/i);
@@ -190,9 +228,35 @@ export class LicensingService {
       rawHw = [os.platform(), os.arch(), os.cpus()[0]?.model || 'GenericCPU'].join('::');
     }
 
-    const hash = crypto.createHash('sha256').update(rawHw).digest('hex').toUpperCase();
-    this.cachedHardwareId = `QL-HW-${hash.slice(0, 4)}-${hash.slice(4, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}`;
+    this.cachedHardwareId = this.hashRawHardware(rawHw);
     return this.cachedHardwareId;
+  }
+
+  /**
+   * إرجاع قائمة البصمات المتوافقة المشتقة حصراً من عتاد هذا الجهاز الفيزيائي نفسه
+   * (تضمن استمرار عمل أي رخصة قديمة صدرت قبل v1.4.5 أثناء timeout مؤقت لأحد قراءات WMI دون السماح بأي تزييف بين أجهزة مختلفة).
+   */
+  public getCompatibleHardwareIds(): string[] {
+    const ids = new Set<string>();
+    ids.add(this.getHardwareId());
+    ids.add(this.getLegacyHardwareId());
+
+    const { mbUuid, cpuId, mbSerial } = this.getHardwareComponents();
+    // فقط إذا كان العتاد الفيزيائي الفعلي لهذا الجهاز يحتوي على المكوّنات، نحسب التوافيق الجزئية لنفس الجهاز
+    if (cpuId && mbSerial) {
+      ids.add(this.hashRawHardware(`::${cpuId}::${mbSerial}`));
+    }
+    if (mbUuid && cpuId) {
+      ids.add(this.hashRawHardware(`${mbUuid}::${cpuId}`));
+    }
+    if (mbUuid && mbSerial) {
+      ids.add(this.hashRawHardware(`${mbUuid}::${mbSerial}`));
+    }
+    if (mbUuid) {
+      ids.add(this.hashRawHardware(mbUuid));
+    }
+
+    return Array.from(ids);
   }
 
   /**
@@ -219,11 +283,12 @@ export class LicensingService {
   public getDetailedHardwareSpecs(): DetailedHardwareSpecs {
     if (this.cachedSpecs) return this.cachedSpecs;
 
-    let motherboardUuid = '';
-    let motherboardSerial = '';
+    const hwComponents = this.getHardwareComponents();
+    let motherboardUuid = hwComponents.mbUuid || '';
+    let motherboardSerial = hwComponents.mbSerial || '';
     let motherboardMfr = '';
     let motherboardModel = '';
-    let cpuProcessorId = '';
+    let cpuProcessorId = hwComponents.cpuId || '';
     const cpus = os.cpus();
     let cpuCores = cpus && cpus.length ? cpus.length : 1;
     let cpuLogical = cpus && cpus.length ? cpus.length : 1;
@@ -232,18 +297,9 @@ export class LicensingService {
     let biosVersion = '';
     let biosMfr = '';
 
-    // 1. Motherboard UUID
-    try {
-      const wmicOut = cp.execSync('wmic csproduct get uuid', { encoding: 'utf8', timeout: 2500, stdio: ['pipe', 'pipe', 'ignore'] });
-      const lines = wmicOut.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      if (lines.length > 1 && lines[1] && lines[1] !== '00000000-0000-0000-0000-000000000000') {
-        motherboardUuid = lines[1];
-      }
-    } catch {}
-
     // 2. Baseboard (Motherboard Manufacturer, Model & Serial)
     try {
-      const mbOut = cp.execSync('wmic baseboard get manufacturer,product,serialnumber /format:list', { encoding: 'utf8', timeout: 2500, stdio: ['pipe', 'pipe', 'ignore'] });
+      const mbOut = cp.execSync('wmic baseboard get manufacturer,product,serialnumber /format:list', { encoding: 'utf8', timeout: 5000, stdio: ['pipe', 'pipe', 'ignore'] });
       mbOut.split(/\r?\n/).forEach(line => {
         const [k, ...v] = line.split('=');
         const val = v.join('=').trim();
@@ -251,7 +307,7 @@ export class LicensingService {
         const key = (k || '').trim().toLowerCase();
         if (key === 'manufacturer') motherboardMfr = val;
         if (key === 'product') motherboardModel = val;
-        if (key === 'serialnumber') motherboardSerial = val;
+        if (key === 'serialnumber' && !motherboardSerial) motherboardSerial = val;
       });
     } catch {}
 
@@ -595,7 +651,7 @@ export class LicensingService {
             hardwareId: hwId,
             businessName: profile.business_name || 'Retail Store',
             hostname: os.hostname(),
-            appVersion: '1.4.4',
+            appVersion: '1.4.5',
             osRelease: os.release(),
             motherboardUuid: specs.motherboardUuid,
             motherboardSerial: specs.motherboardSerial,
@@ -705,10 +761,10 @@ export class LicensingService {
     try {
       const decoded = JSON.parse(Buffer.from(b64Payload, 'base64url').toString('utf8'));
       const currentHw = this.getHardwareId();
-      const legacyHw = this.getLegacyHardwareId();
+      const compatibleHwids = this.getCompatibleHardwareIds();
 
-      // التوافق المزدوج: نقبل إما البصمة الفيزيائية الجديدة أو البصمة السابقة إذا كانت مفعلة لعميل قديم
-      if (decoded.hw !== currentHw && decoded.hw !== legacyHw) {
+      // التوافق الذكي: نقبل البصمة الفيزيائية الكاملة أو البصمة السابقة أو أي توافيق مشتقة حصراً من عتاد نفس الجهاز
+      if (!compatibleHwids.includes(decoded.hw)) {
         return { valid: false, error: `الترخيص مخصص لجهاز آخر (${decoded.hw}) ولا يطابق هذا الجهاز (${currentHw}).` };
       }
 

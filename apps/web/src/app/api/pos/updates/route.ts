@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.4";
+export const POS_LATEST_VERSION = "1.4.5";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• دعم كامل للخدمات والمنتجات الرقمية بدون مخزون (برامج، تطبيقات، اشتراكات، صيانة، تركيب) بمحوّل فوري داخل كارت الإضافة والتعديل.
-• ترقية تلقائية آمنة لقاعدة بيانات SQLite لإضافة عمود is_service بدون أي فقدان للبيانات.
-• الخدمات متاحة للبيع دائماً (∞) ولا يتم خصم مخزونها ولا تظهر في تنبيهات النواقص.`;
+export const POS_RELEASE_NOTES = `• تثبيت بصمة الجهاز الفيزيائية (HWID) ضد الـ WMI Timeout على الأجهزة الأقدم وهاردات HDD (مهلة 8 ثوانٍ + إعادة محاولة تلقائية + بديل PowerShell CIM/WMI).
+• تسريع إقلاع البرنامج بإلغاء استعلامات WMI المكررة والتوافق التلقائي الذكي مع جميع التراخيص الصادرة سابقاً لنفس الجهاز.
+• يشمل دعم الخدمات والمنتجات الرقمية بدون مخزون (∞) ومعاينة طباعة A4/A5 المحسّنة.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74261673;
-  const portableFileSize = isLegacyWin ? 73676907 : 73927845;
+  const setupFileSize = isLegacyWin ? 74014934 : 74262551;
+  const portableFileSize = isLegacyWin ? 73676907 : 73928777;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — دعم الخدمات والمنتجات الرقمية بدون مخزون)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (دعم الخدمات والمنتجات الرقمية بدون مخزون ∞)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تثبيت بصمة الجهاز HWID للأجهزة الأقدم)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تثبيت بصمة الجهاز HWID وتسريع الإقلاع)`;
 
   return NextResponse.json({
     success: true,
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ...(supportsSafeFastPatch
       ? {
           patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-          patchSize: 1133950,
+          patchSize: 1134759,
         }
       : {}),
     assetSize: setupFileSize,
