@@ -76,3 +76,7 @@
   1. **إطلاق 3 طبقات خارج Job Object (`spawnBreakawayProcess`):** الطبقة الأولى `Invoke-CimMethod Win32_Process Create` (متوافقة مع Win 10/11 24H2+ بعد إزالة `wmic`)، الثانية `wmic process call create` (متوافقة مع Win 7 SP1)، مع التحقق الإلزامي من ملف إشارة جاهزية `patch_ready_<pid>.marker` قبل تنفيذ `process.exit(0)` (وإلغاء الإغلاق تماماً لو لم يبدأ المعالج).
   2. **فحص سلامة ملف الباتش (ZIP PK Header & Size)** ودعم فك الضغط بـ `.NET ZipFile` كبديل لـ `Expand-Archive` على Windows 7.
   3. **حماية من جهة السيرفر (`/api/pos/updates`):** حجب `patchUrl` عن النسخ الأقدم من `1.4.1` (`<= 1.4.0`) لتحويلها تلقائياً إلى `Setup.exe` الآمن ومنع تكرار حلقة الإغلاق الذاتي لدى أي عميل قديم.
+
+## الدرس #5 (ديسمبر 2026): إصلاح ضغط معاينة الطباعة (A4/A5) وتعريف متغير `isA5` (v1.4.3)
+- **المشكلة:** وجود `max-width: 100%` على `.invoice-preview-sheet` داخل `.preview-scale-wrapper` المصغّر بالسكيل كان يضغط عرض ورقة الفاتورة (794px / 559px) ليطابق العرض المصغّر قبل تطبيق `transform: scale()`، كما أن عدم تعريف `const isA5 = format === 'a5'` في `generateInvoiceHtml()` كان يوقف التبديل لوضع A5 بـ `ReferenceError`.
+- **الحل:** فرض `max-width: none !important;` على `.invoice-preview-sheet` مع عرض صريح للـ iframe (`794px` لـ A4 و `559px` لـ A5)، وتعريف `isA5` واستبدال أيقونات واتساب بـ SVG رسمي واضح.

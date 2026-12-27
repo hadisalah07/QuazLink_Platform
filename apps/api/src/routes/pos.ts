@@ -8,11 +8,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.2';
+export const POS_LATEST_VERSION = '1.4.3';
 export const POS_RELEASE_DATE = '2026-12-27';
-export const POS_RELEASE_NOTES = `• إصلاح جذري لمشكلة إغلاق البرنامج أثناء التحديث الصامت السريع عبر كسر Windows Job Object بـ 3 طبقات (CIM + WMIC + تحقق من جاهزية المعالج) على ويندوز 7 و 10 و 11 (24H2/25H2).
-• فحص سلامة حزمة التحديث قبل الإغلاق لمنع أي حلقة إعادة تشغيل، ودعم فك الضغط بـ .NET على Windows 7.
-• تنظيف سجل التشغيل وإزالة أخطاء الـ Snapshot القديمة وتحسين استقرار التشغيل.`;
+export const POS_RELEASE_NOTES = `• إصلاح كامل لتشويه وضغط معاينة الفاتورة (A4 رسمية و A5 مدمجة) لتظهر بأبعادها الحقيقية الكاملة بدون قص.
+• إصلاح خطأ التبديل إلى صيغة A5 مدمجة (تعريف isA5) داخل محرك معاينة الفواتير.
+• تحديث أيقونة الواتساب في جدول الفواتير وأزرار الإرسال إلى أيقونة WhatsApp الرسمية الاحترافية.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -251,8 +251,8 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy مخصص ومتوافق مع Windows 7 / 8 / POSReady - إصلاح جذري للتحديث الصامت والاستقرار)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصلاح جذري للتحديث التلقائي الصامت على Win 10/11، وحماية الاستقرار)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — إصلاح معاينة الطباعة A4/A5 وأيقونة واتساب الرسمية)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصلاح معاينة الفاتورة A4/A5 بالكامل، وأيقونة واتساب الرسمية)`;
 
     // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
     const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.1') >= 0;
@@ -270,11 +270,11 @@ router.get('/updates', async (req: Request, res: Response) => {
       ...(supportsSafeFastPatch
         ? {
             patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip`,
-            patchSize: 1130028,
+            patchSize: 1131432,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74259986,
-      portableSize: isLegacyWin ? 73676907 : 73926225,
+      assetSize: isLegacyWin ? 74014934 : 74260938,
+      portableSize: isLegacyWin ? 73676907 : 73927160,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,

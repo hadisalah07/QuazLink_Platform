@@ -1940,16 +1940,24 @@ main.pos-workspace.app-view.active {
 }
 
 .btn-action-whatsapp {
-  border-color: rgba(37, 211, 102, 0.4);
+  border-color: rgba(37, 211, 102, 0.45);
   color: #25d366;
-  background: rgba(37, 211, 102, 0.08);
-  font-size: 0.8rem;
-  padding: 3px 6px;
+  background: rgba(37, 211, 102, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  min-width: 30px;
 }
 .btn-action-whatsapp:hover {
   background: #25d366;
-  color: #000;
+  color: #ffffff;
   border-color: #25d366;
+}
+.wa-svg-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 .btn-action-blue {
@@ -4576,6 +4584,7 @@ body.theme-light .print-formats-card .form-grid-2,
   border-radius: 4px;
   box-sizing: border-box;
   overflow: hidden;
+  max-width: none !important;
   font-family: 'Cairo', system-ui, sans-serif;
   text-align: right;
   direction: rtl;
@@ -4585,20 +4594,17 @@ body.theme-light .print-formats-card .form-grid-2,
 }
 
 .invoice-preview-sheet.sheet-a4 {
-  width: 780px;
-  max-width: 100%;
+  width: 794px;
   min-height: 1080px;
 }
 
 .invoice-preview-sheet.sheet-a5 {
-  width: 550px;
-  max-width: 100%;
+  width: 559px;
   min-height: 780px;
 }
 
 .invoice-preview-sheet.sheet-thermal {
   width: 330px;
-  max-width: 100%;
   padding: 0;
   background: #fff;
   border: 1px dashed #94a3b8;
