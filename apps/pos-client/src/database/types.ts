@@ -58,6 +58,17 @@ export interface Product {
   imageUrl?: string | null;
   hasSerial: boolean; // تفعيل إلزامية السيريال للأجهزة والكمبيوتر
   isService: boolean; // خدمة / منتج رقمي بدون مخزون
+  // Multi-Unit Wholesale (Carton) + Retail (Pack/Piece)
+  enableMultiUnit?: boolean;
+  cartonUnitMode?: 'dozen' | 'piece';
+  cartonUnitCount?: number;
+  cartonTotalPieces?: number;
+  cartonBuyPrice?: number;
+  cartonSellPrice?: number;
+  packName?: string;
+  packPieces?: number;
+  packsPerCarton?: number;
+  retailMarkupPct?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -119,6 +130,8 @@ export interface InvoiceItem {
   unitPrice: number;
   totalPrice: number;
   serialNumber?: string | null;
+  unitLabel?: string | null;
+  stockFactor?: number;
 }
 
 export interface Payment {

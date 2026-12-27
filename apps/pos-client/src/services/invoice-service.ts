@@ -9,6 +9,8 @@ export interface CreateInvoiceItemInput {
   quantity: number;
   unitPrice: number;
   serialNumber?: string;
+  unitLabel?: string;
+  stockFactor?: number;
 }
 
 export interface CreateSaleInvoiceInput {
@@ -29,6 +31,8 @@ export interface ReturnItemInput {
   unitPrice: number;
   serialNumber?: string;
   isDefective?: boolean; // هل الصنف تالف/معيوب أم سليم ويعاد للرف؟
+  unitLabel?: string;
+  stockFactor?: number;
 }
 
 export interface CreateSalesReturnInput {
@@ -87,6 +91,8 @@ export class InvoiceService {
         unitPrice: number;
         totalPrice: number;
         serialNumber?: string;
+        unitLabel?: string | null;
+        stockFactor: number;
       }[] = [];
 
       for (const item of input.items) {
@@ -113,6 +119,7 @@ export class InvoiceService {
 
         const totalPrice = item.quantity * item.unitPrice;
         subtotal += totalPrice;
+        const stockFactor = Math.max(0.01, Number(item.stockFactor ?? 1) || 1);
 
         validatedItems.push({
           product,
@@ -120,6 +127,8 @@ export class InvoiceService {
           unitPrice: item.unitPrice,
           totalPrice,
           serialNumber: item.serialNumber,
+          unitLabel: item.unitLabel || null,
+          stockFactor,
         });
       }
 
@@ -158,9 +167,9 @@ export class InvoiceService {
       for (const item of validatedItems) {
         const itemId = this.db.generateId();
         this.db.run(
-          `INSERT INTO invoice_items (id, invoice_id, product_id, quantity, unit_price, total_price, serial_number)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [itemId, invoiceId, item.product.id, item.quantity, item.unitPrice, item.totalPrice, item.serialNumber || null]
+          `INSERT INTO invoice_items (id, invoice_id, product_id, quantity, unit_price, total_price, serial_number, unit_label, stock_factor)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [itemId, invoiceId, item.product.id, item.quantity, item.unitPrice, item.totalPrice, item.serialNumber || null, item.unitLabel || null, item.stockFactor]
         );
 
         // تخصيص السيريال وتحويل حالته إلى 'sold'
@@ -175,7 +184,8 @@ export class InvoiceService {
 
         // خصم المخزون فقط للمنتجات المخزنية (الخدمات بدون رصيد مخزني)
         if (!item.product.isService) {
-          this.productService.updateStockQuantity(item.product.id, -item.quantity);
+          const stockDelta = Number((item.quantity * item.stockFactor).toFixed(4));
+          this.productService.updateStockQuantity(item.product.id, -stockDelta);
           const updatedProduct = this.productService.getProductById(item.product.id)!;
 
           // تسجيل حركة المخزون كـ Append-Only Ledger
@@ -183,7 +193,7 @@ export class InvoiceService {
           this.db.run(
             `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
              VALUES (?, ?, 'sale', ?, ?, ?)`,
-            [movementId, item.product.id, -item.quantity, updatedProduct.stockQuantity, invoiceId]
+            [movementId, item.product.id, -stockDelta, updatedProduct.stockQuantity, invoiceId]
           );
         }
       }
@@ -303,14 +313,16 @@ export class InvoiceService {
           // صنف بدون سيريال: يعاد للمخزون إذا لم يكن تالفاً ولم يكن خدمة
           const retProduct = this.productService.getProductById(item.productId);
           if (!item.isDefective && !retProduct?.isService) {
-            this.productService.updateStockQuantity(item.productId, item.quantity);
+            const retFactor = Math.max(0.01, Number(item.stockFactor ?? 1) || 1);
+            const retStockDelta = Number((item.quantity * retFactor).toFixed(4));
+            this.productService.updateStockQuantity(item.productId, retStockDelta);
             const updatedProduct = this.productService.getProductById(item.productId)!;
 
             const movementId = this.db.generateId();
             this.db.run(
               `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
                VALUES (?, ?, 'return', ?, ?, ?)`,
-              [movementId, item.productId, item.quantity, updatedProduct.stockQuantity, returnInvoiceId]
+              [movementId, item.productId, retStockDelta, updatedProduct.stockQuantity, returnInvoiceId]
             );
           }
         }
@@ -361,7 +373,8 @@ export class InvoiceService {
           // إعادة كمية الصنف إلى المخزن (للمنتجات المخزنية فقط)
           const delProduct = this.productService.getProductById(item.productId);
           if (!delProduct?.isService) {
-            this.productService.updateStockQuantity(item.productId, item.quantity);
+            const delDelta = Number((item.quantity * (item.stockFactor || 1)).toFixed(4));
+            this.productService.updateStockQuantity(item.productId, delDelta);
             const updatedProduct = this.productService.getProductById(item.productId);
             const balanceAfter = updatedProduct ? updatedProduct.stockQuantity : 0;
 
@@ -370,7 +383,7 @@ export class InvoiceService {
             this.db.run(
               `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
                VALUES (?, ?, 'adjustment', ?, ?, ?)`,
-              [movementId, item.productId, item.quantity, balanceAfter, id]
+              [movementId, item.productId, delDelta, balanceAfter, id]
             );
           }
 
@@ -397,7 +410,8 @@ export class InvoiceService {
           }
 
           if (!retDelProd?.isService) {
-            this.productService.updateStockQuantity(item.productId, -item.quantity);
+            const retDelDelta = Number((item.quantity * (item.stockFactor || 1)).toFixed(4));
+            this.productService.updateStockQuantity(item.productId, -retDelDelta);
             const updatedProduct = this.productService.getProductById(item.productId);
             const balanceAfter = updatedProduct ? updatedProduct.stockQuantity : 0;
 
@@ -405,7 +419,7 @@ export class InvoiceService {
             this.db.run(
               `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
                VALUES (?, ?, 'adjustment', ?, ?, ?)`,
-              [movementId, item.productId, -item.quantity, balanceAfter, id]
+              [movementId, item.productId, -retDelDelta, balanceAfter, id]
             );
           }
 
@@ -458,7 +472,7 @@ export class InvoiceService {
             [oldItem.serialNumber]
           );
         }
-        this.productService.updateStockQuantity(oldItem.productId, oldItem.quantity);
+        this.productService.updateStockQuantity(oldItem.productId, Number((oldItem.quantity * (oldItem.stockFactor || 1)).toFixed(4)));
       }
 
       // إلغاء تأثير الفاتورة القديمة على حساب العميل والمدفوعات
@@ -476,6 +490,8 @@ export class InvoiceService {
         unitPrice: number;
         totalPrice: number;
         serialNumber?: string;
+        unitLabel?: string | null;
+        stockFactor: number;
       }[] = [];
 
       for (const item of input.items) {
@@ -497,6 +513,7 @@ export class InvoiceService {
 
         const totalPrice = item.quantity * item.unitPrice;
         subtotal += totalPrice;
+        const stockFactor = Math.max(0.01, Number(item.stockFactor ?? 1) || 1);
 
         validatedItems.push({
           product,
@@ -504,6 +521,8 @@ export class InvoiceService {
           unitPrice: item.unitPrice,
           totalPrice,
           serialNumber: item.serialNumber,
+          unitLabel: item.unitLabel || null,
+          stockFactor,
         });
       }
 
@@ -520,9 +539,9 @@ export class InvoiceService {
       for (const item of validatedItems) {
         const itemId = this.db.generateId();
         this.db.run(
-          `INSERT INTO invoice_items (id, invoice_id, product_id, quantity, unit_price, total_price, serial_number)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [itemId, id, item.product.id, item.quantity, item.unitPrice, item.totalPrice, item.serialNumber || null]
+          `INSERT INTO invoice_items (id, invoice_id, product_id, quantity, unit_price, total_price, serial_number, unit_label, stock_factor)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [itemId, id, item.product.id, item.quantity, item.unitPrice, item.totalPrice, item.serialNumber || null, item.unitLabel || null, item.stockFactor]
         );
 
         if (item.serialNumber) {
@@ -535,14 +554,15 @@ export class InvoiceService {
         }
 
         if (!item.product.isService) {
-          this.productService.updateStockQuantity(item.product.id, -item.quantity);
+          const updDelta = Number((item.quantity * item.stockFactor).toFixed(4));
+          this.productService.updateStockQuantity(item.product.id, -updDelta);
           const updatedProduct = this.productService.getProductById(item.product.id)!;
 
           const movementId = this.db.generateId();
           this.db.run(
             `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
              VALUES (?, ?, 'sale', ?, ?, ?)`,
-            [movementId, item.product.id, -item.quantity, updatedProduct.stockQuantity, id]
+            [movementId, item.product.id, -updDelta, updatedProduct.stockQuantity, id]
           );
         }
       }
@@ -610,6 +630,8 @@ export class InvoiceService {
       unitPrice: r.unit_price,
       totalPrice: r.total_price,
       serialNumber: r.serial_number,
+      unitLabel: r.unit_label || null,
+      stockFactor: Number(r.stock_factor ?? 1) || 1,
     }));
   }
 
@@ -665,6 +687,8 @@ export class InvoiceService {
         unitPrice: i.unit_price,
         totalPrice: i.total_price,
         serialNumber: i.serial_number,
+        unitLabel: i.unit_label || null,
+        stockFactor: Number(i.stock_factor ?? 1) || 1,
       })),
     };
   }

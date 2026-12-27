@@ -46,6 +46,16 @@ CREATE TABLE IF NOT EXISTS products (
     image_url TEXT,
     has_serial INTEGER NOT NULL DEFAULT 0, -- 1 = إلزامي إدخال السيريال للأجهزة
     is_service INTEGER NOT NULL DEFAULT 0, -- 1 = خدمة / منتج رقمي بدون مخزون
+    enable_multi_unit INTEGER NOT NULL DEFAULT 0, -- 1 = يدعم البيع جملة (كرتونة) وفرط (عبوة/قطعة)
+    carton_unit_mode TEXT NOT NULL DEFAULT 'dozen', -- 'dozen' | 'piece'
+    carton_unit_count REAL NOT NULL DEFAULT 1.0,
+    carton_total_pieces REAL NOT NULL DEFAULT 12.0,
+    carton_buy_price REAL NOT NULL DEFAULT 0.0,
+    carton_sell_price REAL NOT NULL DEFAULT 0.0,
+    pack_name TEXT NOT NULL DEFAULT 'عبوة',
+    pack_pieces REAL NOT NULL DEFAULT 1.0,
+    packs_per_carton REAL NOT NULL DEFAULT 12.0,
+    retail_markup_pct REAL NOT NULL DEFAULT 10.0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -122,7 +132,9 @@ CREATE TABLE IF NOT EXISTS invoice_items (
     quantity REAL NOT NULL,
     unit_price REAL NOT NULL,
     total_price REAL NOT NULL,
-    serial_number TEXT
+    serial_number TEXT,
+    unit_label TEXT,
+    stock_factor REAL NOT NULL DEFAULT 1.0
 );
 
 CREATE INDEX IF NOT EXISTS idx_items_invoice ON invoice_items(invoice_id);

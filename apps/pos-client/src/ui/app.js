@@ -1600,19 +1600,59 @@ function addProductToCartOrPromptSerial(product) {
   }
 }
 
+function getMultiUnitLabels(product) {
+  const totalPcs = Number(product.cartonTotalPieces || 12);
+  const packPcs = Number(product.packPieces || 1);
+  const pName = (product.packName || product.unit || 'عبوة').trim() || 'عبوة';
+  const packsPerCarton = Math.max(0.01, Number(product.packsPerCarton || (totalPcs / packPcs)) || 1);
+  return {
+    cartonLabel: `كرتونة (${totalPcs}ق)`,
+    packLabel: packPcs > 1 ? `${pName} (${packPcs}ق)` : pName,
+    pName,
+    totalPcs,
+    packPcs,
+    packsPerCarton,
+  };
+}
+
 function addItemToCart(product, serialNumber = null) {
+  const isPur = state.invoiceType === 'purchase';
+  const isMu = Boolean(product.enableMultiUnit && !product.isService);
+  let unitMode = 'single';
+  let unitLabel = null;
+  let stockFactor = 1;
   let price = 0;
-  if (state.invoiceType === 'purchase') {
-    price = (product.buyPrice !== undefined && product.buyPrice !== null) ? Number(product.buyPrice) : 0;
+
+  if (isMu) {
+    const mu = getMultiUnitLabels(product);
+    // In Purchase mode default to Carton; in Sale mode follow wholesale/retail (default pack)
+    unitMode = isPur || state.priceType === 'wholesale' ? 'carton' : 'pack';
+    if (unitMode === 'carton') {
+      unitLabel = mu.cartonLabel;
+      stockFactor = mu.packsPerCarton;
+      price = isPur
+        ? Number(product.cartonBuyPrice || (product.buyPrice * mu.packsPerCarton) || 0)
+        : Number(product.cartonSellPrice || product.sellPriceWholesale || (product.sellPriceRetail * mu.packsPerCarton) || 0);
+    } else {
+      unitLabel = mu.packLabel;
+      stockFactor = 1;
+      price = isPur
+        ? Number(product.buyPrice || 0)
+        : Number(product.sellPriceRetail || 0);
+    }
   } else {
-    price = state.priceType === 'wholesale' && product.sellPriceWholesale
-      ? product.sellPriceWholesale
-      : product.sellPriceRetail;
+    if (isPur) {
+      price = (product.buyPrice !== undefined && product.buyPrice !== null) ? Number(product.buyPrice) : 0;
+    } else {
+      price = state.priceType === 'wholesale' && product.sellPriceWholesale
+        ? product.sellPriceWholesale
+        : product.sellPriceRetail;
+    }
   }
 
-  // If item doesn't have serial, increment qty if already in cart
+  // If item doesn't have serial, increment qty if same product + same unitMode already in cart
   if (!product.hasSerial) {
-    const existing = state.cart.find((i) => i.product.id === product.id && !i.serialNumber);
+    const existing = state.cart.find((i) => i.product.id === product.id && !i.serialNumber && (i.unitMode || 'single') === unitMode);
     if (existing) {
       existing.quantity += 1;
       renderCart();
@@ -1624,9 +1664,39 @@ function addItemToCart(product, serialNumber = null) {
   state.cart.push({
     product,
     quantity: 1,
-    unitPrice: price,
+    unitPrice: Number(price.toFixed(2)),
     serialNumber: serialNumber || null,
+    unitMode,
+    unitLabel,
+    stockFactor,
   });
+
+  renderCart();
+}
+
+function switchCartItemUnit(index, targetMode) {
+  const item = state.cart[index];
+  if (!item || !item.product || !item.product.enableMultiUnit) return;
+  const isPur = state.invoiceType === 'purchase';
+  const mu = getMultiUnitLabels(item.product);
+  item.unitMode = targetMode;
+
+  if (targetMode === 'carton') {
+    item.unitLabel = mu.cartonLabel;
+    item.stockFactor = mu.packsPerCarton;
+    item.unitPrice = Number(
+      (isPur
+        ? (item.product.cartonBuyPrice || item.product.buyPrice * mu.packsPerCarton || 0)
+        : (item.product.cartonSellPrice || item.product.sellPriceWholesale || item.product.sellPriceRetail * mu.packsPerCarton || 0)
+      ).toFixed(2)
+    );
+  } else {
+    item.unitLabel = mu.packLabel;
+    item.stockFactor = 1;
+    item.unitPrice = Number(
+      (isPur ? (item.product.buyPrice || 0) : (item.product.sellPriceRetail || 0)).toFixed(2)
+    );
+  }
 
   renderCart();
 }
@@ -1748,10 +1818,24 @@ function renderCart() {
   state.cart.forEach((item, index) => {
     const tr = document.createElement('tr');
     const total = item.quantity * item.unitPrice;
+    const isMu = Boolean(item.product && item.product.enableMultiUnit && !item.product.isService);
+    let unitToggleHtml = '';
+    if (isMu) {
+      const mu = getMultiUnitLabels(item.product);
+      const isCarton = item.unitMode === 'carton';
+      unitToggleHtml = `
+        <div class="cart-unit-switcher">
+          <button type="button" class="cart-unit-btn carton ${isCarton ? 'active' : ''}" onclick="switchCartItemUnit(${index}, 'carton')" title="بيع/توريد بالكرتونة المقفولة">📦 ${mu.cartonLabel}</button>
+          <button type="button" class="cart-unit-btn pack ${!isCarton ? 'active' : ''}" onclick="switchCartItemUnit(${index}, 'pack')" title="بيع/توريد بالفرط">🛍️ ${mu.packLabel}</button>
+        </div>`;
+    }
 
     tr.innerHTML = `
       <td>${index + 1}</td>
-      <td class="item-name-cell">${item.product.name}</td>
+      <td class="item-name-cell">
+        <div>${item.product.name}</div>
+        ${unitToggleHtml}
+      </td>
       <td>${item.serialNumber ? `<span class="serial-badge">S/N: ${item.serialNumber}</span>` : '<span class="text-dim">—</span>'}</td>
       <td>
         <div class="qty-control">
@@ -1761,9 +1845,9 @@ function renderCart() {
         </div>
       </td>
       <td class="price-text" ${isPur ? `style="cursor:pointer; color:#fbbf24; text-decoration: underline dotted #fbbf24;" title="اضغط لتعديل سعر تكلفة الشراء لهذا الصنف" onclick="promptChangeItemPrice(${index})"` : ''}>
-        ${item.unitPrice.toFixed(0)}${isPur ? ' <span style="font-size:10px; opacity:0.8;">✏️</span>' : ''}
+        ${Number(item.unitPrice).toFixed(2).replace(/\.00$/, '')}${isPur ? ' <span style="font-size:10px; opacity:0.8;">✏️</span>' : ''}
       </td>
-      <td class="total-text">${total.toFixed(0)}</td>
+      <td class="total-text">${total.toFixed(2).replace(/\.00$/, '')}</td>
       <td>
         <button class="btn-delete" onclick="removeItem(${index})">✕</button>
       </td>
@@ -1914,6 +1998,8 @@ async function handleCheckout(printThermal = true) {
         quantity: i.quantity,
         unitPrice: i.unitPrice,
         serialNumbers: i.serialNumber ? [i.serialNumber] : undefined,
+        unitLabel: i.unitLabel || undefined,
+        stockFactor: i.stockFactor || 1,
       })),
     };
 
@@ -1968,6 +2054,8 @@ async function handleCheckout(printThermal = true) {
       quantity: i.quantity,
       unitPrice: i.unitPrice,
       serialNumber: i.serialNumber || undefined,
+      unitLabel: i.unitLabel || undefined,
+      stockFactor: i.stockFactor || 1,
     })),
   };
 
@@ -2030,8 +2118,9 @@ function displayReceiptPreview(invoice, items, paid, finalAmount, isPurchase = f
 
   let itemsTxt = '';
   items.forEach((item) => {
-    const pName = item.product?.name || item.productName || 'صنف';
-    itemsTxt += `${pName.padEnd(20)} x${item.quantity}   ${(item.quantity * item.unitPrice).toFixed(0)} EGP\n`;
+    const baseName = item.product?.name || item.productName || 'صنف';
+    const pName = item.unitLabel ? `${baseName} [${item.unitLabel}]` : baseName;
+    itemsTxt += `${pName.padEnd(20)} x${item.quantity}   ${(item.quantity * item.unitPrice).toFixed(2).replace(/\.00$/, '')} EGP\n`;
     if (item.serialNumber) {
       itemsTxt += `  [S/N: ${item.serialNumber}]\n`;
     }
@@ -2557,6 +2646,23 @@ async function loadInventory() {
   }
 }
 
+function formatMultiUnitStockDisplay(p) {
+  if (!p.enableMultiUnit) return String(p.stockQuantity);
+  const ppc = Math.max(0.01, Number(p.packsPerCarton || 1));
+  const pName = p.packName || p.unit || 'عبوة';
+  const qty = Number(p.stockQuantity || 0);
+  if (qty <= 0) return `0 ${pName}`;
+  const cartons = Math.floor(qty / ppc);
+  const rem = Number((qty - cartons * ppc).toFixed(2));
+  if (cartons > 0 && rem > 0) {
+    return `${cartons} كرتونة + ${rem} ${pName}`;
+  }
+  if (cartons > 0) {
+    return `${cartons} كرتونة (${qty} ${pName})`;
+  }
+  return `${qty} ${pName}`;
+}
+
 function renderInventoryTable(products) {
   const tbody = document.getElementById('inventoryTableBody');
   if (!tbody) return;
@@ -2569,21 +2675,25 @@ function renderInventoryTable(products) {
 
   products.forEach((p) => {
     const isSvc = Boolean(p.isService);
+    const isMu = Boolean(p.enableMultiUnit && !isSvc);
     const stockClass = isSvc ? 'service' : (p.stockQuantity <= 0 ? 'zero' : (p.stockQuantity <= p.minStockAlert ? 'low' : 'ok'));
-    const stockDisplay = isSvc ? '∞ خدمة' : p.stockQuantity;
+    const stockDisplay = isSvc ? '∞ خدمة' : formatMultiUnitStockDisplay(p);
     const minAlertDisplay = isSvc ? '—' : p.minStockAlert;
     const typeDisplay = isSvc
       ? '<span class="service-type-badge">🛠️ خدمة / رقمي</span>'
-      : p.hasSerial
-        ? '<span class="serial-badge">سيريال / IMEI</span>'
-        : '<span style="color:var(--text-dim)">منتج عادي</span>';
+      : isMu
+        ? `<span class="multi-unit-inv-badge">📦 جملة + فرط (${p.packsPerCarton} ${p.packName || 'عبوة'}/ك)</span>`
+        : p.hasSerial
+          ? '<span class="serial-badge">سيريال / IMEI</span>'
+          : '<span style="color:var(--text-dim)">منتج عادي</span>';
+    const wholesaleVal = isMu ? (p.cartonSellPrice || p.sellPriceWholesale || p.sellPriceRetail) : (p.sellPriceWholesale || p.sellPriceRetail);
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><code>${p.barcode || p.sku}</code></td>
       <td class="item-name-cell">${p.name}</td>
-      <td class="price-text">${p.buyPrice.toFixed(2)} EGP</td>
-      <td class="price-text" style="color:var(--accent-cyan)">${p.sellPriceRetail.toFixed(2)} EGP</td>
-      <td class="price-text" style="color:var(--accent-indigo)">${(p.sellPriceWholesale || p.sellPriceRetail).toFixed(2)} EGP</td>
+      <td class="price-text">${p.buyPrice.toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:var(--text-dim);">كرتونة: ${Number(p.cartonBuyPrice || 0).toFixed(2)}</div>` : ''}</td>
+      <td class="price-text" style="color:var(--accent-cyan)">${p.sellPriceRetail.toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:#6ee7b7;">${p.packName || 'عبوة'} (${p.packPieces || 1}ق)</div>` : ''}</td>
+      <td class="price-text" style="color:var(--accent-indigo)">${Number(wholesaleVal).toFixed(2)} EGP${isMu ? `<div style="font-size:0.7rem; color:#a5b4fc;">كرتونة (${p.cartonTotalPieces || 12}ق)</div>` : ''}</td>
       <td><span class="badge-stock ${stockClass}">${stockDisplay}</span></td>
       <td><span style="color:var(--text-dim)">${minAlertDisplay}</span></td>
       <td>${typeDisplay}</td>
@@ -2615,6 +2725,170 @@ function filterInventoryTable() {
   renderInventoryTable(filtered);
 }
 
+// -------------------------------------------------------------
+// Multi-Unit Wholesale (Carton) + Retail (Pack) Calculator Engine
+// -------------------------------------------------------------
+const muManualEditFlags = { np: false, ep: false };
+
+function computeMultiUnitMetrics(prefix) {
+  const count = Math.max(0.01, parseFloat(document.getElementById(`${prefix}CartonCount`)?.value) || 1);
+  const mode = document.getElementById(`${prefix}CartonMode`)?.value === 'piece' ? 'piece' : 'dozen';
+  const cartonTotalPieces = Number((mode === 'dozen' ? count * 12 : count).toFixed(2));
+  const cartonBuy = Math.max(0, parseFloat(document.getElementById(`${prefix}CartonBuy`)?.value) || 0);
+  const cartonSell = Math.max(0, parseFloat(document.getElementById(`${prefix}CartonSell`)?.value) || 0);
+  const packName = (document.getElementById(`${prefix}PackName`)?.value || '').trim() || 'عبوة';
+  const packPieces = Math.max(0.01, parseFloat(document.getElementById(`${prefix}PackPieces`)?.value) || 1);
+  const packsPerCarton = Number((cartonTotalPieces / packPieces).toFixed(4));
+  const markupPct = Math.max(0, parseFloat(document.getElementById(`${prefix}MarkupPct`)?.value) || 0);
+
+  const suggestedPackBuy = packsPerCarton > 0 ? Number((cartonBuy / packsPerCarton).toFixed(2)) : 0;
+  const packFromWholesale = packsPerCarton > 0 ? Number((cartonSell / packsPerCarton).toFixed(2)) : 0;
+  // Suggest retail price = (+markupPct%) over wholesale-per-pack if cartonSell > 0, else over suggestedPackBuy
+  const baseForRetail = packFromWholesale > 0 ? packFromWholesale : suggestedPackBuy;
+  const suggestedPackSell = Number((baseForRetail * (1 + markupPct / 100)).toFixed(2));
+
+  return {
+    count,
+    mode,
+    cartonTotalPieces,
+    cartonBuy,
+    cartonSell,
+    packName,
+    packPieces,
+    packsPerCarton,
+    markupPct,
+    suggestedPackBuy,
+    packFromWholesale,
+    suggestedPackSell,
+  };
+}
+
+function toggleMultiUnitSection(prefix) {
+  const isService = document.getElementById(`${prefix}IsService`)?.value === '1';
+  const chk = document.getElementById(`${prefix}EnableMultiUnit`);
+  const enabled = !isService && Boolean(chk?.checked);
+  const card = document.getElementById(`${prefix}MultiUnitCard`);
+  const panel = document.getElementById(`${prefix}MultiUnitPanel`);
+  const stdPrices = document.getElementById(`${prefix}StandardPriceRow`);
+
+  if (card) {
+    card.style.display = isService ? 'none' : 'flex';
+    card.classList.toggle('active', enabled);
+  }
+  if (panel) panel.style.display = enabled ? 'block' : 'none';
+  if (stdPrices) stdPrices.style.display = enabled ? 'none' : 'grid';
+
+  if (prefix === 'np') {
+    const stdStock = document.getElementById('npStandardStockRow');
+    if (stdStock) stdStock.style.display = enabled ? 'none' : 'grid';
+  } else {
+    const epStockRow = document.getElementById('epStockRow');
+    if (epStockRow) epStockRow.style.display = enabled ? 'none' : 'grid';
+  }
+
+  if (enabled) {
+    recalcMultiUnit(prefix, !muManualEditFlags[prefix]);
+    updateMultiUnitStockSummary(prefix);
+  }
+}
+
+function setMarkupPct(prefix, pct) {
+  const inp = document.getElementById(`${prefix}MarkupPct`);
+  if (inp) inp.value = String(pct);
+  const panel = document.getElementById(`${prefix}MultiUnitPanel`);
+  if (panel) {
+    panel.querySelectorAll('.mu-chip-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.textContent.trim() === `+${pct}%`);
+    });
+  }
+  muManualEditFlags[prefix] = false;
+  recalcMultiUnit(prefix, true);
+}
+
+function onManualPackPriceEdit(prefix) {
+  muManualEditFlags[prefix] = true;
+  recalcMultiUnit(prefix, false);
+}
+
+function applySuggestedPackPrices(prefix) {
+  muManualEditFlags[prefix] = false;
+  recalcMultiUnit(prefix, true);
+  showToast('✨ تم تطبيق أسعار الشراء والبيع المقترحة للفرط', 'success');
+}
+
+function recalcMultiUnit(prefix, autoFillInputs = false) {
+  const m = computeMultiUnitMetrics(prefix);
+
+  const totalBadge = document.getElementById(`${prefix}CartonTotalBadge`);
+  if (totalBadge) {
+    totalBadge.textContent = m.mode === 'dozen'
+      ? `الكرتونة = ${m.count} دستة (${m.cartonTotalPieces} قطعة)`
+      : `الكرتونة = ${m.cartonTotalPieces} قطعة`;
+  }
+
+  const ppcBadge = document.getElementById(`${prefix}PacksPerCartonBadge`);
+  const ppcDisplay = Number.isInteger(m.packsPerCarton) ? m.packsPerCarton : Number(m.packsPerCarton.toFixed(2));
+  if (ppcBadge) {
+    ppcBadge.textContent = `الكرتونة = ${ppcDisplay} ${m.packName} × ${m.packPieces} قطعة`;
+  }
+
+  const extraLbl = document.getElementById(`${prefix}ExtraPacksLabel`);
+  if (extraLbl) extraLbl.textContent = `${m.packName} فرط إضافية:`;
+
+  // Sync active markup chip highlight
+  const panel = document.getElementById(`${prefix}MultiUnitPanel`);
+  if (panel) {
+    panel.querySelectorAll('.mu-chip-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.textContent.trim() === `+${m.markupPct}%`);
+    });
+  }
+
+  const packBuyEl = document.getElementById(`${prefix}PackBuy`);
+  const packSellEl = document.getElementById(`${prefix}PackSell`);
+
+  if (autoFillInputs && !muManualEditFlags[prefix]) {
+    if (packBuyEl) packBuyEl.value = m.suggestedPackBuy > 0 ? m.suggestedPackBuy.toFixed(2) : '';
+    if (packSellEl) packSellEl.value = m.suggestedPackSell > 0 ? m.suggestedPackSell.toFixed(2) : '';
+  }
+
+  const actualPackBuy = parseFloat(packBuyEl?.value) || 0;
+  const actualPackSell = parseFloat(packSellEl?.value) || 0;
+  const packProfit = Number((actualPackSell - actualPackBuy).toFixed(2));
+  const cartonProfit = Number((m.cartonSell - m.cartonBuy).toFixed(2));
+
+  const summaryEl = document.getElementById(`${prefix}MultiUnitSummary`);
+  if (summaryEl) {
+    if (m.cartonBuy <= 0 && m.cartonSell <= 0) {
+      summaryEl.innerHTML = `💡 أدخل <b>سعر شراء/بيع الكرتونة</b> وسعة الـ <b>${m.packName}</b> ليقترح النظام سعر الفرط تلقائياً (+${m.markupPct}%).`;
+    } else {
+      const warnNonInt = !Number.isInteger(m.packsPerCarton)
+        ? `<div style="color:#fbbf24; margin-top:2px;">⚠️ ملاحظة: ${m.cartonTotalPieces} قطعة ÷ ${m.packPieces} قطعة = ${ppcDisplay} ${m.packName} (عدد كسري).</div>`
+        : '';
+      summaryEl.innerHTML =
+        `💡 <b>المقترح للـ ${m.packName} (${m.packPieces} قطعة):</b> شراء <b>${m.suggestedPackBuy.toFixed(2)}</b> ج.م` +
+        (m.packFromWholesale > 0 ? ` • نصيبها من الجملة <b>${m.packFromWholesale.toFixed(2)}</b> ج.م` : '') +
+        ` • بيع فرط (+${m.markupPct}%) = <b style="color:#34d399;">${m.suggestedPackSell.toFixed(2)} ج.م</b>` +
+        `<br>📈 ربح الكرتونة جملة: <b>${cartonProfit >= 0 ? '+' : ''}${cartonProfit.toFixed(2)} ج.م</b> • ربح الـ ${m.packName} فرط: <b style="color:${packProfit >= 0 ? '#6ee7b7' : '#f87171'};">${packProfit >= 0 ? '+' : ''}${packProfit.toFixed(2)} ج.م</b>` +
+        warnNonInt;
+    }
+  }
+
+  updateMultiUnitStockSummary(prefix);
+}
+
+function updateMultiUnitStockSummary(prefix) {
+  const m = computeMultiUnitMetrics(prefix);
+  const cartons = parseFloat(document.getElementById(`${prefix}StockCartons`)?.value) || 0;
+  const extraPacks = parseFloat(document.getElementById(`${prefix}StockExtraPacks`)?.value) || 0;
+  const totalPacks = Number((cartons * m.packsPerCarton + extraPacks).toFixed(2));
+  const totalPcs = Number((totalPacks * m.packPieces).toFixed(2));
+  const badge = document.getElementById(`${prefix}StockSummaryBadge`);
+  if (badge) {
+    badge.textContent = `الإجمالي: ${totalPacks} ${m.packName} (${totalPcs} قطعة)`;
+  }
+  return totalPacks;
+}
+
 function setNewProductType(isService) {
   const hidden = document.getElementById('npIsService');
   if (hidden) hidden.value = isService ? '1' : '0';
@@ -2640,7 +2914,7 @@ function setNewProductType(isService) {
   if (nameInp) {
     nameInp.placeholder = isService
       ? 'مثال: اشتراك برنامج كاشير / تصميم تطبيق / صيانة جهاز'
-      : 'مثال: لابتوب Dell G15';
+      : 'مثال: طقم كاسات تركي / لابتوب Dell G15';
   }
 
   const codeLbl = document.getElementById('npBarcodeLabel');
@@ -2669,7 +2943,10 @@ function setNewProductType(isService) {
     if (hs) hs.checked = false;
     const st = document.getElementById('npSerialTextareaGroup');
     if (st) st.style.display = 'none';
+    const muChk = document.getElementById('npEnableMultiUnit');
+    if (muChk) muChk.checked = false;
   }
+  toggleMultiUnitSection('np');
 }
 
 function setEditProductType(isService) {
@@ -2708,7 +2985,10 @@ function setEditProductType(isService) {
   if (isService) {
     const hs = document.getElementById('epHasSerial');
     if (hs) hs.checked = false;
+    const muChk = document.getElementById('epEnableMultiUnit');
+    if (muChk) muChk.checked = false;
   }
+  toggleMultiUnitSection('ep');
 }
 
 function openNewProductModal() {
@@ -2722,6 +3002,23 @@ function openNewProductModal() {
   document.getElementById('npHasSerial').checked = false;
   document.getElementById('npSerialsText').value = '';
   document.getElementById('npSerialTextareaGroup').style.display = 'none';
+
+  // Reset Multi-Unit defaults
+  muManualEditFlags.np = false;
+  document.getElementById('npEnableMultiUnit').checked = false;
+  document.getElementById('npCartonCount').value = '1';
+  document.getElementById('npCartonMode').value = 'dozen';
+  document.getElementById('npCartonBuy').value = '';
+  document.getElementById('npCartonSell').value = '';
+  document.getElementById('npPackName').value = 'عبوة';
+  document.getElementById('npPackPieces').value = '3';
+  document.getElementById('npMarkupPct').value = '10';
+  document.getElementById('npPackBuy').value = '';
+  document.getElementById('npPackSell').value = '';
+  document.getElementById('npStockCartons').value = '0';
+  document.getElementById('npStockExtraPacks').value = '0';
+  document.getElementById('npMuMinAlert').value = '4';
+
   setNewProductType(false);
   document.getElementById('newProductModal').classList.add('active');
 }
@@ -2750,7 +3047,33 @@ function openEditProductModal(productId) {
   document.getElementById('epMinAlert').value = p.minStockAlert ?? 3;
   document.getElementById('epUnit').value = p.unit || (p.isService ? 'خدمة' : 'قطعة');
   document.getElementById('epHasSerial').checked = Boolean(p.hasSerial);
+
+  // Populate Multi-Unit fields
+  const isMu = Boolean(p.enableMultiUnit && !p.isService);
+  muManualEditFlags.ep = isMu; // Preserve existing saved pack prices until user changes carton/markup or clicks suggest
+  document.getElementById('epEnableMultiUnit').checked = isMu;
+  document.getElementById('epCartonCount').value = p.cartonUnitCount ?? 1;
+  document.getElementById('epCartonMode').value = p.cartonUnitMode === 'piece' ? 'piece' : 'dozen';
+  document.getElementById('epCartonBuy').value = p.cartonBuyPrice ?? 0;
+  document.getElementById('epCartonSell').value = p.cartonSellPrice ?? p.sellPriceWholesale ?? 0;
+  document.getElementById('epPackName').value = p.packName || p.unit || 'عبوة';
+  document.getElementById('epPackPieces').value = p.packPieces ?? 3;
+  document.getElementById('epMarkupPct').value = p.retailMarkupPct ?? 10;
+  document.getElementById('epPackBuy').value = p.buyPrice ?? 0;
+  document.getElementById('epPackSell').value = p.sellPriceRetail ?? 0;
+
+  const ppc = Math.max(0.01, Number(p.packsPerCarton || 4));
+  const curStock = Number(p.stockQuantity || 0);
+  const fullCartons = curStock >= 0 ? Math.floor(curStock / ppc) : 0;
+  const remPacks = curStock >= 0 ? Number((curStock - fullCartons * ppc).toFixed(2)) : curStock;
+  document.getElementById('epStockCartons').value = fullCartons;
+  document.getElementById('epStockExtraPacks').value = remPacks;
+  document.getElementById('epMuMinAlert').value = p.minStockAlert ?? 4;
+
   setEditProductType(Boolean(p.isService));
+  if (isMu) {
+    recalcMultiUnit('ep', false);
+  }
 
   const modal = document.getElementById('editProductModal');
   if (modal) modal.classList.add('active');
@@ -2764,15 +3087,42 @@ function closeEditProductModal() {
 async function submitEditProduct() {
   const id = document.getElementById('epId')?.value;
   const isService = document.getElementById('epIsService')?.value === '1';
+  const enableMultiUnit = !isService && Boolean(document.getElementById('epEnableMultiUnit')?.checked);
   const name = document.getElementById('epName')?.value.trim();
   const barcode = document.getElementById('epBarcode')?.value.trim();
-  const buyPrice = parseFloat(document.getElementById('epBuyPrice')?.value) || 0;
-  const sellPriceRetail = parseFloat(document.getElementById('epSellRetail')?.value) || 0;
-  const sellPriceWholesale = parseFloat(document.getElementById('epSellWholesale')?.value) || sellPriceRetail;
-  const stockQuantity = isService ? 0 : (parseInt(document.getElementById('epStock')?.value, 10) || 0);
-  const minStockAlert = isService ? 0 : (parseInt(document.getElementById('epMinAlert')?.value, 10) || 3);
-  const unit = document.getElementById('epUnit')?.value.trim() || (isService ? 'خدمة' : 'قطعة');
   const hasSerial = isService ? false : (document.getElementById('epHasSerial')?.checked || false);
+
+  let buyPrice = parseFloat(document.getElementById('epBuyPrice')?.value) || 0;
+  let sellPriceRetail = parseFloat(document.getElementById('epSellRetail')?.value) || 0;
+  let sellPriceWholesale = parseFloat(document.getElementById('epSellWholesale')?.value) || sellPriceRetail;
+  let stockQuantity = isService ? 0 : (parseFloat(document.getElementById('epStock')?.value) || 0);
+  let minStockAlert = isService ? 0 : (parseFloat(document.getElementById('epMinAlert')?.value) || 3);
+  let unit = document.getElementById('epUnit')?.value.trim() || (isService ? 'خدمة' : 'قطعة');
+  let multiFields = { enableMultiUnit: false };
+
+  if (enableMultiUnit) {
+    const m = computeMultiUnitMetrics('ep');
+    buyPrice = parseFloat(document.getElementById('epPackBuy')?.value);
+    if (isNaN(buyPrice)) buyPrice = m.suggestedPackBuy;
+    sellPriceRetail = parseFloat(document.getElementById('epPackSell')?.value);
+    if (isNaN(sellPriceRetail) || sellPriceRetail <= 0) sellPriceRetail = m.suggestedPackSell;
+    sellPriceWholesale = m.cartonSell > 0 ? m.cartonSell : Number((sellPriceRetail * m.packsPerCarton).toFixed(2));
+    stockQuantity = updateMultiUnitStockSummary('ep');
+    minStockAlert = parseFloat(document.getElementById('epMuMinAlert')?.value) || 4;
+    unit = m.packName;
+    multiFields = {
+      enableMultiUnit: true,
+      cartonUnitMode: m.mode,
+      cartonUnitCount: m.count,
+      cartonTotalPieces: m.cartonTotalPieces,
+      cartonBuyPrice: m.cartonBuy,
+      cartonSellPrice: sellPriceWholesale,
+      packName: m.packName,
+      packPieces: m.packPieces,
+      packsPerCarton: m.packsPerCarton,
+      retailMarkupPct: m.markupPct,
+    };
+  }
 
   if (!id) return;
   if (!name || !barcode) {
@@ -2800,6 +3150,7 @@ async function submitEditProduct() {
         unit,
         hasSerial,
         isService,
+        ...multiFields,
       }),
     });
     const data = await res.json();
@@ -2932,20 +3283,50 @@ function toggleSerialTextarea() {
 
 async function submitNewProduct() {
   const isService = document.getElementById('npIsService')?.value === '1';
+  const enableMultiUnit = !isService && Boolean(document.getElementById('npEnableMultiUnit')?.checked);
   const name = document.getElementById('npName').value.trim();
   const barcode = document.getElementById('npBarcode').value.trim();
-  const buyPrice = parseFloat(document.getElementById('npBuyPrice').value) || 0;
-  const sellPriceRetail = parseFloat(document.getElementById('npSellRetail').value) || 0;
-  const sellPriceWholesale = parseFloat(document.getElementById('npSellWholesale').value) || sellPriceRetail;
-  const stockQuantity = isService ? 0 : (parseInt(document.getElementById('npInitialStock').value, 10) || 0);
-  const minStockAlert = isService ? 0 : (parseInt(document.getElementById('npMinAlert').value, 10) || 3);
   const hasSerial = isService ? false : document.getElementById('npHasSerial').checked;
+
+  let buyPrice = parseFloat(document.getElementById('npBuyPrice').value) || 0;
+  let sellPriceRetail = parseFloat(document.getElementById('npSellRetail').value) || 0;
+  let sellPriceWholesale = parseFloat(document.getElementById('npSellWholesale').value) || sellPriceRetail;
+  let stockQuantity = isService ? 0 : (parseFloat(document.getElementById('npInitialStock').value) || 0);
+  let minStockAlert = isService ? 0 : (parseFloat(document.getElementById('npMinAlert').value) || 3);
+  let unit = isService ? 'خدمة' : 'قطعة';
+  let multiFields = { enableMultiUnit: false };
+
+  if (enableMultiUnit) {
+    const m = computeMultiUnitMetrics('np');
+    buyPrice = parseFloat(document.getElementById('npPackBuy')?.value);
+    if (isNaN(buyPrice)) buyPrice = m.suggestedPackBuy;
+    sellPriceRetail = parseFloat(document.getElementById('npPackSell')?.value);
+    if (isNaN(sellPriceRetail) || sellPriceRetail <= 0) sellPriceRetail = m.suggestedPackSell;
+    sellPriceWholesale = m.cartonSell > 0 ? m.cartonSell : Number((sellPriceRetail * m.packsPerCarton).toFixed(2));
+    stockQuantity = updateMultiUnitStockSummary('np');
+    minStockAlert = parseFloat(document.getElementById('npMuMinAlert')?.value) || 4;
+    unit = m.packName;
+    multiFields = {
+      enableMultiUnit: true,
+      cartonUnitMode: m.mode,
+      cartonUnitCount: m.count,
+      cartonTotalPieces: m.cartonTotalPieces,
+      cartonBuyPrice: m.cartonBuy,
+      cartonSellPrice: sellPriceWholesale,
+      packName: m.packName,
+      packPieces: m.packPieces,
+      packsPerCarton: m.packsPerCarton,
+      retailMarkupPct: m.markupPct,
+    };
+  }
 
   if (!name || !barcode || sellPriceRetail <= 0) {
     showToast(
       isService
         ? 'برجاء إدخال اسم الخدمة، الكود، وسعر الخدمة بشكل صحيح.'
-        : 'برجاء إدخال اسم المنتج، الباركود، وسعر البيع بشكل صحيح.',
+        : enableMultiUnit
+          ? 'برجاء إدخال اسم المنتج، الباركود، وسعر الكرتونة أو سعر بيع العبوة بشكل صحيح.'
+          : 'برجاء إدخال اسم المنتج، الباركود، وسعر البيع بشكل صحيح.',
       'warning'
     );
     return;
@@ -2971,15 +3352,23 @@ async function submitNewProduct() {
         sellPriceWholesale,
         stockQuantity: isService ? 0 : (hasSerial ? (initialSerials.length > 0 ? initialSerials.length : stockQuantity) : stockQuantity),
         minStockAlert,
-        unit: isService ? 'خدمة' : 'قطعة',
+        unit,
         hasSerial,
         isService,
         initialSerials,
+        ...multiFields,
       }),
     });
     const data = await res.json();
     if (data.success) {
-      showToast(isService ? 'تمت إضافة الخدمة بنجاح! 🛠️' : 'تمت إضافة المنتج بنجاح!', 'success');
+      showToast(
+        isService
+          ? 'تمت إضافة الخدمة بنجاح! 🛠️'
+          : enableMultiUnit
+            ? 'تمت إضافة الصنف بنظام الجملة والفرط بنجاح! 📦🛍️'
+            : 'تمت إضافة المنتج بنجاح!',
+        'success'
+      );
       closeNewProductModal();
       loadInventory();
       loadQuickProducts();
@@ -3972,6 +4361,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
   (items || []).forEach((item, index) => {
     const pName = escapeHtml(item.productName || item.product?.name || 'صنف غير محدد');
     const pBarcode = escapeHtml(item.productBarcode || item.product?.barcode || '');
+    const uLabel = escapeHtml(item.unitLabel || '');
     const sn = escapeHtml(item.serialNumber || '');
     const qty = item.quantity || 1;
     const price = Number(item.unitPrice || 0).toFixed(2);
@@ -3981,7 +4371,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4') {
       <tr>
         <td style="text-align: center; font-weight: 700;">${index + 1}</td>
         <td>
-          <div style="font-weight: 800; font-size: ${format === 'a5' ? '11px' : '12.5px'}; color: #0f172a;">${pName}</div>
+          <div style="font-weight: 800; font-size: ${format === 'a5' ? '11px' : '12.5px'}; color: #0f172a;">${pName}${uLabel ? ` <span style="font-size:10px; font-weight:700; color:#0f766e; background:#ccfbf1; padding:1px 5px; border-radius:3px;">${uLabel}</span>` : ''}</div>
           ${pBarcode ? `<span style="font-size: 10px; color: #64748b; font-family: monospace;">[${pBarcode}]</span>` : ''}
           ${sn ? `<div style="margin-top: 2px;"><span style="background: #e2e8f0; color: #1e293b; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-family: monospace; font-weight: 700;">S/N: ${sn}</span></div>` : ''}
         </td>

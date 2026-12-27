@@ -48,7 +48,7 @@
       <div class="brand">
         <span class="brand-logo">⚡</span>
         <span class="brand-title">QuazLink <span class="badge-retail">ERP OS</span></span>
-        <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 8px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.5</span>
+        <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 8px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.6</span>
       </div>
 
       <!-- Top Auto-Update Indicator / Micro-Pill (Icon and Live Background Progress) -->
@@ -1302,7 +1302,7 @@
               <span style="font-size: 1.4rem;">🔄</span>
               <h3 class="update-card-title">تحديثات برنامج QuazLink POS & ERP</h3>
               <span class="update-version-badge">
-                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.5</span>
+                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.6</span>
               </span>
             </div>
             <p class="update-desc-text">
@@ -1572,12 +1572,23 @@
 
   <!-- 2. New Product / Service Modal -->
   <div class="pos-modal-backdrop" id="newProductModal">
-    <div class="pos-modal" style="width: 580px;">
+    <div class="pos-modal modal-wide">
       <div class="modal-header">
         <h3 id="npModalTitle">+ إضافة منتج / خدمة جديدة</h3>
         <button class="modal-close" onclick="closeNewProductModal()">✕</button>
       </div>
       <div class="modal-body">
+        <datalist id="packNameOptions">
+          <option value="عبوة"></option>
+          <option value="طقم"></option>
+          <option value="قطعة"></option>
+          <option value="علبة"></option>
+          <option value="دستة"></option>
+          <option value="نص دستة"></option>
+          <option value="كيس"></option>
+          <option value="باكو"></option>
+        </datalist>
+
         <input type="hidden" id="npIsService" value="0">
 
         <!-- Product vs Service Type Switcher -->
@@ -1600,7 +1611,7 @@
         <div class="form-grid-2">
           <div class="input-group">
             <label id="npNameLabel">اسم المنتج:*</label>
-            <input type="text" id="npName" placeholder="مثال: لابتوب Dell G15">
+            <input type="text" id="npName" placeholder="مثال: طقم كاسات تركي / لابتوب Dell G15">
           </div>
           <div class="input-group">
             <label id="npBarcodeLabel">الباركود:*</label>
@@ -1608,23 +1619,135 @@
           </div>
         </div>
 
-        <div class="form-grid-3">
+        <!-- Multi-Unit Wholesale (Carton) + Retail (Pack) Toggle -->
+        <label class="multi-unit-toggle-card" id="npMultiUnitCard">
+          <div>
+            <div class="multi-unit-toggle-title">
+              <span>📦🛍️</span>
+              <span>تفعيل البيع جملة (كرتونة مقفولة) + فرط (عبوة / طقم / قطعة)</span>
+            </div>
+            <div class="multi-unit-toggle-sub">احسب سعر العبوة الفرط تلقائياً من الكرتونة مع خصم دقيق للمخزن عند البيع بالكرتونة أو بالعبوة</div>
+          </div>
+          <input type="checkbox" id="npEnableMultiUnit" onchange="toggleMultiUnitSection('np')" style="width:20px; height:20px; accent-color:#38bdf8; cursor:pointer;">
+        </label>
+
+        <!-- Standard Single-Unit Pricing (shown when Multi-Unit is OFF or Service is ON) -->
+        <div class="form-grid-3" id="npStandardPriceRow">
           <div class="input-group">
             <label id="npBuyPriceLabel">سعر الشراء:*</label>
-            <input type="number" id="npBuyPrice" placeholder="0.00">
+            <input type="number" id="npBuyPrice" step="0.01" placeholder="0.00">
           </div>
           <div class="input-group">
             <label id="npSellRetailLabel">سعر القطاعي:*</label>
-            <input type="number" id="npSellRetail" placeholder="0.00">
+            <input type="number" id="npSellRetail" step="0.01" placeholder="0.00">
           </div>
           <div class="input-group">
             <label id="npSellWholesaleLabel">سعر الجملة:</label>
-            <input type="number" id="npSellWholesale" placeholder="0.00">
+            <input type="number" id="npSellWholesale" step="0.01" placeholder="0.00">
+          </div>
+        </div>
+
+        <!-- Multi-Unit Wholesale + Retail Pricing Builder (shown when Multi-Unit is ON) -->
+        <div id="npMultiUnitPanel" style="display: none;">
+          <!-- 1. Wholesale Carton Section -->
+          <div class="mu-section wholesale">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>📦</span><span>الجملة — الكرتونة المقفولة</span></div>
+              <span class="mu-formula-pill" id="npCartonTotalBadge">الكرتونة = 12 قطعة</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="input-group">
+                <label>محتوى الكرتونة:*</label>
+                <div class="mu-inline-pair">
+                  <input type="number" id="npCartonCount" step="0.5" min="0.5" value="1" oninput="recalcMultiUnit('np', true)">
+                  <select id="npCartonMode" onchange="recalcMultiUnit('np', true)">
+                    <option value="dozen">دستة (×12)</option>
+                    <option value="piece">قطعة</option>
+                  </select>
+                </div>
+              </div>
+              <div class="input-group">
+                <label>سعر شراء الكرتونة (EGP):*</label>
+                <input type="number" id="npCartonBuy" step="0.01" placeholder="مثال: 1200" oninput="recalcMultiUnit('np', true)">
+              </div>
+              <div class="input-group">
+                <label>سعر بيع الكرتونة جملة (EGP):*</label>
+                <input type="number" id="npCartonSell" step="0.01" placeholder="مثال: 1500" oninput="recalcMultiUnit('np', true)">
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Retail Pack / Piece Section -->
+          <div class="mu-section retail">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>🛍️</span><span>الفرط — العبوة / الطقم / القطعة</span></div>
+              <span class="mu-formula-pill" id="npPacksPerCartonBadge">الكرتونة = 4 عبوة × 3 قطعة</span>
+            </div>
+            <div class="form-grid-2">
+              <div class="input-group">
+                <label>نوع العبوة (اسم وحدة الفرط):*</label>
+                <input type="text" id="npPackName" list="packNameOptions" value="عبوة" placeholder="عبوة / طقم / قطعة" oninput="recalcMultiUnit('np', false)">
+              </div>
+              <div class="input-group">
+                <label>عدد القطع داخل العبوة الواحدة:*</label>
+                <input type="number" id="npPackPieces" step="0.5" min="0.5" value="3" placeholder="مثال: 3" oninput="recalcMultiUnit('np', true)">
+              </div>
+            </div>
+
+            <div class="mu-markup-row">
+              <div class="mu-markup-chips">
+                <span style="font-size:0.74rem; color:#94a3b8; font-weight:700;">هامش الفرط المقترح:</span>
+                <button type="button" class="mu-chip-btn" onclick="setMarkupPct('np', 5)">+5%</button>
+                <button type="button" class="mu-chip-btn active" onclick="setMarkupPct('np', 10)">+10%</button>
+                <button type="button" class="mu-chip-btn" onclick="setMarkupPct('np', 15)">+15%</button>
+                <button type="button" class="mu-chip-btn" onclick="setMarkupPct('np', 20)">+20%</button>
+                <input type="number" id="npMarkupPct" value="10" min="0" step="1" style="width:58px; padding:3px 6px; font-size:0.75rem; text-align:center;" oninput="recalcMultiUnit('np', true)">
+                <span style="font-size:0.74rem; color:#94a3b8;">%</span>
+              </div>
+              <button type="button" class="mu-suggest-btn" onclick="applySuggestedPackPrices('np')">✨ تطبيق السعر المقترح</button>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="input-group">
+                <label>سعر شراء العبوة (فرط — قابل للتعديل):</label>
+                <input type="number" id="npPackBuy" step="0.01" placeholder="0.00" oninput="onManualPackPriceEdit('np')">
+              </div>
+              <div class="input-group">
+                <label>سعر بيع العبوة (فرط — قابل للتعديل):*</label>
+                <input type="number" id="npPackSell" step="0.01" placeholder="0.00" oninput="onManualPackPriceEdit('np')">
+              </div>
+            </div>
+
+            <div class="mu-live-summary" id="npMultiUnitSummary">
+              💡 أدخل سعر الكرتونة وسعة العبوة ليقترح النظام سعر شراء وبيع الفرط تلقائياً.
+            </div>
+          </div>
+
+          <!-- 3. Stock in Cartons + Extra Packs -->
+          <div class="mu-section stock">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>📊</span><span>رصيد المخزن الأولي</span></div>
+              <span class="mu-formula-pill" id="npStockSummaryBadge">الإجمالي: 0 عبوة</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="input-group">
+                <label>عدد الكراتين المقفولة:</label>
+                <input type="number" id="npStockCartons" step="1" min="0" value="0" oninput="updateMultiUnitStockSummary('np')">
+              </div>
+              <div class="input-group">
+                <label id="npExtraPacksLabel">عبوات فرط إضافية:</label>
+                <input type="number" id="npStockExtraPacks" step="0.5" min="0" value="0" oninput="updateMultiUnitStockSummary('np')">
+              </div>
+              <div class="input-group">
+                <label>حد التنبيه (بالعبوة):</label>
+                <input type="number" id="npMuMinAlert" step="1" min="0" value="4">
+              </div>
+            </div>
           </div>
         </div>
 
         <div id="npStockFieldsGroup">
-          <div class="form-grid-2">
+          <div class="form-grid-2" id="npStandardStockRow">
             <div class="input-group">
               <label>الرصيد الأولي:</label>
               <input type="number" id="npInitialStock" placeholder="0" value="0">
@@ -1635,7 +1758,7 @@
             </div>
           </div>
 
-          <div class="input-group checkbox-row">
+          <div class="input-group checkbox-row" id="npSerialCheckRow">
             <label class="checkbox-label">
               <input type="checkbox" id="npHasSerial" onchange="toggleSerialTextarea()">
               <span><b>جهاز يحمل رقم تسلسلي (Serial / IMEI)</b> — يلزم إدخال سيريال عند البيع</span>
@@ -1657,7 +1780,7 @@
 
   <!-- Edit Product / Service Modal (تعديل كارت الصنف) -->
   <div class="pos-modal-backdrop" id="editProductModal">
-    <div class="pos-modal" style="width: 580px;">
+    <div class="pos-modal modal-wide">
       <div class="modal-header">
         <div style="display:flex; align-items:center; gap:8px;">
           <span style="font-size:1.2rem;">✏️</span>
@@ -1696,7 +1819,20 @@
           </div>
         </div>
 
-        <div class="form-grid-3">
+        <!-- Multi-Unit Wholesale (Carton) + Retail (Pack) Toggle -->
+        <label class="multi-unit-toggle-card" id="epMultiUnitCard">
+          <div>
+            <div class="multi-unit-toggle-title">
+              <span>📦🛍️</span>
+              <span>تفعيل البيع جملة (كرتونة مقفولة) + فرط (عبوة / طقم / قطعة)</span>
+            </div>
+            <div class="multi-unit-toggle-sub">حدّد سعة الكرتونة ونوع العبوة الفرط ليقترح النظام سعر الشراء والبيع تلقائياً</div>
+          </div>
+          <input type="checkbox" id="epEnableMultiUnit" onchange="toggleMultiUnitSection('ep')" style="width:20px; height:20px; accent-color:#38bdf8; cursor:pointer;">
+        </label>
+
+        <!-- Standard Single-Unit Pricing -->
+        <div class="form-grid-3" id="epStandardPriceRow">
           <div class="input-group">
             <label id="epBuyPriceLabel">سعر الشراء (EGP):*</label>
             <input type="number" id="epBuyPrice" step="0.01" placeholder="0.00">
@@ -1711,10 +1847,106 @@
           </div>
         </div>
 
+        <!-- Multi-Unit Wholesale + Retail Pricing Builder -->
+        <div id="epMultiUnitPanel" style="display: none;">
+          <div class="mu-section wholesale">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>📦</span><span>الجملة — الكرتونة المقفولة</span></div>
+              <span class="mu-formula-pill" id="epCartonTotalBadge">الكرتونة = 12 قطعة</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="input-group">
+                <label>محتوى الكرتونة:*</label>
+                <div class="mu-inline-pair">
+                  <input type="number" id="epCartonCount" step="0.5" min="0.5" value="1" oninput="recalcMultiUnit('ep', true)">
+                  <select id="epCartonMode" onchange="recalcMultiUnit('ep', true)">
+                    <option value="dozen">دستة (×12)</option>
+                    <option value="piece">قطعة</option>
+                  </select>
+                </div>
+              </div>
+              <div class="input-group">
+                <label>سعر شراء الكرتونة (EGP):*</label>
+                <input type="number" id="epCartonBuy" step="0.01" placeholder="0.00" oninput="recalcMultiUnit('ep', true)">
+              </div>
+              <div class="input-group">
+                <label>سعر بيع الكرتونة جملة (EGP):*</label>
+                <input type="number" id="epCartonSell" step="0.01" placeholder="0.00" oninput="recalcMultiUnit('ep', true)">
+              </div>
+            </div>
+          </div>
+
+          <div class="mu-section retail">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>🛍️</span><span>الفرط — العبوة / الطقم / القطعة</span></div>
+              <span class="mu-formula-pill" id="epPacksPerCartonBadge">الكرتونة = 4 عبوة × 3 قطعة</span>
+            </div>
+            <div class="form-grid-2">
+              <div class="input-group">
+                <label>نوع العبوة (اسم وحدة الفرط):*</label>
+                <input type="text" id="epPackName" list="packNameOptions" value="عبوة" placeholder="عبوة / طقم / قطعة" oninput="recalcMultiUnit('ep', false)">
+              </div>
+              <div class="input-group">
+                <label>عدد القطع داخل العبوة الواحدة:*</label>
+                <input type="number" id="epPackPieces" step="0.5" min="0.5" value="3" placeholder="مثال: 3" oninput="recalcMultiUnit('ep', true)">
+              </div>
+            </div>
+
+            <div class="mu-markup-row">
+              <div class="mu-markup-chips">
+                <span style="font-size:0.74rem; color:#94a3b8; font-weight:700;">هامش الفرط المقترح:</span>
+                <button type="button" class="mu-chip-btn" onclick="setMarkupPct('ep', 5)">+5%</button>
+                <button type="button" class="mu-chip-btn active" onclick="setMarkupPct('ep', 10)">+10%</button>
+                <button type="button" class="mu-chip-btn" onclick="setMarkupPct('ep', 15)">+15%</button>
+                <button type="button" class="mu-chip-btn" onclick="setMarkupPct('ep', 20)">+20%</button>
+                <input type="number" id="epMarkupPct" value="10" min="0" step="1" style="width:58px; padding:3px 6px; font-size:0.75rem; text-align:center;" oninput="recalcMultiUnit('ep', true)">
+                <span style="font-size:0.74rem; color:#94a3b8;">%</span>
+              </div>
+              <button type="button" class="mu-suggest-btn" onclick="applySuggestedPackPrices('ep')">✨ تطبيق السعر المقترح</button>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="input-group">
+                <label>سعر شراء العبوة (فرط — قابل للتعديل):</label>
+                <input type="number" id="epPackBuy" step="0.01" placeholder="0.00" oninput="onManualPackPriceEdit('ep')">
+              </div>
+              <div class="input-group">
+                <label>سعر بيع العبوة (فرط — قابل للتعديل):*</label>
+                <input type="number" id="epPackSell" step="0.01" placeholder="0.00" oninput="onManualPackPriceEdit('ep')">
+              </div>
+            </div>
+
+            <div class="mu-live-summary" id="epMultiUnitSummary">
+              💡 يمكنك تعديل سعر العبوة يدوياً أو الضغط على "تطبيق السعر المقترح".
+            </div>
+          </div>
+
+          <div class="mu-section stock">
+            <div class="mu-section-header">
+              <div class="mu-section-title"><span>📊</span><span>رصيد المخزن الحالي</span></div>
+              <span class="mu-formula-pill" id="epStockSummaryBadge">الإجمالي: 0 عبوة</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="input-group">
+                <label>عدد الكراتين المقفولة:</label>
+                <input type="number" id="epStockCartons" step="1" value="0" oninput="updateMultiUnitStockSummary('ep')">
+              </div>
+              <div class="input-group">
+                <label id="epExtraPacksLabel">عبوات فرط إضافية:</label>
+                <input type="number" id="epStockExtraPacks" step="0.5" value="0" oninput="updateMultiUnitStockSummary('ep')">
+              </div>
+              <div class="input-group">
+                <label>حد التنبيه (بالعبوة):</label>
+                <input type="number" id="epMuMinAlert" step="1" min="0" value="4">
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="form-grid-3" id="epStockRow">
           <div class="input-group" id="epStockCol">
             <label>رصيد المخزن الحالي:*</label>
-            <input type="number" id="epStock" step="1" placeholder="0">
+            <input type="number" id="epStock" step="0.5" placeholder="0">
           </div>
           <div class="input-group" id="epMinAlertCol">
             <label>حد النقص والتنبيه:*</label>

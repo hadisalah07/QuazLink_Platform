@@ -322,16 +322,51 @@ export class PosDatabase {
       // Schema may already exist
     }
 
-    // Migration: add is_service column to existing products tables (zero data loss)
+    // Migration: add is_service & multi-unit wholesale/retail columns to existing products tables (zero data loss)
     try {
       const cols = this.queryAll<{ name: string }>('PRAGMA table_info(products)');
-      const hasIsService = cols.some((c) => c.name === 'is_service');
-      if (cols.length > 0 && !hasIsService) {
-        this.db.exec('ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0');
-        console.log('✅ [SQLite Migration] Added is_service column to products table.');
+      if (cols.length > 0) {
+        const colNames = new Set(cols.map((c) => c.name));
+        const productMigrations: [string, string][] = [
+          ['is_service', 'INTEGER NOT NULL DEFAULT 0'],
+          ['enable_multi_unit', 'INTEGER NOT NULL DEFAULT 0'],
+          ['carton_unit_mode', "TEXT NOT NULL DEFAULT 'dozen'"],
+          ['carton_unit_count', 'REAL NOT NULL DEFAULT 1.0'],
+          ['carton_total_pieces', 'REAL NOT NULL DEFAULT 12.0'],
+          ['carton_buy_price', 'REAL NOT NULL DEFAULT 0.0'],
+          ['carton_sell_price', 'REAL NOT NULL DEFAULT 0.0'],
+          ['pack_name', "TEXT NOT NULL DEFAULT 'عبوة'"],
+          ['pack_pieces', 'REAL NOT NULL DEFAULT 1.0'],
+          ['packs_per_carton', 'REAL NOT NULL DEFAULT 12.0'],
+          ['retail_markup_pct', 'REAL NOT NULL DEFAULT 10.0'],
+        ];
+        for (const [col, def] of productMigrations) {
+          if (!colNames.has(col)) {
+            this.db.exec(`ALTER TABLE products ADD COLUMN ${col} ${def}`);
+            console.log(`✅ [SQLite Migration] Added ${col} column to products table.`);
+          }
+        }
       }
     } catch (err: any) {
-      console.warn('⚠️ [SQLite Migration] is_service column check skipped:', err?.message || err);
+      console.warn('⚠️ [SQLite Migration] products columns check skipped:', err?.message || err);
+    }
+
+    // Migration: add unit_label & stock_factor to invoice_items (zero data loss)
+    try {
+      const itemCols = this.queryAll<{ name: string }>('PRAGMA table_info(invoice_items)');
+      if (itemCols.length > 0) {
+        const itemColNames = new Set(itemCols.map((c) => c.name));
+        if (!itemColNames.has('unit_label')) {
+          this.db.exec('ALTER TABLE invoice_items ADD COLUMN unit_label TEXT');
+          console.log('✅ [SQLite Migration] Added unit_label column to invoice_items table.');
+        }
+        if (!itemColNames.has('stock_factor')) {
+          this.db.exec('ALTER TABLE invoice_items ADD COLUMN stock_factor REAL NOT NULL DEFAULT 1.0');
+          console.log('✅ [SQLite Migration] Added stock_factor column to invoice_items table.');
+        }
+      }
+    } catch (err: any) {
+      console.warn('⚠️ [SQLite Migration] invoice_items columns check skipped:', err?.message || err);
     }
   }
 

@@ -9,6 +9,8 @@ export interface PurchaseItemInput {
   quantity: number;
   unitPrice: number; // سعر الشراء للوحدة
   serialNumbers?: string[]; // سيريالات في حال كان الصنف به سيريال
+  unitLabel?: string;
+  stockFactor?: number;
 }
 
 export interface CreatePurchaseInvoiceInput {
@@ -76,6 +78,8 @@ export class PurchaseService {
         unitPrice: number;
         totalPrice: number;
         serialNumbers?: string[];
+        unitLabel?: string | null;
+        stockFactor: number;
       }[] = [];
 
       for (const item of input.items) {
@@ -91,6 +95,7 @@ export class PurchaseService {
         const unitPrice = typeof item.unitPrice === 'number' ? item.unitPrice : ((item as any).unitCost ?? 0);
         const totalPrice = item.quantity * unitPrice;
         subtotal += totalPrice;
+        const stockFactor = Math.max(0.01, Number(item.stockFactor ?? 1) || 1);
 
         validatedItems.push({
           product,
@@ -98,6 +103,8 @@ export class PurchaseService {
           unitPrice,
           totalPrice,
           serialNumbers: item.serialNumbers,
+          unitLabel: item.unitLabel || null,
+          stockFactor,
         });
       }
 
@@ -131,16 +138,24 @@ export class PurchaseService {
       for (const item of validatedItems) {
         const itemId = this.db.generateId();
         this.db.run(
-          `INSERT INTO invoice_items (id, invoice_id, product_id, quantity, unit_price, total_price)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [itemId, invoiceId, item.product.id, item.quantity, item.unitPrice, item.totalPrice]
+          `INSERT INTO invoice_items (id, invoice_id, product_id, quantity, unit_price, total_price, unit_label, stock_factor)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [itemId, invoiceId, item.product.id, item.quantity, item.unitPrice, item.totalPrice, item.unitLabel || null, item.stockFactor]
         );
 
-        // تحديث سعر الشراء للصنف إذا تغير
-        this.db.run('UPDATE products SET buy_price = ?, updated_at = datetime(\'now\') WHERE id = ?', [
-          item.unitPrice,
-          item.product.id,
-        ]);
+        // تحديث سعر الشراء للصنف إذا تغير (مع مراعاة الكرتونة مقابل العبوة الفرط)
+        if (item.product.enableMultiUnit && item.stockFactor > 1) {
+          const perPackBuy = Number((item.unitPrice / item.stockFactor).toFixed(2));
+          this.db.run(
+            "UPDATE products SET carton_buy_price = ?, buy_price = ?, updated_at = datetime('now') WHERE id = ?",
+            [item.unitPrice, perPackBuy, item.product.id]
+          );
+        } else {
+          this.db.run("UPDATE products SET buy_price = ?, updated_at = datetime('now') WHERE id = ?", [
+            item.unitPrice,
+            item.product.id,
+          ]);
+        }
 
         // إضافة السيريالات الواردة
         if (item.product.hasSerial && item.serialNumbers) {
@@ -154,8 +169,9 @@ export class PurchaseService {
           }
         }
 
-        // زيادة رصيد المخزن
-        this.productService.updateStockQuantity(item.product.id, item.quantity);
+        // زيادة رصيد المخزن بالوحدة الأساسية
+        const purStockDelta = Number((item.quantity * item.stockFactor).toFixed(4));
+        this.productService.updateStockQuantity(item.product.id, purStockDelta);
         const updatedProduct = this.productService.getProductById(item.product.id)!;
 
         // تسجيل حركة المخزون كـ Append-Only Ledger
@@ -163,7 +179,7 @@ export class PurchaseService {
         this.db.run(
           `INSERT INTO stock_movements (id, product_id, type, quantity, balance_after, reference_id)
            VALUES (?, ?, 'purchase', ?, ?, ?)`,
-          [movementId, item.product.id, item.quantity, updatedProduct.stockQuantity, invoiceId]
+          [movementId, item.product.id, purStockDelta, updatedProduct.stockQuantity, invoiceId]
         );
       }
 

@@ -15,6 +15,16 @@ export interface CreateProductInput {
   imageUrl?: string;
   hasSerial?: boolean;
   isService?: boolean;
+  enableMultiUnit?: boolean;
+  cartonUnitMode?: 'dozen' | 'piece';
+  cartonUnitCount?: number;
+  cartonTotalPieces?: number;
+  cartonBuyPrice?: number;
+  cartonSellPrice?: number;
+  packName?: string;
+  packPieces?: number;
+  packsPerCarton?: number;
+  retailMarkupPct?: number;
 }
 
 export class ProductService {
@@ -28,16 +38,39 @@ export class ProductService {
     const id = this.db.generateId();
     const isServiceInt = input.isService ? 1 : 0;
     const hasSerialInt = isServiceInt ? 0 : (input.hasSerial ? 1 : 0);
+    const enableMultiUnitInt = isServiceInt ? 0 : (input.enableMultiUnit ? 1 : 0);
     const stock = isServiceInt ? 0 : (input.stockQuantity ?? 0);
     const minAlert = isServiceInt ? 0 : (input.minStockAlert ?? 3);
-    const unit = input.unit || (isServiceInt ? 'خدمة' : 'قطعة');
+
+    const cartonUnitMode = input.cartonUnitMode === 'piece' ? 'piece' : 'dozen';
+    const cartonUnitCount = Math.max(0.01, Number(input.cartonUnitCount ?? 1) || 1);
+    const cartonTotalPieces = Math.max(
+      1,
+      Number(input.cartonTotalPieces ?? (cartonUnitMode === 'dozen' ? cartonUnitCount * 12 : cartonUnitCount)) || 12
+    );
+    const packName = (input.packName || input.unit || 'عبوة').trim() || 'عبوة';
+    const packPieces = Math.max(0.01, Number(input.packPieces ?? 1) || 1);
+    const packsPerCarton = Math.max(
+      0.01,
+      Number(input.packsPerCarton ?? Number((cartonTotalPieces / packPieces).toFixed(4))) || 1
+    );
+    const cartonBuyPrice = Math.max(0, Number(input.cartonBuyPrice ?? 0) || 0);
+    const cartonSellPrice = Math.max(0, Number(input.cartonSellPrice ?? input.sellPriceWholesale ?? 0) || 0);
+    const retailMarkupPct = Math.max(0, Number(input.retailMarkupPct ?? 10) || 0);
+
+    const unit = isServiceInt ? 'خدمة' : (enableMultiUnitInt ? packName : (input.unit || 'قطعة'));
+    const sellPriceWholesale = enableMultiUnitInt
+      ? (cartonSellPrice > 0 ? cartonSellPrice : (input.sellPriceWholesale ?? null))
+      : (input.sellPriceWholesale ?? null);
 
     this.db.run(
       `INSERT INTO products (
         id, barcode, sku, name, category_id, buy_price,
         sell_price_retail, sell_price_wholesale, stock_quantity,
-        min_stock_alert, unit, image_url, has_serial, is_service
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        min_stock_alert, unit, image_url, has_serial, is_service,
+        enable_multi_unit, carton_unit_mode, carton_unit_count, carton_total_pieces,
+        carton_buy_price, carton_sell_price, pack_name, pack_pieces, packs_per_carton, retail_markup_pct
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.barcode || null,
@@ -46,13 +79,23 @@ export class ProductService {
         input.categoryId || null,
         input.buyPrice ?? 0.0,
         input.sellPriceRetail,
-        input.sellPriceWholesale || null,
+        sellPriceWholesale,
         stock,
         minAlert,
         unit,
         input.imageUrl || null,
         hasSerialInt,
         isServiceInt,
+        enableMultiUnitInt,
+        cartonUnitMode,
+        cartonUnitCount,
+        cartonTotalPieces,
+        cartonBuyPrice,
+        cartonSellPrice,
+        packName,
+        packPieces,
+        packsPerCarton,
+        retailMarkupPct,
       ]
     );
 
@@ -70,12 +113,37 @@ export class ProductService {
       : input.hasSerial !== undefined
         ? (input.hasSerial ? 1 : 0)
         : null;
+    const enableMultiUnitInt = effectiveIsService
+      ? 0
+      : input.enableMultiUnit !== undefined
+        ? (input.enableMultiUnit ? 1 : 0)
+        : null;
     const newStock = effectiveIsService
       ? 0
       : input.stockQuantity !== undefined
         ? input.stockQuantity
         : null;
     const newMinAlert = effectiveIsService ? 0 : (input.minStockAlert ?? null);
+
+    const effectiveMulti = effectiveIsService
+      ? false
+      : (input.enableMultiUnit !== undefined ? Boolean(input.enableMultiUnit) : Boolean(existing.enableMultiUnit));
+    const cartonUnitMode = input.cartonUnitMode ?? null;
+    const cartonUnitCount = input.cartonUnitCount !== undefined ? Math.max(0.01, Number(input.cartonUnitCount) || 1) : null;
+    const cartonTotalPieces = input.cartonTotalPieces !== undefined ? Math.max(1, Number(input.cartonTotalPieces) || 12) : null;
+    const cartonBuyPrice = input.cartonBuyPrice !== undefined ? Math.max(0, Number(input.cartonBuyPrice) || 0) : null;
+    const cartonSellPrice = input.cartonSellPrice !== undefined ? Math.max(0, Number(input.cartonSellPrice) || 0) : null;
+    const packName = input.packName !== undefined ? (input.packName.trim() || 'عبوة') : null;
+    const packPieces = input.packPieces !== undefined ? Math.max(0.01, Number(input.packPieces) || 1) : null;
+    const packsPerCarton = input.packsPerCarton !== undefined ? Math.max(0.01, Number(input.packsPerCarton) || 1) : null;
+    const retailMarkupPct = input.retailMarkupPct !== undefined ? Math.max(0, Number(input.retailMarkupPct) || 0) : null;
+
+    const syncedWholesale = effectiveMulti && cartonSellPrice !== null && cartonSellPrice > 0
+      ? cartonSellPrice
+      : (input.sellPriceWholesale ?? null);
+    const syncedUnit = effectiveIsService
+      ? 'خدمة'
+      : (effectiveMulti && packName ? packName : (input.unit ?? null));
 
     this.db.run(
       `UPDATE products SET
@@ -90,6 +158,16 @@ export class ProductService {
         unit = COALESCE(?, unit),
         has_serial = COALESCE(?, has_serial),
         is_service = COALESCE(?, is_service),
+        enable_multi_unit = COALESCE(?, enable_multi_unit),
+        carton_unit_mode = COALESCE(?, carton_unit_mode),
+        carton_unit_count = COALESCE(?, carton_unit_count),
+        carton_total_pieces = COALESCE(?, carton_total_pieces),
+        carton_buy_price = COALESCE(?, carton_buy_price),
+        carton_sell_price = COALESCE(?, carton_sell_price),
+        pack_name = COALESCE(?, pack_name),
+        pack_pieces = COALESCE(?, pack_pieces),
+        packs_per_carton = COALESCE(?, packs_per_carton),
+        retail_markup_pct = COALESCE(?, retail_markup_pct),
         updated_at = datetime('now')
       WHERE id = ?`,
       [
@@ -98,12 +176,22 @@ export class ProductService {
         input.sku ?? null,
         input.buyPrice ?? null,
         input.sellPriceRetail ?? null,
-        input.sellPriceWholesale ?? null,
+        syncedWholesale,
         newStock,
         newMinAlert,
-        input.unit ?? null,
+        syncedUnit,
         hasSerialInt,
         isServiceInt,
+        enableMultiUnitInt,
+        cartonUnitMode,
+        cartonUnitCount,
+        cartonTotalPieces,
+        cartonBuyPrice,
+        cartonSellPrice,
+        packName,
+        packPieces,
+        packsPerCarton,
+        retailMarkupPct,
         id,
       ]
     );
@@ -283,6 +371,16 @@ export class ProductService {
       imageUrl: r.image_url,
       hasSerial: Boolean(r.has_serial),
       isService: Boolean(r.is_service),
+      enableMultiUnit: Boolean(r.enable_multi_unit),
+      cartonUnitMode: (r.carton_unit_mode === 'piece' ? 'piece' : 'dozen'),
+      cartonUnitCount: Number(r.carton_unit_count ?? 1),
+      cartonTotalPieces: Number(r.carton_total_pieces ?? 12),
+      cartonBuyPrice: Number(r.carton_buy_price ?? 0),
+      cartonSellPrice: Number(r.carton_sell_price ?? r.sell_price_wholesale ?? 0),
+      packName: r.pack_name || r.unit || 'عبوة',
+      packPieces: Number(r.pack_pieces ?? 1),
+      packsPerCarton: Number(r.packs_per_carton ?? 12),
+      retailMarkupPct: Number(r.retail_markup_pct ?? 10),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
