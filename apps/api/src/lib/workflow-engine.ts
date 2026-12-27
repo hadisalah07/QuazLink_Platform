@@ -280,6 +280,123 @@ function getCairoNowParts(date = new Date()) {
   return { ymd, hour, minute, minutesOfDay: hour * 60 + minute };
 }
 
+function addDaysToYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map((n) => parseInt(n, 10));
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + days));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+function formatMinutesHHMM(totalMin: number): string {
+  const clamped = ((totalMin % 1440) + 1440) % 1440;
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function parseRandomTimeWindow(raw?: string): {
+  startMin: number;
+  endMin: number;
+  startStr: string;
+  endStr: string;
+} {
+  const m = String(raw || '').match(/^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
+  if (!m) {
+    return { startMin: 10 * 60, endMin: 22 * 60, startStr: '10:00', endStr: '22:00' };
+  }
+  const sH = Math.min(23, Math.max(0, parseInt(m[1], 10)));
+  const sM = Math.min(59, Math.max(0, parseInt(m[2], 10)));
+  const eH = Math.min(23, Math.max(0, parseInt(m[3], 10)));
+  const eM = Math.min(59, Math.max(0, parseInt(m[4], 10)));
+  let startMin = sH * 60 + sM;
+  let endMin = eH * 60 + eM;
+  if (endMin < startMin) {
+    // Swap if user entered end before start so window stays valid within the day
+    const tmp = startMin;
+    startMin = endMin;
+    endMin = tmp;
+  }
+  return {
+    startMin,
+    endMin,
+    startStr: formatMinutesHHMM(startMin),
+    endStr: formatMinutesHHMM(endMin),
+  };
+}
+
+/**
+ * Deterministic-per-day randomized minute within [startMin, endMin].
+ * Produces a fresh unpredictable time every Cairo calendar day while staying
+ * stable across API restarts and matching the UI countdown to the exact minute.
+ */
+export function computeDailyRandomSlot(
+  workflowId: string,
+  cairoYmd: string,
+  scheduleTime: string
+): { minutesOfDay: number; timeStr: string; windowStart: string; windowEnd: string } {
+  const win = parseRandomTimeWindow(scheduleTime);
+  const span = Math.max(1, win.endMin - win.startMin + 1);
+  const hash = crypto
+    .createHash('sha256')
+    .update(`ql-rand-daily:${workflowId}:${cairoYmd}:${win.startStr}-${win.endStr}`)
+    .digest();
+  const offset = hash.readUInt32BE(0) % span;
+  const minutesOfDay = win.startMin + offset;
+  return {
+    minutesOfDay,
+    timeStr: formatMinutesHHMM(minutesOfDay),
+    windowStart: win.startStr,
+    windowEnd: win.endStr,
+  };
+}
+
+export function getNextRandomDailySchedule(
+  wf: { id: string; scheduleTime: string; lastScheduledRunAt?: Date | null },
+  now = new Date()
+) {
+  const cairoNow = getCairoNowParts(now);
+  const todaySlot = computeDailyRandomSlot(wf.id, cairoNow.ymd, wf.scheduleTime);
+  const lastSched = wf.lastScheduledRunAt ? getCairoNowParts(new Date(wf.lastScheduledRunAt)) : null;
+  const alreadyRanToday = lastSched !== null && lastSched.ymd === cairoNow.ymd;
+  const diff = cairoNow.minutesOfDay - todaySlot.minutesOfDay;
+
+  if (!alreadyRanToday && diff >= 0 && diff <= 5) {
+    return {
+      targetYmd: cairoNow.ymd,
+      targetMinutes: todaySlot.minutesOfDay,
+      targetTime: todaySlot.timeStr,
+      isToday: true,
+      isDueNow: true,
+      windowStart: todaySlot.windowStart,
+      windowEnd: todaySlot.windowEnd,
+    };
+  }
+
+  if (!alreadyRanToday && cairoNow.minutesOfDay < todaySlot.minutesOfDay) {
+    return {
+      targetYmd: cairoNow.ymd,
+      targetMinutes: todaySlot.minutesOfDay,
+      targetTime: todaySlot.timeStr,
+      isToday: true,
+      isDueNow: false,
+      windowStart: todaySlot.windowStart,
+      windowEnd: todaySlot.windowEnd,
+    };
+  }
+
+  const tomorrowYmd = addDaysToYmd(cairoNow.ymd, 1);
+  const tomorrowSlot = computeDailyRandomSlot(wf.id, tomorrowYmd, wf.scheduleTime);
+  return {
+    targetYmd: tomorrowYmd,
+    targetMinutes: tomorrowSlot.minutesOfDay,
+    targetTime: tomorrowSlot.timeStr,
+    isToday: false,
+    isDueNow: false,
+    windowStart: tomorrowSlot.windowStart,
+    windowEnd: tomorrowSlot.windowEnd,
+  };
+}
+
 function getDefaultTargetUrl(platform: string, destinations: any): string {
   if (Array.isArray(destinations) && destinations.length > 0 && destinations[0]?.url) {
     return String(destinations[0].url);
@@ -568,7 +685,7 @@ export function startWorkflowScheduler() {
   setInterval(async () => {
     try {
       const activeWorkflows = await prisma.workflow.findMany({
-        where: { active: true, scheduleType: { in: ['daily', 'interval'] } },
+        where: { active: true, scheduleType: { in: ['daily', 'random_daily', 'interval'] } },
       });
 
       const now = new Date();
@@ -593,6 +710,11 @@ export function startWorkflowScheduler() {
             if (!alreadyRanThisSlotToday) {
               shouldRun = true;
             }
+          }
+        } else if (wf.scheduleType === 'random_daily') {
+          const sched = getNextRandomDailySchedule(wf, now);
+          if (sched.isDueNow) {
+            shouldRun = true;
           }
         } else if (wf.scheduleType === 'interval') {
           const intervalMs = Math.max(15, wf.intervalMinutes || 60) * 60_000;

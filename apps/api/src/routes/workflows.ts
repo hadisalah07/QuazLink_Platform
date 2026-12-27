@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import {
   executeWorkflow,
+  getNextRandomDailySchedule,
   isWorkflowRunning,
   pickNextUnpublishedProduct,
   syncWorkflowNewArrivals,
@@ -129,9 +130,14 @@ router.get('/', async (req: Request, res: Response) => {
         }
 
         const { knownProductKeys: _omitKnown, ...safeWf } = wf as any;
+        const resolvedSchedule =
+          wf.scheduleType === 'random_daily'
+            ? getNextRandomDailySchedule(wf)
+            : null;
         return {
           ...safeWf,
           isRunning: isWorkflowRunning(wf.id),
+          resolvedSchedule,
           lastProductSnapshot: lastSnapshot || null,
           nextProduct,
           publishedCountInCycle: publishedCount,
@@ -200,8 +206,17 @@ router.post('/', async (req: Request, res: Response) => {
         presetKey: presetKey || 'fb_ig_feed',
         copyOptions: copyOptions || {},
         selectionMode: selectionMode === 'random' ? 'random' : 'rotate',
-        scheduleType: ['daily', 'interval', 'manual'].includes(scheduleType) ? scheduleType : 'daily',
-        scheduleTime: /^\d{2}:\d{2}$/.test(String(scheduleTime || '')) ? String(scheduleTime) : '12:00',
+        scheduleType: ['daily', 'random_daily', 'interval', 'manual'].includes(scheduleType)
+          ? scheduleType
+          : 'daily',
+        scheduleTime:
+          scheduleType === 'random_daily'
+            ? /^\d{2}:\d{2}-\d{2}:\d{2}$/.test(String(scheduleTime || ''))
+              ? String(scheduleTime)
+              : '10:00-22:00'
+            : /^\d{2}:\d{2}$/.test(String(scheduleTime || ''))
+              ? String(scheduleTime)
+              : '12:00',
         intervalMinutes: Math.max(15, parseInt(String(intervalMinutes || 1440), 10) || 1440),
         active: active !== false,
       },
@@ -252,11 +267,26 @@ router.patch('/:id', async (req: Request, res: Response) => {
     }
     if (req.body.copyOptions !== undefined) data.copyOptions = req.body.copyOptions;
     if (req.body.selectionMode !== undefined) data.selectionMode = req.body.selectionMode === 'random' ? 'random' : 'rotate';
-    if (req.body.scheduleType !== undefined && ['daily', 'interval', 'manual'].includes(req.body.scheduleType)) {
+    if (
+      req.body.scheduleType !== undefined &&
+      ['daily', 'random_daily', 'interval', 'manual'].includes(req.body.scheduleType)
+    ) {
       data.scheduleType = req.body.scheduleType;
     }
-    if (req.body.scheduleTime !== undefined && /^\d{2}:\d{2}$/.test(String(req.body.scheduleTime))) {
-      data.scheduleTime = String(req.body.scheduleTime);
+    const effectiveScheduleType = data.scheduleType || existing.scheduleType;
+    if (req.body.scheduleTime !== undefined) {
+      const rawTime = String(req.body.scheduleTime);
+      if (effectiveScheduleType === 'random_daily') {
+        if (/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(rawTime)) {
+          data.scheduleTime = rawTime;
+        }
+      } else if (/^\d{2}:\d{2}$/.test(rawTime)) {
+        data.scheduleTime = rawTime;
+      }
+    } else if (data.scheduleType === 'random_daily' && !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(existing.scheduleTime || '')) {
+      data.scheduleTime = '10:00-22:00';
+    } else if (data.scheduleType === 'daily' && !/^\d{2}:\d{2}$/.test(existing.scheduleTime || '')) {
+      data.scheduleTime = '12:00';
     }
     if (req.body.intervalMinutes !== undefined) {
       data.intervalMinutes = Math.max(15, parseInt(String(req.body.intervalMinutes), 10) || 1440);

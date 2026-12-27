@@ -126,8 +126,12 @@ export default function WorkflowsPage() {
   const [formTargetDestinations, setFormTargetDestinations] = React.useState<Record<string, string>>({});
   const [formPresetKey, setFormPresetKey] = React.useState("fb_ig_feed");
   const [formSelectionMode, setFormSelectionMode] = React.useState<"rotate" | "random">("rotate");
-  const [formScheduleType, setFormScheduleType] = React.useState<"daily" | "interval" | "manual">("daily");
+  const [formScheduleType, setFormScheduleType] = React.useState<
+    "daily" | "random_daily" | "interval" | "manual"
+  >("daily");
   const [formScheduleTime, setFormScheduleTime] = React.useState("12:00");
+  const [formRandomStart, setFormRandomStart] = React.useState("10:00");
+  const [formRandomEnd, setFormRandomEnd] = React.useState("22:00");
   const [timeFormat, setTimeFormat] = React.useState<"12h" | "24h">("12h");
   const [formIntervalHours, setFormIntervalHours] = React.useState(6);
 
@@ -270,6 +274,22 @@ export default function WorkflowsPage() {
           const remaining = lastSec > 0 ? lastSec + intervalSec - Math.floor(now / 1000) : 0;
           return remaining <= 90;
         }
+        if (wf.scheduleType === "random_daily") {
+          const sched = wf.resolvedSchedule;
+          if (!sched) return false;
+          if (sched.isDueNow) return true;
+          if (!sched.isToday) return false;
+          const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Africa/Cairo",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }).formatToParts(new Date(now));
+          const get = (t: string) => parts.find((p) => p.type === t)?.value || "00";
+          const minNow = (parseInt(get("hour"), 10) % 24) * 60 + parseInt(get("minute"), 10);
+          const diff = minNow - sched.targetMinutes;
+          return diff >= -2 && diff <= 6;
+        }
         const parts = new Intl.DateTimeFormat("en-GB", {
           timeZone: "Africa/Cairo",
           year: "numeric",
@@ -336,7 +356,7 @@ export default function WorkflowsPage() {
   const openCreateModal = (template?: {
     name: string;
     desc: string;
-    scheduleType: "daily" | "interval" | "manual";
+    scheduleType: "daily" | "random_daily" | "interval" | "manual";
     scheduleTime?: string;
     intervalHours?: number;
     presetKey?: string;
@@ -358,6 +378,8 @@ export default function WorkflowsPage() {
     setFormSelectionMode("rotate");
     setFormScheduleType(template?.scheduleType || "daily");
     setFormScheduleTime(template?.scheduleTime || "12:00");
+    setFormRandomStart("10:00");
+    setFormRandomEnd("22:00");
     setFormIntervalHours(template?.intervalHours || 6);
     setFormCopyOptions(DEFAULT_COPY_OPTIONS);
     setModalOpen(true);
@@ -373,9 +395,22 @@ export default function WorkflowsPage() {
     setFormPresetKey(wf.presetKey || "fb_ig_feed");
     setFormSelectionMode(wf.selectionMode === "random" ? "random" : "rotate");
     setFormScheduleType(
-      wf.scheduleType === "interval" || wf.scheduleType === "manual" ? wf.scheduleType : "daily"
+      wf.scheduleType === "random_daily" ||
+        wf.scheduleType === "interval" ||
+        wf.scheduleType === "manual"
+        ? wf.scheduleType
+        : "daily"
     );
-    setFormScheduleTime(wf.scheduleTime || "12:00");
+    if (wf.scheduleType === "random_daily" && /^\d{2}:\d{2}-\d{2}:\d{2}$/.test(wf.scheduleTime || "")) {
+      const [s, e] = wf.scheduleTime.split("-");
+      setFormRandomStart(s);
+      setFormRandomEnd(e);
+      setFormScheduleTime("12:00");
+    } else {
+      setFormScheduleTime(/^\d{2}:\d{2}$/.test(wf.scheduleTime || "") ? wf.scheduleTime : "12:00");
+      setFormRandomStart("10:00");
+      setFormRandomEnd("22:00");
+    }
     setFormIntervalHours(Math.max(1, Math.round((wf.intervalMinutes || 360) / 60)));
     setFormCopyOptions({ ...DEFAULT_COPY_OPTIONS, ...(wf.copyOptions || {}) });
     setModalOpen(true);
@@ -407,7 +442,10 @@ export default function WorkflowsPage() {
         presetKey: formPresetKey,
         selectionMode: formSelectionMode,
         scheduleType: formScheduleType,
-        scheduleTime: formScheduleTime,
+        scheduleTime:
+          formScheduleType === "random_daily"
+            ? `${formRandomStart}-${formRandomEnd}`
+            : formScheduleTime,
         intervalMinutes: Math.max(15, formIntervalHours * 60),
         copyOptions: formCopyOptions,
       };
@@ -545,6 +583,25 @@ export default function WorkflowsPage() {
       const hrs = Math.round((wf.intervalMinutes || 60) / 60);
       return isAr ? `كل ${hrs} ساعة تلقائياً` : `Every ${hrs} hour(s)`;
     }
+    if (wf.scheduleType === "random_daily") {
+      const parts = (wf.scheduleTime || "10:00-22:00").split("-");
+      const winStart = formatTimeForDisplay(parts[0] || "10:00");
+      const winEnd = formatTimeForDisplay(parts[1] || "22:00");
+      const targetStr = wf.resolvedSchedule?.targetTime
+        ? formatTimeForDisplay(wf.resolvedSchedule.targetTime)
+        : null;
+      const dayLabel = wf.resolvedSchedule?.isToday
+        ? isAr ? "اليوم" : "Today"
+        : isAr ? "غداً" : "Tomorrow";
+      if (targetStr) {
+        return isAr
+          ? `🎲 عشوائي (${winStart}–${winEnd}) • ${dayLabel} ${targetStr}`
+          : `🎲 Random (${winStart}–${winEnd}) • ${dayLabel} ${targetStr}`;
+      }
+      return isAr
+        ? `🎲 عشوائي يومياً (${winStart}–${winEnd})`
+        : `🎲 Random daily (${winStart}–${winEnd})`;
+    }
     const displayTime = formatTimeForDisplay(wf.scheduleTime);
     return isAr ? `يومياً الساعة ${displayTime} (بتوقيت القاهرة)` : `Daily at ${displayTime} (Cairo)`;
   };
@@ -578,6 +635,28 @@ export default function WorkflowsPage() {
       const lastSec = wf.lastRunAt ? Math.floor(new Date(wf.lastRunAt).getTime() / 1000) : 0;
       const nowSec = Math.floor(nowMs / 1000);
       remainingSec = lastSec > 0 ? Math.max(0, lastSec + intervalSec - nowSec) : 0;
+    } else if (wf.scheduleType === "random_daily") {
+      const sched = wf.resolvedSchedule;
+      if (!sched) {
+        return {
+          text: isAr ? "🎲 وقت عشوائي يومي" : "🎲 Daily random time",
+          isDueSoon: false,
+        };
+      }
+      const cairo = getCairoClockParts(nowMs);
+      const diffMin = cairo.minutesOfDay - sched.targetMinutes;
+      if (sched.isToday && (sched.isDueNow || (diffMin >= 0 && diffMin <= 5))) {
+        return {
+          text: isAr ? "⚡ جاري التنفيذ خلال لحظات..." : "⚡ Firing within 60s...",
+          isDueSoon: true,
+        };
+      }
+      if (sched.isToday && cairo.minutesOfDay < sched.targetMinutes) {
+        remainingSec = (sched.targetMinutes - cairo.minutesOfDay) * 60 - cairo.second;
+      } else {
+        remainingSec = (24 * 60 - cairo.minutesOfDay + sched.targetMinutes) * 60 - cairo.second;
+      }
+      remainingSec = Math.max(0, remainingSec);
     } else {
       const cairo = getCairoClockParts(nowMs);
       const [hhStr, mmStr] = String(wf.scheduleTime || "12:00").split(":");
@@ -1283,10 +1362,133 @@ export default function WorkflowsPage() {
                       className="w-full px-3 py-2 rounded-lg bg-black/50 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
                     >
                       <option value="daily" className="bg-[#090d16]">{isAr ? "يومياً في ساعة محددة" : "Daily at time"}</option>
+                      <option value="random_daily" className="bg-[#090d16]">{isAr ? "🎲 يومياً في وقت عشوائي" : "🎲 Daily Random Time"}</option>
                       <option value="interval" className="bg-[#090d16]">{isAr ? "كل عدد ساعات" : "Every X hours"}</option>
                       <option value="manual" className="bg-[#090d16]">{isAr ? "يدوي (Run Now فقط)" : "Manual only"}</option>
                     </select>
                   </div>
+
+                  {formScheduleType === "random_daily" && (() => {
+                    const renderCompactPicker = (
+                      val: string,
+                      onChange: (next: string) => void,
+                      ariaPrefix: string
+                    ) => {
+                      const [hRaw, mRaw] = String(val || "10:00").split(":");
+                      const h24 = Math.min(23, Math.max(0, parseInt(hRaw, 10) || 0));
+                      const min = Math.min(59, Math.max(0, parseInt(mRaw, 10) || 0));
+                      const pad = (n: number) => String(n).padStart(2, "0");
+                      const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
+                      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+
+                      const set24 = (nh: number, nm: number) => onChange(`${pad(nh)}:${pad(nm)}`);
+                      const set12 = (nh12: number, np: "AM" | "PM") => {
+                        const base = nh12 % 12;
+                        set24(np === "PM" ? base + 12 : base, min);
+                      };
+
+                      return (
+                        <div
+                          dir="ltr"
+                          className="flex-1 px-2 py-1.5 rounded-lg bg-black/50 border border-white/10 focus-within:border-cyan-400 text-xs text-white flex items-center justify-center gap-0.5"
+                        >
+                          {timeFormat === "24h" ? (
+                            <select
+                              aria-label={`${ariaPrefix} Hour (24h)`}
+                              value={h24}
+                              onChange={(e) => set24(parseInt(e.target.value, 10) || 0, min)}
+                              className="bg-transparent text-white font-mono text-[11px] focus:outline-none cursor-pointer"
+                            >
+                              {Array.from({ length: 24 }, (_, i) => (
+                                <option key={i} value={i} className="bg-[#090d16]">
+                                  {pad(i)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <select
+                              aria-label={`${ariaPrefix} Hour (12h)`}
+                              value={h12}
+                              onChange={(e) => set12(parseInt(e.target.value, 10) || 12, period)}
+                              className="bg-transparent text-white font-mono text-[11px] focus:outline-none cursor-pointer"
+                            >
+                              {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                                <option key={h} value={h} className="bg-[#090d16]">
+                                  {pad(h)}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <span className="text-gray-400 font-mono">:</span>
+                          <select
+                            aria-label={`${ariaPrefix} Minute`}
+                            value={min}
+                            onChange={(e) => set24(h24, parseInt(e.target.value, 10) || 0)}
+                            className="bg-transparent text-white font-mono text-[11px] focus:outline-none cursor-pointer"
+                          >
+                            {Array.from({ length: 60 }, (_, i) => (
+                              <option key={i} value={i} className="bg-[#090d16]">
+                                {pad(i)}
+                              </option>
+                            ))}
+                          </select>
+                          {timeFormat === "12h" && (
+                            <button
+                              type="button"
+                              onClick={() => set12(h12, period === "AM" ? "PM" : "AM")}
+                              className="ml-0.5 px-1 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-[9px] font-bold cursor-pointer"
+                            >
+                              {period}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <div className="space-y-1 sm:col-span-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-gray-300">
+                            {isAr ? "نطاق الوقت العشوائي (من — إلى)" : "Random Window (Cairo)"}
+                          </label>
+                          <div className="inline-flex items-center rounded-md bg-black/60 border border-white/10 p-0.5 text-[10px] font-bold">
+                            <button
+                              type="button"
+                              onClick={() => updateTimeFormat("12h")}
+                              className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer leading-none ${
+                                timeFormat === "12h"
+                                  ? "bg-cyan-500/25 text-cyan-300"
+                                  : "text-gray-500 hover:text-gray-300"
+                              }`}
+                            >
+                              12h
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateTimeFormat("24h")}
+                              className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer leading-none ${
+                                timeFormat === "24h"
+                                  ? "bg-cyan-500/25 text-cyan-300"
+                                  : "text-gray-500 hover:text-gray-300"
+                              }`}
+                            >
+                              24h
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {renderCompactPicker(formRandomStart, setFormRandomStart, "Start")}
+                          <span className="text-[11px] text-gray-400 font-semibold shrink-0">→</span>
+                          {renderCompactPicker(formRandomEnd, setFormRandomEnd, "End")}
+                        </div>
+                        <p className="text-[10px] text-cyan-300/80">
+                          {isAr
+                            ? "🎲 هيختار كل يوم وقت عشوائي مختلف جوه الفترة دي تلقائياً."
+                            : "🎲 Picks a fresh random time every day inside this window automatically."}
+                        </p>
+                      </div>
+                    );
+                  })()}
 
                   {formScheduleType === "daily" && (() => {
                     const [hRaw, mRaw] = String(formScheduleTime || "12:00").split(":");

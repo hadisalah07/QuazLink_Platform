@@ -1083,8 +1083,17 @@ export interface WorkflowItem {
   presetKey: string;
   copyOptions: AdCopyOptions | null;
   selectionMode: "rotate" | "random" | string;
-  scheduleType: "daily" | "interval" | "manual" | string;
+  scheduleType: "daily" | "random_daily" | "interval" | "manual" | string;
   scheduleTime: string;
+  resolvedSchedule?: {
+    targetYmd: string;
+    targetMinutes: number;
+    targetTime: string;
+    isToday: boolean;
+    isDueNow: boolean;
+    windowStart: string;
+    windowEnd: string;
+  } | null;
   intervalMinutes: number;
   active: boolean;
   isRunning?: boolean;
@@ -1113,7 +1122,7 @@ export interface UpsertWorkflowInput {
   presetKey?: string;
   copyOptions?: AdCopyOptions;
   selectionMode?: "rotate" | "random";
-  scheduleType?: "daily" | "interval" | "manual";
+  scheduleType?: "daily" | "random_daily" | "interval" | "manual";
   scheduleTime?: string;
   intervalMinutes?: number;
   active?: boolean;
