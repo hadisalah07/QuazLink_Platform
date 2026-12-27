@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.1";
+export const POS_LATEST_VERSION = "1.4.2";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
-export const POS_RELEASE_DATE = "2026-12-23";
-export const POS_RELEASE_NOTES = `• إصلاح تداخل نافذة معاينة الطباعة (Print Preview) مع شريط الأدوات العلوي والباركود.
-• إصلاح تفعيل مفاتيح الترخيص (Enterprise / Custom) عند احتواء المفتاح على شرطات Base64URL.
-• نظام التحديث التلقائي الصامت وحماية عملية البيع للكاشير.`;
+export const POS_RELEASE_DATE = "2026-12-27";
+export const POS_RELEASE_NOTES = `• إصلاح جذري لمشكلة إغلاق البرنامج أثناء التحديث الصامت السريع عبر كسر Windows Job Object بـ 3 طبقات (CIM + WMIC + تحقق من جاهزية المعالج) على ويندوز 7 و 10 و 11 (24H2/25H2).
+• فحص سلامة حزمة التحديث قبل الإغلاق لمنع أي حلقة إعادة تشغيل، ودعم فك الضغط بـ .NET على Windows 7.
+• تنظيف سجل التشغيل وإزالة أخطاء الـ Snapshot القديمة وتحسين استقرار التشغيل.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,11 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73978596 : 74257523;
-  const portableFileSize = isLegacyWin ? 73640936 : 73919523;
+  const setupFileSize = isLegacyWin ? 74014934 : 74259986;
+  const portableFileSize = isLegacyWin ? 73676907 : 73926225;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
+  // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.1") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
@@ -46,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy مخصص ومتوافق مع Windows 7 / 8 / POSReady - مع ثيم جولدن هيالوس وإصلاح الهوامش)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (ثيم جولدن هيالوس الفاخر، حل مشكلة قص الهوامش السفلية، وتحسينات الأداء)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy مخصص ومتوافق مع Windows 7 / 8 / POSReady - إصلاح جذري للتحديث الصامت والاستقرار)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصلاح جذري للتحديث التلقائي الصامت على Win 10/11، وحماية الاستقرار)`;
 
   return NextResponse.json({
     success: true,
@@ -59,8 +61,12 @@ export async function GET(request: Request) {
     releaseNotes: POS_RELEASE_NOTES,
     downloadUrl: `/downloads/${setupFilename}?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
     portableUrl: `/downloads/${portableFilename}?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-    patchUrl: `/downloads/QuazLink-POS-Patch-v1.4.1.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-    patchSize: 1128273,
+    ...(supportsSafeFastPatch
+      ? {
+          patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
+          patchSize: 1130028,
+        }
+      : {}),
     assetSize: setupFileSize,
     portableSize: portableFileSize,
     publishedAt: new Date(POS_RELEASE_DATE).toISOString(),

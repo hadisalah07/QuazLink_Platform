@@ -69,3 +69,10 @@
 ## درس مستفاد - نوفمبر 2026: فحص ومزامنة منافذ التحميل والسيرفر الحي (Download Outlets & Volume Mounting)
 1. **ضرورة ربط وحدة التخزين (Volume Mount):** يجب دائماً التأكد من وجود `volumes: - '/data/downloads:/data/downloads:ro'` في خدمات `web` و `api` داخل `docker-compose.yml` على السيرفر، لضمان قراءة ملفات التثبيت `QuazLink-POS-Setup.exe` و `QuazLink-POS-Patch.zip` مباشرة وبأقصى سرعة (HTTP 200/206 Range Stream).
 2. **تطابق الأسماء والإصدارات:** توفير الروابط الثابتة `QuazLink-POS-Setup.exe` جنباً إلى جنب مع الروابط ذات رقم الإصدار `QuazLink-POS-Setup-v1.4.0.exe` عبر symlinks على السيرفر لتفادي أي أخطاء 404 عند استدعاء التحديثات من واجهة الكاشير أو المنصة.
+
+## الدرس #4 (ديسمبر 2026): كسر Windows Job Object في التحديث السريع وحماية العملاء القدامى (v1.4.2)
+- **المشكلة:** في `v1.4.0` كان `applyFastPatch` يشغّل `powershell.exe` عبر `spawn(..., { detached: true })` ثم يغلق Electron بـ `process.exit(0)` بعد 400ms، ما يؤدي إلى قتل `powershell.exe` فوراً داخل Windows Job Object قبل فك ضغط الباتش أو إعادة التشغيل — فيدخل التطبيق في حلقة فتح ثم إغلاق ذاتي عند كل تشغيل.
+- **الحل الجذري في v1.4.2:**
+  1. **إطلاق 3 طبقات خارج Job Object (`spawnBreakawayProcess`):** الطبقة الأولى `Invoke-CimMethod Win32_Process Create` (متوافقة مع Win 10/11 24H2+ بعد إزالة `wmic`)، الثانية `wmic process call create` (متوافقة مع Win 7 SP1)، مع التحقق الإلزامي من ملف إشارة جاهزية `patch_ready_<pid>.marker` قبل تنفيذ `process.exit(0)` (وإلغاء الإغلاق تماماً لو لم يبدأ المعالج).
+  2. **فحص سلامة ملف الباتش (ZIP PK Header & Size)** ودعم فك الضغط بـ `.NET ZipFile` كبديل لـ `Expand-Archive` على Windows 7.
+  3. **حماية من جهة السيرفر (`/api/pos/updates`):** حجب `patchUrl` عن النسخ الأقدم من `1.4.1` (`<= 1.4.0`) لتحويلها تلقائياً إلى `Setup.exe` الآمن ومنع تكرار حلقة الإغلاق الذاتي لدى أي عميل قديم.

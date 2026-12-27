@@ -136,11 +136,6 @@ if (!gotSingleInstanceLock) {
             const img = await mainWindow.webContents.capturePage();
             const savePath = path.join(CONFIG_DIR, data.filename || 'pos_window_capture.png');
             fs.writeFileSync(savePath, img.toPNG());
-            const artifactPath = path.join(
-              'C:\\Users\\Mohamed\\.gemini\\antigravity-ide\\brain\\7685dd5f-c044-462d-9e10-84db37890ff1',
-              data.filename || 'pos_window_capture.png'
-            );
-            fs.writeFileSync(artifactPath, img.toPNG());
             logToFile(`📸 [Snapshot Trigger] Captured page: ${savePath}`);
           }
         } catch (err: any) {
@@ -256,11 +251,6 @@ function createMainWindow(): void {
         const img = await mainWindow.webContents.capturePage();
         const savePath = path.join(CONFIG_DIR, 'pos_window_capture.png');
         fs.writeFileSync(savePath, img.toPNG());
-        const artifactPath = path.join(
-          'C:\\Users\\Mohamed\\.gemini\\antigravity-ide\\brain\\7685dd5f-c044-462d-9e10-84db37890ff1',
-          'pos_window_capture.png'
-        );
-        fs.writeFileSync(artifactPath, img.toPNG());
         logToFile(`📸 [Snapshot] Captured window view to: ${savePath}`);
       }
     } catch (e: any) {

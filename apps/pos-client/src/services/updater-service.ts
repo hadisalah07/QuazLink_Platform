@@ -25,7 +25,7 @@ export type UpdateProgressCallback = (percent: number, downloadedMB: string, tot
 const GITHUB_REPO_OWNER = 'hadisalah07';
 const GITHUB_REPO_NAME = 'QuazLink_Platform';
 const POS_ASSET_NAME = 'QuazLink-POS-Setup.exe';
-export const CURRENT_VERSION = '1.4.1';
+export const CURRENT_VERSION = '1.4.2';
 
 export class PosUpdaterService {
   private currentVersion: string = CURRENT_VERSION;
@@ -422,29 +422,35 @@ export class PosUpdaterService {
             console.warn('⚠️ [PosUpdater] Could not launch visual splash:', e);
           }
 
-          // 2. Run installer in silent mode with auto-relaunch
-          const child = spawn(installerPath, ['/S', '--force-run'], {
-            detached: true,
-            stdio: 'ignore',
-          });
-          child.unref();
+          // 2. Run installer in silent mode with Job-Object breakaway so closing Electron never kills NSIS
+          const installerCmd = `"${installerPath}" /S --force-run`;
+          const spawnedNsis = await this.spawnBreakawayProcess(installerCmd);
+          if (!spawnedNsis) {
+            const child = spawn(installerPath, ['/S', '--force-run'], {
+              detached: true,
+              stdio: 'ignore',
+            });
+            child.unref();
+          }
 
           // 3. Dual-layer watchdog: Guarantees application relaunches even if Windows session policies suppress NSIS ExecShell
           try {
             if (currentExe && fs.existsSync(currentExe)) {
-              const fallbackCmd = `Start-Sleep -Seconds 5; Wait-Process -Name "${setupBase}" -Timeout 90 -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2; if (-not (Get-Process -Name "QuazLink POS*" -ErrorAction SilentlyContinue)) { Start-Process -FilePath "${currentExe}" }`;
-              const watchdog = spawn('powershell.exe', ['-WindowStyle', 'Hidden', '-NoProfile', '-Command', fallbackCmd], {
-                detached: true,
-                stdio: 'ignore',
-              });
-              watchdog.unref();
+              const watchdogScript = path.join(tempDir, 'quazlink-nsis-watchdog.ps1');
+              fs.writeFileSync(
+                watchdogScript,
+                `Start-Sleep -Seconds 5\nWait-Process -Name "${setupBase}" -Timeout 90 -ErrorAction SilentlyContinue\nStart-Sleep -Seconds 2\nif (-not (Get-Process -Name "QuazLink POS*" -ErrorAction SilentlyContinue)) { Start-Process -FilePath "${currentExe}" -WorkingDirectory "${path.dirname(currentExe)}" }\n`,
+                'utf8'
+              );
+              const wdCmd = `powershell.exe -ExecutionPolicy Bypass -WindowStyle Hidden -NoProfile -File "${watchdogScript}"`;
+              await this.spawnBreakawayProcess(wdCmd);
             }
           } catch (e) {
             console.warn('[PosUpdater] Watchdog setup skipped:', e);
           }
 
           // Exit current POS process so the installer can replace files cleanly
-          setTimeout(() => process.exit(0), 1000);
+          setTimeout(() => process.exit(0), 1200);
         }, 1200);
       }
 
@@ -495,6 +501,19 @@ export class PosUpdaterService {
 
       this.isDownloading = false;
 
+      // Integrity guard: verify downloaded zip is non-empty and has PK zip header before exiting
+      const zipStat = fs.existsSync(patchZip) ? fs.statSync(patchZip) : null;
+      if (!zipStat || zipStat.size < 10_000) {
+        throw new Error('حزمة التحديث غير مكتملة أو تالفة — تم إلغاء التثبيت حفاظاً على استقرار النظام.');
+      }
+      const hdr = Buffer.alloc(2);
+      const fd = fs.openSync(patchZip, 'r');
+      fs.readSync(fd, hdr, 0, 2, 0);
+      fs.closeSync(fd);
+      if (hdr[0] !== 0x50 || hdr[1] !== 0x4b) {
+        throw new Error('ملف التحديث المحمّل ليس أرشيف ZIP صالحاً.');
+      }
+
       // Determine target app root directory
       let targetAppDir = '';
       const resourcesPath = (process as any).resourcesPath;
@@ -508,28 +527,32 @@ export class PosUpdaterService {
         targetAppDir = path.resolve(__dirname, '..', '..');
       }
 
-      console.log(`⚡ [PosUpdater] Fast patch downloaded, extracting to: ${targetAppDir}`);
+      console.log(`⚡ [PosUpdater] Fast patch downloaded (${zipStat.size} bytes), extracting to: ${targetAppDir}`);
 
       if (process.platform === 'win32') {
-        if (onBeforeExit) {
-          try { await onBeforeExit(); } catch {}
-        }
-
         const currentExe = process.execPath;
         const currentPid = process.pid;
         const exeDir = path.dirname(currentExe);
         const scriptPath = path.join(tempDir, 'quazlink-fast-patch.ps1');
+        const readyMarkerPath = path.join(tempDir, `patch_ready_${currentPid}.marker`);
+        try {
+          if (fs.existsSync(readyMarkerPath)) fs.unlinkSync(readyMarkerPath);
+        } catch {}
 
         const psScript = `
 $ErrorActionPreference = "Continue"
 $logPath = "$env:USERPROFILE\\.quazlink\\patch_updater.log"
+$markerPath = "${readyMarkerPath}"
+
+# Signal Electron immediately that this independent helper process is alive outside the Job Object
+try { Set-Content -Path $markerPath -Value "$PID" -ErrorAction SilentlyContinue } catch {}
 
 function Write-PatchLog($msg) {
     $time = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     Add-Content -Path $logPath -Value "[$time] $msg" -ErrorAction SilentlyContinue
 }
 
-Write-PatchLog "=== Fast Patch Started (Target PID: ${currentPid}) ==="
+Write-PatchLog "=== Fast Patch Started (Helper PID: $PID | Target PID: ${currentPid}) ==="
 
 # 1. Wait for the primary Electron process to exit
 Write-PatchLog "Waiting for PID ${currentPid} to exit..."
@@ -545,12 +568,31 @@ Get-Process -Name "QuazLink POS*" -ErrorAction SilentlyContinue | ForEach-Object
 }
 Start-Sleep -Milliseconds 400
 
-# 3. Extract patch with retry mechanism (handles transient file locks)
+# 3. Extract patch with retry mechanism (supports Win 10/11 Expand-Archive + Win 7 .NET ZipFile fallback)
 $extracted = $false
 for ($i = 1; $i -le 6; $i++) {
     Write-PatchLog "Extracting patch (attempt $i/6)..."
     try {
-        Expand-Archive -Path "${patchZip}" -DestinationPath "${targetAppDir}" -Force -ErrorAction Stop
+        if (Get-Command Expand-Archive -ErrorAction SilentlyContinue) {
+            Expand-Archive -Path "${patchZip}" -DestinationPath "${targetAppDir}" -Force -ErrorAction Stop
+        } else {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $archive = [System.IO.Compression.ZipFile]::OpenRead("${patchZip}")
+            try {
+                foreach ($entry in $archive.Entries) {
+                    $dest = Join-Path "${targetAppDir}" $entry.FullName
+                    if ($entry.FullName.EndsWith("/") -or $entry.FullName.EndsWith("\\")) {
+                        if (-not (Test-Path $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }
+                    } else {
+                        $parent = Split-Path -Parent $dest
+                        if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
+                    }
+                }
+            } finally {
+                $archive.Dispose()
+            }
+        }
         $extracted = $true
         Write-PatchLog "Extraction successful on attempt $i."
         break
@@ -574,28 +616,25 @@ if (Test-Path "${currentExe}") {
     Write-PatchLog "ERROR: Cannot find executable at: ${currentExe}"
 }
 
+try { Remove-Item -Path $markerPath -Force -ErrorAction SilentlyContinue } catch {}
 Write-PatchLog "=== Fast Patch Process Complete ==="
 `;
 
         fs.writeFileSync(scriptPath, psScript, 'utf8');
 
-        const wmicCmd = `wmic process call create "powershell.exe -ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File \\"${scriptPath}\\""`;
-        exec(wmicCmd, (err) => {
-          if (err) {
-            console.error('⚠️ [PosUpdater] WMIC process spawn failed, fallback to direct spawn:', err);
-            const helper = spawn('powershell.exe', [
-              '-ExecutionPolicy', 'Bypass',
-              '-WindowStyle', 'Hidden',
-              '-NoProfile',
-              '-File', scriptPath,
-            ], {
-              detached: true,
-              stdio: 'ignore',
-            });
-            helper.unref();
-          }
-          setTimeout(() => process.exit(0), 600);
-        });
+        const helperCmdLine = `powershell.exe -ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File "${scriptPath}"`;
+        const helperAlive = await this.spawnBreakawayProcess(helperCmdLine, readyMarkerPath);
+
+        if (!helperAlive) {
+          console.error('❌ [PosUpdater] Helper updater failed to signal readiness; aborting exit to keep POS running safely.');
+          throw new Error('تعذر تشغيل معالج التحديث المستقل — بقي البرنامج مفتوحاً حفاظاً على عملك.');
+        }
+
+        if (onBeforeExit) {
+          try { await onBeforeExit(); } catch {}
+        }
+
+        setTimeout(() => process.exit(0), 500);
         return true;
       } else {
         throw new Error('Fast patch extraction is currently supported on Windows.');
@@ -604,6 +643,67 @@ Write-PatchLog "=== Fast Patch Process Complete ==="
       this.isDownloading = false;
       throw err;
     }
+  }
+
+  /**
+   * Launches a Windows process completely outside Electron's Job Object so calling process.exit(0)
+   * never kills the updater helper.
+   * Tier 1: PowerShell Invoke-CimMethod Win32_Process Create (Windows 10 / Windows 11 24H2+)
+   * Tier 2: wmic process call create (Windows 7 SP1 / 8 / 10)
+   * Tier 3: Detached spawn fallback
+   */
+  private async spawnBreakawayProcess(commandLine: string, readyMarkerPath?: string): Promise<boolean> {
+    const waitForMarker = async (timeoutMs: number): Promise<boolean> => {
+      if (!readyMarkerPath) return true;
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (fs.existsSync(readyMarkerPath)) return true;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return fs.existsSync(readyMarkerPath);
+    };
+
+    const runExec = (cmd: string, timeoutMs = 8000): Promise<{ ok: boolean; stdout: string; stderr: string }> =>
+      new Promise((resolve) => {
+        exec(cmd, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
+          resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
+        });
+      });
+
+    // Tier 1: CIM Win32_Process.Create (works on Windows 10 & Windows 11 24H2/25H2 where WMIC is removed)
+    const psEscaped = commandLine.replace(/'/g, "''");
+    const cimCmd = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${psEscaped}'}; if ($r.ReturnValue -ne 0) { exit 1 }"`;
+    const tier1 = await runExec(cimCmd, 8000);
+    if (tier1.ok && (await waitForMarker(3000))) {
+      console.log('✅ [PosUpdater] Detached helper launched via CIM Win32_Process.Create (Job-Object breakaway).');
+      return true;
+    }
+
+    // Tier 2: Legacy WMIC (works on Windows 7 SP1 / POSReady 7 / Windows 8 / Windows 10)
+    const wmicEscaped = commandLine.replace(/"/g, '\\"');
+    const tier2 = await runExec(`wmic process call create "${wmicEscaped}"`, 8000);
+    if (tier2.ok && (await waitForMarker(3000))) {
+      console.log('✅ [PosUpdater] Detached helper launched via WMIC (Job-Object breakaway).');
+      return true;
+    }
+
+    // Tier 3: cmd start /B fallback
+    try {
+      const helper = spawn('cmd.exe', ['/c', 'start', '""', '/B', commandLine], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      helper.unref();
+      if (await waitForMarker(3500)) {
+        console.log('⚠️ [PosUpdater] Detached helper launched via cmd start fallback.');
+        return true;
+      }
+    } catch (e: any) {
+      console.error('⚠️ [PosUpdater] Fallback spawn error:', e?.message || e);
+    }
+
+    return !readyMarkerPath;
   }
 
   private downloadWithRedirects(
