@@ -6459,16 +6459,31 @@ body.light-mode .brand.brand-dynamic .brand-title {
 }
 
 /* ==========================================================================
-   v1.4.10: Store Settings Real-Time Live Invoice Preview Studio
+   v1.4.13: Store Settings Full-Screen Dual-Pane Studio (Overrides .settings-pane::after spacer)
    ========================================================================== */
+#paneSettingsStore.store-studio-pane {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  padding: 6px 10px 8px 10px !important;
+}
+#paneSettingsStore.store-studio-pane::after {
+  display: none !important;
+  content: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+}
+
 .store-settings-studio-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(380px, 0.92fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(400px, 0.95fr);
   gap: 14px;
   align-items: stretch;
   flex: 1 1 0%;
   min-height: 0;
   height: 100%;
+  width: 100%;
   overflow: hidden;
 }
 

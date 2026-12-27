@@ -6839,7 +6839,10 @@ async function loadStoreAndTaxSettings() {
     updateCashierPrintFormatUI();
     storePreviewFormat = s?.default_print_format || 'thermal';
     storePreviewZoomOverride = null;
-    renderStoreLivePreview();
+    requestAnimationFrame(() => {
+      renderStoreLivePreview();
+      setTimeout(renderStoreLivePreview, 120);
+    });
   } catch (e) {
     console.error('Error loading store & tax settings:', e);
   }

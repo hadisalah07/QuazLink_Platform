@@ -9,10 +9,10 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.12';
+export const POS_LATEST_VERSION = '1.4.13';
 export const POS_RELEASE_DATE = '2026-12-27';
-export const POS_RELEASE_NOTES = `• تمرير مستقل تماماً (Dual-Pane Scroll) في شاشة إعدادات المتجر وتصميم الفاتورة: لوحة المعاينة الحية ثابتة 100% ولا يختفي شريطها العلوي أو أزرار Zoom أثناء تمرير الإعدادات.
-• ملاءمة كاملة ذكية للصفحة (Smart Full-Page Fit) تعرض الفاتورة كاملة بدون قص، مع شريط حفظ ثابت أسفل الإعدادات (Sticky Save Bar).
+export const POS_RELEASE_NOTES = `• تمديد كامل لشاشة إعدادات المتجر واستوديو تصميم الفاتورة لملء ارتفاع الشاشة بالكامل بدون فراغ سفلي.
+• تمرير مستقل تماماً (Dual-Pane Scroll) مع ملاءمة ذكية كاملة لورقة الفاتورة وشريط حفظ ثابت بالأسفل.
 • يشمل استوديو تصميم الفاتورة (4 قوالب + لوجو المتجر بموقعه وحجمه + ألوان الهوية + Zoom).`;
 
 /**
@@ -252,8 +252,8 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحسين تمرير ومعاينة الفاتورة)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحسين التمرير المستقل والملاءمة الكاملة لاستوديو الفاتورة ✨)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تمديد كامل لشاشة استوديو الفاتورة)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تمديد كامل لشاشة استوديو تصميم الفاتورة + تمرير مستقل ✨)`;
 
     // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
     const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.1') >= 0;
@@ -271,11 +271,11 @@ router.get('/updates', async (req: Request, res: Response) => {
       ...(supportsSafeFastPatch
         ? {
             patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip`,
-            patchSize: 1250287,
+            patchSize: 1250420,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74283132,
-      portableSize: isLegacyWin ? 73676907 : 73951863,
+      assetSize: isLegacyWin ? 74014934 : 74283379,
+      portableSize: isLegacyWin ? 73676907 : 73952510,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,

@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.12";
+export const POS_LATEST_VERSION = "1.4.13";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• تمرير مستقل تماماً (Dual-Pane Scroll) في شاشة إعدادات المتجر وتصميم الفاتورة: لوحة المعاينة الحية ثابتة 100% ولا يختفي شريطها العلوي أو أزرار Zoom أثناء تمرير الإعدادات.
-• ملاءمة كاملة ذكية للصفحة (Smart Full-Page Fit) تعرض الفاتورة كاملة بدون قص، مع شريط حفظ ثابت أسفل الإعدادات (Sticky Save Bar).
+export const POS_RELEASE_NOTES = `• تمديد كامل لشاشة إعدادات المتجر واستوديو تصميم الفاتورة لملء ارتفاع الشاشة بالكامل بدون فراغ سفلي.
+• تمرير مستقل تماماً (Dual-Pane Scroll) مع ملاءمة ذكية كاملة لورقة الفاتورة وشريط حفظ ثابت بالأسفل.
 • يشمل استوديو تصميم الفاتورة (4 قوالب + لوجو المتجر بموقعه وحجمه + ألوان الهوية + Zoom).`;
 
 export async function GET(request: Request) {
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74283132;
-  const portableFileSize = isLegacyWin ? 73676907 : 73951863;
+  const setupFileSize = isLegacyWin ? 74014934 : 74283379;
+  const portableFileSize = isLegacyWin ? 73676907 : 73952510;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحسين تمرير ومعاينة الفاتورة)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحسين التمرير المستقل والملاءمة الكاملة لاستوديو الفاتورة ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تمديد كامل لشاشة استوديو الفاتورة)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تمديد كامل لشاشة استوديو تصميم الفاتورة + تمرير مستقل ✨)`;
 
   return NextResponse.json({
     success: true,
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ...(supportsSafeFastPatch
       ? {
           patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-          patchSize: 1250287,
+          patchSize: 1250420,
         }
       : {}),
     assetSize: setupFileSize,
