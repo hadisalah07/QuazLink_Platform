@@ -4452,7 +4452,22 @@ function generateSvgQr(text, size = 110) {
 function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOverride = null) {
   const cfg = settingsOverride ? { ...appSettingsCache, ...settingsOverride } : appSettingsCache;
   const storeName = escapeHtml(cfg.store_name || 'كويزلينك ستور للتجارة');
-  const storePhone = escapeHtml(cfg.store_phone || '01009876543');
+  const primaryPhone = String(cfg.store_phone || '').trim();
+  let extraPhonesArr = [];
+  if (Array.isArray(cfg.store_extra_phones)) {
+    extraPhonesArr = cfg.store_extra_phones;
+  } else if (typeof cfg.store_extra_phones === 'string' && cfg.store_extra_phones.trim()) {
+    try {
+      const parsed = JSON.parse(cfg.store_extra_phones);
+      if (Array.isArray(parsed)) extraPhonesArr = parsed;
+    } catch {
+      extraPhonesArr = cfg.store_extra_phones.split(/[,،\n]/);
+    }
+  }
+  const allPhones = [primaryPhone, ...extraPhonesArr]
+    .map((p) => String(p || '').trim())
+    .filter(Boolean);
+  const storePhone = escapeHtml(allPhones.length > 0 ? allPhones.join(' / ') : '01009876543');
   const storeAddress = escapeHtml(cfg.store_address || 'القاهرة، جمهورية مصر العربية');
   const taxNumber = escapeHtml(cfg.tax_number || '');
   const taxBranch = escapeHtml(cfg.tax_branch || cfg.branch_code || '');
@@ -4462,13 +4477,16 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
   const etaEnabled = cfg.enable_eta_receipts !== 'false' && cfg.enable_eta_receipts !== false;
   const receiptFooter = escapeHtml(cfg.receipt_footer || 'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق قانون حماية المستهلك');
 
-  // v1.4.11: Invoice Designer Studio options (Templates, Brand Color, Custom Logo, Extra Sections)
+  // v1.4.14: Invoice Designer Studio options (Templates, Brand Color, Custom Logo, Optional Tax/Title/Signatures)
   const invStyle = ['classic', 'modern', 'minimal', 'bold'].includes(cfg.invoice_style) ? cfg.invoice_style : 'classic';
   const rawAccent = String(cfg.invoice_accent_color || '#0f172a').trim();
   const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(rawAccent) ? rawAccent : '#0f172a';
   const logoData = typeof cfg.invoice_logo_data === 'string' && cfg.invoice_logo_data.startsWith('data:image/') ? cfg.invoice_logo_data : '';
   const logoPos = ['right', 'center', 'left'].includes(cfg.invoice_logo_position) ? cfg.invoice_logo_position : 'right';
   const logoSizeKey = ['sm', 'md', 'lg'].includes(cfg.invoice_logo_size) ? cfg.invoice_logo_size : 'md';
+  const showTitleBadge = cfg.invoice_show_title_badge !== 'false' && cfg.invoice_show_title_badge !== false;
+  const customInvoiceTitle = escapeHtml(String(cfg.invoice_custom_title || '').trim());
+  const showTaxInfo = cfg.invoice_show_tax_info !== 'false' && cfg.invoice_show_tax_info !== false;
   const showSignatures = cfg.invoice_show_signatures !== 'false' && cfg.invoice_show_signatures !== false;
   const showTafqeet = cfg.invoice_show_tafqeet !== 'false' && cfg.invoice_show_tafqeet !== false;
   const showBarcode = cfg.invoice_show_barcode !== 'false' && cfg.invoice_show_barcode !== false;
@@ -4557,7 +4575,7 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
     <div class="store-name">${storeName}</div>
     <div class="meta-line">${storeAddress}</div>
     <div class="meta-line">هاتف: ${storePhone}</div>
-    ${taxNumber ? `<div class="meta-line">رقم ضريبي: ${taxNumber}${taxBranch ? ` • فرع: ${taxBranch}` : ''}</div>` : (taxBranch ? `<div class="meta-line">كود الفرع: ${taxBranch}</div>` : '')}
+    ${showTaxInfo && (taxNumber || taxBranch) ? `<div class="meta-line">${taxNumber ? `رقم ضريبي: ${taxNumber}` : ''}${taxNumber && taxBranch ? ' • ' : ''}${taxBranch ? `فرع: ${taxBranch}` : ''}</div>` : ''}
   </div>
   <div class="divider"></div>
   <div class="total-row"><span>رقم الفاتورة:</span><b>${invNumber}</b></div>
@@ -4631,20 +4649,30 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
     ? `<img src="${logoData}" alt="${storeName}" style="max-height:${logoH}px; max-width:${Math.round(logoH * 2.4)}px; object-fit:contain; border-radius:4px; ${isModern ? 'background:#ffffff; padding:3px;' : ''}" />`
     : '';
 
+  const taxInfoParts = [];
+  if (taxNumber) taxInfoParts.push(`سجل تجاري / ملف ضريبي: <b>${taxNumber}</b>`);
+  if (taxBranch) taxInfoParts.push(`فرع ETA: <b>${taxBranch}</b>`);
+  const taxInfoLineHtml = showTaxInfo && taxInfoParts.length > 0
+    ? `<div class="store-sub">${taxInfoParts.join(' • ')}</div>`
+    : '';
+
   const storeDetailsHtml = `
     <div>
       <div class="store-title">${!logoData ? '<span>⚡</span> ' : ''}${storeName}</div>
       <div class="store-sub">${storeAddress} • هاتف: <b>${storePhone}</b></div>
-      <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber || '000-000-000'}</b>${taxBranch ? ` • فرع ETA: <b>${taxBranch}</b>` : ''}</div>
+      ${taxInfoLineHtml}
     </div>
   `;
 
-  const docBadgeHtml = `
+  const resolvedTitleAr = customInvoiceTitle || (isA4 ? 'فاتورة ضريبية رسمية' : 'فاتورة مبيعات معتمدة');
+  const docBadgeHtml = showTitleBadge
+    ? `
     <div class="doc-badge-box">
-      <div class="doc-badge-title">${isA4 ? 'فاتورة ضريبية رسمية' : 'فاتورة مبيعات معتمدة'}</div>
-      <span class="doc-badge-en">${isA4 ? 'OFFICIAL TAX INVOICE' : 'SALES INVOICE (A5)'}</span>
+      <div class="doc-badge-title">${resolvedTitleAr}</div>
+      ${!customInvoiceTitle ? `<span class="doc-badge-en">${isA4 ? 'OFFICIAL TAX INVOICE' : 'SALES INVOICE (A5)'}</span>` : ''}
     </div>
-  `;
+  `
+    : '';
 
   let headerInnerHtml = '';
   if (logoPos === 'center') {
@@ -4653,8 +4681,8 @@ function generateInvoiceHtml(invoice, items, contact, format = 'a4', settingsOve
         ${logoImgHtml ? `<div style="margin-bottom:6px;">${logoImgHtml}</div>` : ''}
         <div class="store-title" style="justify-content:center;">${!logoData ? '<span>⚡</span> ' : ''}${storeName}</div>
         <div class="store-sub">${storeAddress} • هاتف: <b>${storePhone}</b></div>
-        <div class="store-sub">سجل تجاري / ملف ضريبي: <b>${taxNumber || '000-000-000'}</b>${taxBranch ? ` • فرع ETA: <b>${taxBranch}</b>` : ''}</div>
-        <div style="margin-top:8px;">${docBadgeHtml}</div>
+        ${taxInfoLineHtml}
+        ${docBadgeHtml ? `<div style="margin-top:8px;">${docBadgeHtml}</div>` : ''}
       </div>
     `;
   } else if (logoPos === 'left') {
@@ -6814,6 +6842,9 @@ async function loadStoreAndTaxSettings() {
     const elAccent = document.getElementById('setting_invoice_accent_color');
     const elLogoPos = document.getElementById('setting_invoice_logo_position');
     const elLogoSize = document.getElementById('setting_invoice_logo_size');
+    const elShowTitle = document.getElementById('setting_invoice_show_title_badge');
+    const elCustomTitle = document.getElementById('setting_invoice_custom_title');
+    const elShowTax = document.getElementById('setting_invoice_show_tax_info');
     const elShowSig = document.getElementById('setting_invoice_show_signatures');
     const elShowTaf = document.getElementById('setting_invoice_show_tafqeet');
     const elShowBar = document.getElementById('setting_invoice_show_barcode');
@@ -6823,10 +6854,26 @@ async function loadStoreAndTaxSettings() {
     if (elAccent) elAccent.value = accentVal;
     if (elLogoPos) elLogoPos.value = logoPosVal;
     if (elLogoSize) elLogoSize.value = logoSizeVal;
+    if (elShowTitle) elShowTitle.checked = s?.invoice_show_title_badge !== 'false';
+    if (elCustomTitle) elCustomTitle.value = s?.invoice_custom_title || '';
+    if (elShowTax) elShowTax.checked = s?.invoice_show_tax_info !== 'false';
     if (elShowSig) elShowSig.checked = s?.invoice_show_signatures !== 'false';
     if (elShowTaf) elShowTaf.checked = s?.invoice_show_tafqeet !== 'false';
     if (elShowBar) elShowBar.checked = s?.invoice_show_barcode !== 'false';
     if (elShowPow) elShowPow.checked = s?.invoice_show_powered_by !== 'false';
+
+    // Load extra store mobile numbers
+    let loadedExtraPhones = [];
+    if (typeof s?.store_extra_phones === 'string' && s.store_extra_phones.trim()) {
+      try {
+        const parsed = JSON.parse(s.store_extra_phones);
+        if (Array.isArray(parsed)) loadedExtraPhones = parsed;
+      } catch {
+        loadedExtraPhones = s.store_extra_phones.split(/[,،\n]/).map((x) => x.trim()).filter(Boolean);
+      }
+    }
+    renderExtraStorePhonesInputs(loadedExtraPhones);
+    onInvoiceTitleBadgeToggle(true);
 
     syncInvoiceStyleCards(styleVal);
     syncAccentSwatches(accentVal);
@@ -6883,6 +6930,7 @@ async function saveStoreSettings() {
     store_name: sName || appSettingsCache.store_name,
     tax_number: sTax || '',
     store_phone: sPhone || appSettingsCache.store_phone,
+    store_extra_phones: JSON.stringify(getExtraStorePhonesFromForm()),
     store_address: sAddr || appSettingsCache.store_address,
     receipt_footer: sFooter || appSettingsCache.receipt_footer,
     printer_width: sWidth || '80mm',
@@ -6896,6 +6944,9 @@ async function saveStoreSettings() {
     invoice_logo_data: liveInvoiceLogoData || '',
     invoice_logo_position: document.getElementById('setting_invoice_logo_position')?.value || 'right',
     invoice_logo_size: document.getElementById('setting_invoice_logo_size')?.value || 'md',
+    invoice_show_title_badge: document.getElementById('setting_invoice_show_title_badge')?.checked ? 'true' : 'false',
+    invoice_custom_title: document.getElementById('setting_invoice_custom_title')?.value?.trim() || '',
+    invoice_show_tax_info: document.getElementById('setting_invoice_show_tax_info')?.checked ? 'true' : 'false',
     invoice_show_signatures: document.getElementById('setting_invoice_show_signatures')?.checked ? 'true' : 'false',
     invoice_show_tafqeet: document.getElementById('setting_invoice_show_tafqeet')?.checked ? 'true' : 'false',
     invoice_show_barcode: document.getElementById('setting_invoice_show_barcode')?.checked ? 'true' : 'false',
@@ -7110,6 +7161,47 @@ function openStorePreviewFullscreen() {
   w.focus();
 }
 
+function getExtraStorePhonesFromForm() {
+  const container = document.getElementById('storeExtraPhonesList');
+  if (!container) return [];
+  return Array.from(container.querySelectorAll('input.extra-store-phone-input'))
+    .map((inp) => inp.value.trim())
+    .filter(Boolean);
+}
+
+function renderExtraStorePhonesInputs(phones = []) {
+  const container = document.getElementById('storeExtraPhonesList');
+  if (!container) return;
+  container.innerHTML = '';
+  (phones || []).forEach((val) => appendExtraStorePhoneRow(val));
+}
+
+function appendExtraStorePhoneRow(initialVal = '') {
+  const container = document.getElementById('storeExtraPhonesList');
+  if (!container) return;
+  const row = document.createElement('div');
+  row.className = 'extra-phone-row';
+  row.innerHTML = `
+    <input type="text" class="extra-store-phone-input" placeholder="رقم موبايل / واتساب إضافي (مثال: 010xxxxxxxx)" value="${escapeHtml(initialVal)}" oninput="scheduleStoreLivePreview()">
+    <button type="button" class="btn-remove-extra-phone" title="حذف الرقم" onclick="this.parentElement.remove(); scheduleStoreLivePreview();">×</button>
+  `;
+  container.appendChild(row);
+}
+
+function addExtraStorePhone() {
+  appendExtraStorePhoneRow('');
+  const container = document.getElementById('storeExtraPhonesList');
+  const lastInp = container?.querySelector('.extra-phone-row:last-child input');
+  if (lastInp) lastInp.focus();
+}
+
+function onInvoiceTitleBadgeToggle(skipPreview = false) {
+  const checked = document.getElementById('setting_invoice_show_title_badge')?.checked !== false;
+  const row = document.getElementById('customInvoiceTitleRow');
+  if (row) row.style.display = checked ? 'flex' : 'none';
+  if (!skipPreview) scheduleStoreLivePreview();
+}
+
 function getLiveStoreFormSettings() {
   const sName = document.getElementById('setting_store_name')?.value?.trim();
   const sTax = document.getElementById('setting_tax_number')?.value?.trim();
@@ -7125,6 +7217,7 @@ function getLiveStoreFormSettings() {
     store_name: sName || appSettingsCache.store_name || 'اسم متجرك هنا',
     tax_number: sTax !== undefined ? sTax : (appSettingsCache.tax_number || ''),
     store_phone: sPhone || appSettingsCache.store_phone || '01000000000',
+    store_extra_phones: getExtraStorePhonesFromForm(),
     store_address: sAddr || appSettingsCache.store_address || 'القاهرة، مصر',
     tax_branch: sBranch || '',
     currency: sCurr || 'EGP',
@@ -7136,6 +7229,9 @@ function getLiveStoreFormSettings() {
     invoice_logo_data: liveInvoiceLogoData || '',
     invoice_logo_position: document.getElementById('setting_invoice_logo_position')?.value || 'right',
     invoice_logo_size: document.getElementById('setting_invoice_logo_size')?.value || 'md',
+    invoice_show_title_badge: document.getElementById('setting_invoice_show_title_badge')?.checked !== false ? 'true' : 'false',
+    invoice_custom_title: document.getElementById('setting_invoice_custom_title')?.value?.trim() || '',
+    invoice_show_tax_info: document.getElementById('setting_invoice_show_tax_info')?.checked !== false ? 'true' : 'false',
     invoice_show_signatures: document.getElementById('setting_invoice_show_signatures')?.checked !== false ? 'true' : 'false',
     invoice_show_tafqeet: document.getElementById('setting_invoice_show_tafqeet')?.checked !== false ? 'true' : 'false',
     invoice_show_barcode: document.getElementById('setting_invoice_show_barcode')?.checked !== false ? 'true' : 'false',

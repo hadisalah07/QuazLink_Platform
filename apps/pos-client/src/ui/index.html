@@ -51,7 +51,7 @@
         </div>
         <div class="brand-expandable">
           <span class="brand-title">QuazLink <span class="badge-retail">ERP OS</span></span>
-          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.13</span>
+          <span class="badge-version" id="headerAppVersionBadge" title="إصدار النظام الحالي (اضغط لمراجعة التحديثات)" style="font-family: 'Cairo', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.72rem; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 6px; margin-right: 4px; letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s;" onclick="switchView('settingsView'); switchSettingsSubtab('updates');">v1.4.14</span>
         </div>
       </div>
 
@@ -1156,8 +1156,12 @@
 
           <div class="form-grid-2">
             <div class="input-group">
-              <label>رقم هاتف المتجر / خدمة العملاء:</label>
-              <input type="text" id="setting_store_phone" placeholder="01xxxxxxxxx" oninput="scheduleStoreLivePreview()">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
+                <label style="margin: 0;">أرقام هاتف المتجر / الموبايل (يمكن إضافة أكثر من رقم):</label>
+                <button type="button" class="btn-add-extra-phone" onclick="addExtraStorePhone()">+ إضافة رقم</button>
+              </div>
+              <input type="text" id="setting_store_phone" placeholder="الرقم الأساسي: 01xxxxxxxxx" oninput="scheduleStoreLivePreview()">
+              <div id="storeExtraPhonesList" class="extra-phones-list"></div>
             </div>
             <div class="input-group">
               <label>عنوان المتجر / الفرع:</label>
@@ -1324,11 +1328,19 @@
 
             <!-- 4. Extra Invoice Element Toggle Chips -->
             <div class="designer-section" style="margin-top: 12px;">
-              <label class="designer-label">عناصر إضافية تظهر على الفاتورة (Invoice Elements):</label>
+              <label class="designer-label">التحكم في العناصر الظاهرة على الفاتورة عند الطباعة (إظهار / إخفاء):</label>
               <div class="designer-toggle-chips">
                 <label class="designer-chip">
+                  <input type="checkbox" id="setting_invoice_show_title_badge" checked onchange="onInvoiceTitleBadgeToggle()">
+                  <span>🏷️ شارة "فاتورة ضريبية رسمية"</span>
+                </label>
+                <label class="designer-chip">
+                  <input type="checkbox" id="setting_invoice_show_tax_info" checked onchange="scheduleStoreLivePreview()">
+                  <span>🏛️ السجل التجاري والملف الضريبي</span>
+                </label>
+                <label class="designer-chip">
                   <input type="checkbox" id="setting_invoice_show_signatures" checked onchange="scheduleStoreLivePreview()">
-                  <span>✍️ التوقيعات والختم (A4/A5)</span>
+                  <span>✍️ التوقيعات والختم (العميل / المحاسب / المنشأة)</span>
                 </label>
                 <label class="designer-chip">
                   <input type="checkbox" id="setting_invoice_show_tafqeet" checked onchange="scheduleStoreLivePreview()">
@@ -1336,12 +1348,16 @@
                 </label>
                 <label class="designer-chip">
                   <input type="checkbox" id="setting_invoice_show_barcode" checked onchange="scheduleStoreLivePreview()">
-                  <span>🏷️ باركود الصنف</span>
+                  <span>📊 باركود الصنف</span>
                 </label>
                 <label class="designer-chip">
                   <input type="checkbox" id="setting_invoice_show_powered_by" checked onchange="scheduleStoreLivePreview()">
                   <span>⚡ تذييل QuazLink</span>
                 </label>
+              </div>
+              <div id="customInvoiceTitleRow" class="input-group" style="margin-top: 9px;">
+                <label style="font-size: 0.72rem;">نص شارة الفاتورة المخصص (اختياري — اتركه فارغاً للافتراضي):</label>
+                <input type="text" id="setting_invoice_custom_title" placeholder="مثال: فاتورة مبيعات / عرض سعر / إيصال استلام" oninput="scheduleStoreLivePreview()">
               </div>
             </div>
           </div>
@@ -1515,7 +1531,7 @@
               <span style="font-size: 1.4rem;">🔄</span>
               <h3 class="update-card-title">تحديثات برنامج QuazLink POS & ERP</h3>
               <span class="update-version-badge">
-                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.13</span>
+                الإصدار الحالي: v<span id="currentAppVerDisplay">1.4.14</span>
               </span>
             </div>
             <p class="update-desc-text">

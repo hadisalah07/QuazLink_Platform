@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.13";
+export const POS_LATEST_VERSION = "1.4.14";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• تمديد كامل لشاشة إعدادات المتجر واستوديو تصميم الفاتورة لملء ارتفاع الشاشة بالكامل بدون فراغ سفلي.
-• تمرير مستقل تماماً (Dual-Pane Scroll) مع ملاءمة ذكية كاملة لورقة الفاتورة وشريط حفظ ثابت بالأسفل.
-• يشمل استوديو تصميم الفاتورة (4 قوالب + لوجو المتجر بموقعه وحجمه + ألوان الهوية + Zoom).`;
+export const POS_RELEASE_NOTES = `• تحكم كامل في عناصر الفاتورة عند الطباعة: إظهار/إخفاء شارة "فاتورة ضريبية رسمية" (مع إمكانية كتابة عنوان مخصص)، إظهار/إخفاء السجل التجاري والملف الضريبي وفرع ETA، وإظهار/إخفاء خانات التوقيعات والختم.
+• دعم تعدد أرقام الهاتف والموبايل للمتجر (+ إضافة رقم): أضف أكثر من رقم موبايل أو واتساب ليظهر تلقائياً على الفواتير الحرارية و A4 و A5.
+• يشمل استوديو تصميم الفاتورة بالكامل (4 قوالب + لوجو المتجر بموقعه وحجمه + Zoom + تمرير مستقل).`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74283379;
-  const portableFileSize = isLegacyWin ? 73676907 : 73952510;
+  const setupFileSize = isLegacyWin ? 74014934 : 74284922;
+  const portableFileSize = isLegacyWin ? 73676907 : 73954140;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تمديد كامل لشاشة استوديو الفاتورة)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تمديد كامل لشاشة استوديو تصميم الفاتورة + تمرير مستقل ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحكم كامل بعناصر الفاتورة وتعدد أرقام الهاتف)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحكم كامل بعناصر الفاتورة + تعدد أرقام الموبايل ✨)`;
 
   return NextResponse.json({
     success: true,
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ...(supportsSafeFastPatch
       ? {
           patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-          patchSize: 1250420,
+          patchSize: 1252105,
         }
       : {}),
     assetSize: setupFileSize,
