@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.8";
+export const POS_LATEST_VERSION = "1.4.9";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• نظام التحديث التلقائي الذكي في وضع الاستعداد (Standby): يتم تحميل التحديث تلقائياً في الخلفية بدون أي إغلاق مفاجئ أو مقاطعة للعمل.
-• ظهور زر "🚀 تحديث الآن" في الشريط العلوي فور اكتمال التحميل — بضغطة واحدة يعيد التشغيل ويطبّق التحديث في ثانية بدون إعادة تحميل.
-• يشمل تسعير وخصم الخدمات والبيع المزدوج جملة كرتونة + فرط عبوات.`;
+export const POS_RELEASE_NOTES = `• شعار QuazLink الرسمي الديناميكي في الهيدر: يظهر كأيقونة أنيقة فقط لتوفير المساحة ويتوسع بسلاسة عند تمرير الماوس لعرض QuazLink ERP OS ورقم الإصدار.
+• درج الإعدادات السريعة الديناميكي (Quick Settings): يطوي التكبير وملء الشاشة والوضع الليلي وشارة الفرع داخل سهم صغير يفتح بسلاسة عند تمرير الماوس أو بالضغط.
+• يشمل التحديث التلقائي الصامت بوضع Standby وزر "🚀 تحديث الآن".`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74273142;
-  const portableFileSize = isLegacyWin ? 73676907 : 73939362;
+  const setupFileSize = isLegacyWin ? 74014934 : 74273067;
+  const portableFileSize = isLegacyWin ? 73676907 : 73939320;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحديث تلقائي في وضع Standby + زر تحديث الآن)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحديث تلقائي في وضع Standby + زر "تحديث الآن" 🚀)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — الهيدر الديناميكي وشعار QuazLink الرسمي)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (شعار QuazLink الرسمي الديناميكي + درج Quick Settings ✨)`;
 
   return NextResponse.json({
     success: true,
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ...(supportsSafeFastPatch
       ? {
           patchUrl: `/downloads/QuazLink-POS-Patch-v${POS_LATEST_VERSION}.zip?v=${POS_LATEST_VERSION}&t=${new Date(POS_RELEASE_DATE).getTime()}`,
-          patchSize: 1147572,
+          patchSize: 1231394,
         }
       : {}),
     assetSize: setupFileSize,

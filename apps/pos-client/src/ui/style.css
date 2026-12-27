@@ -6295,3 +6295,165 @@ body.theme-preset-golden-hyalos .preview-mini-card .btn-emerald {
   border: 1px solid rgba(129, 140, 248, 0.35);
   color: #c7d2fe;
 }
+
+
+/* ============================================================
+   Dynamic Hover-Expand Official Logo & Quick Settings Drawer
+   ============================================================ */
+.brand.brand-dynamic {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  cursor: pointer;
+  transition: padding 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.25s ease,
+              background 0.25s ease,
+              box-shadow 0.25s ease;
+  flex-shrink: 0;
+}
+.brand.brand-dynamic:hover,
+.brand.brand-dynamic:focus-within {
+  padding: 3px 3px 3px 10px;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.92);
+  box-shadow: 0 0 16px rgba(6, 182, 212, 0.22);
+}
+
+.brand-icon-wrap {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: radial-gradient(circle at center, rgba(6, 182, 212, 0.18), rgba(15, 23, 42, 0.9));
+}
+
+.brand-logo-img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brand.brand-dynamic:hover .brand-logo-img {
+  transform: scale(1.08);
+}
+
+.brand-expandable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  margin-right: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.24s ease,
+              margin-right 0.3s ease;
+}
+.brand.brand-dynamic:hover .brand-expandable,
+.brand.brand-dynamic:focus-within .brand-expandable {
+  max-width: 260px;
+  opacity: 1;
+  margin-right: 8px;
+  pointer-events: auto;
+}
+
+/* Quick Settings Collapsible Pill (Arrow-only by default, glides open on hover or click) */
+.quick-settings-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-glass);
+  transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+  flex-shrink: 0;
+}
+.quick-settings-pill:hover,
+.quick-settings-pill:focus-within,
+.quick-settings-pill.open {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.85);
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.16);
+}
+
+.quick-settings-trigger {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+.quick-settings-pill:hover .quick-settings-trigger,
+.quick-settings-pill:focus-within .quick-settings-trigger,
+.quick-settings-pill.open .quick-settings-trigger {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.quick-settings-chevron {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.quick-settings-pill:hover .quick-settings-chevron,
+.quick-settings-pill:focus-within .quick-settings-chevron,
+.quick-settings-pill.open .quick-settings-chevron {
+  transform: rotate(180deg);
+}
+
+.quick-settings-drawer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.24s ease,
+              padding 0.3s ease;
+}
+.quick-settings-pill:hover .quick-settings-drawer,
+.quick-settings-pill:focus-within .quick-settings-drawer,
+.quick-settings-pill.open .quick-settings-drawer {
+  max-width: 460px;
+  opacity: 1;
+  padding: 0 6px 0 4px;
+  pointer-events: auto;
+}
+
+/* Light Mode harmony */
+body.light-mode .brand.brand-dynamic,
+body.light-mode .quick-settings-pill {
+  background: rgba(241, 245, 249, 0.9);
+  border-color: rgba(148, 163, 184, 0.45);
+}
+body.light-mode .brand.brand-dynamic:hover,
+body.light-mode .quick-settings-pill:hover,
+body.light-mode .quick-settings-pill.open {
+  background: #ffffff;
+  border-color: #0ea5e9;
+}
+body.light-mode .brand.brand-dynamic .brand-title {
+  color: #0f172a;
+}

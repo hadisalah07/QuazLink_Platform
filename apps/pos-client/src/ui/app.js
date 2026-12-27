@@ -7781,3 +7781,20 @@ async function viewHistoricalZReport(shiftId) {
   }
 }
 
+
+
+// -------------------------------------------------------------
+// Dynamic Quick Settings Header Drawer (Hover + Touch Click)
+// -------------------------------------------------------------
+function toggleQuickSettingsDrawer(e) {
+  if (e) e.stopPropagation();
+  const pill = document.getElementById('quickSettingsPill');
+  if (pill) pill.classList.toggle('open');
+}
+
+document.addEventListener('click', (e) => {
+  const pill = document.getElementById('quickSettingsPill');
+  if (pill && pill.classList.contains('open') && !pill.contains(e.target)) {
+    pill.classList.remove('open');
+  }
+});
