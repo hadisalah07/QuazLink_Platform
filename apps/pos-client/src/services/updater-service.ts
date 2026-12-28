@@ -593,15 +593,67 @@ export class PosUpdaterService {
     if (this.stagedInstallerPath && fs.existsSync(this.stagedInstallerPath)) {
       const installerExe = this.stagedInstallerPath;
       if (process.platform === 'win32') {
-        const launched = await this.spawnBreakawayProcess(`"${installerExe}" /S`);
+        const tempDir = path.dirname(installerExe);
+        const currentExe = process.execPath;
+        const setupBase = path.basename(installerExe, path.extname(installerExe));
+        const versionTag = this.stagedVersion ? `v${this.stagedVersion}` : `v${this.currentVersion}`;
+
+        // 1. Visual progress splash window so the user never faces a silent blank screen
+        try {
+          const splashAsset = path.join(__dirname, '..', 'assets', 'update-splash.ps1');
+          const unpackedSplash = (process as any).resourcesPath
+            ? path.join((process as any).resourcesPath, 'app.asar.unpacked', 'dist', 'assets', 'update-splash.ps1')
+            : '';
+          const finalSplashPath = fs.existsSync(splashAsset)
+            ? splashAsset
+            : unpackedSplash && fs.existsSync(unpackedSplash)
+            ? unpackedSplash
+            : '';
+          if (finalSplashPath) {
+            const splash = spawn('powershell.exe', [
+              '-ExecutionPolicy', 'Bypass',
+              '-NoProfile',
+              '-File', finalSplashPath,
+              '-SetupProcessName', setupBase,
+              '-TargetExe', currentExe || '',
+              '-Version', versionTag,
+            ], {
+              detached: true,
+              stdio: 'ignore',
+            });
+            splash.unref();
+          }
+        } catch {}
+
+        // 2. Run silent NSIS installer WITH --force-run so Electron-Builder relaunches automatically
+        const launched = await this.spawnBreakawayProcess(`"${installerExe}" /S --force-run`);
         if (!launched) {
-          const child = spawn(installerExe, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
+          const child = spawn(installerExe, ['/S', '--force-run'], {
+            detached: true,
+            stdio: 'ignore',
+            windowsHide: true,
+          });
           child.unref();
         }
+
+        // 3. Dual-layer relaunch watchdog guarantees the app comes back even if Windows suppresses ExecShell
+        try {
+          if (currentExe && fs.existsSync(currentExe)) {
+            const watchdogScript = path.join(tempDir, 'quazlink-nsis-watchdog.ps1');
+            fs.writeFileSync(
+              watchdogScript,
+              `Start-Sleep -Seconds 5\nWait-Process -Name "${setupBase}" -Timeout 90 -ErrorAction SilentlyContinue\nStart-Sleep -Seconds 2\nif (-not (Get-Process -Name "QuazLink POS*" -ErrorAction SilentlyContinue)) { Start-Process -FilePath "${currentExe}" -WorkingDirectory "${path.dirname(currentExe)}" }\n`,
+              'utf8'
+            );
+            const wdCmd = `powershell.exe -ExecutionPolicy Bypass -WindowStyle Hidden -NoProfile -File "${watchdogScript}"`;
+            await this.spawnBreakawayProcess(wdCmd);
+          }
+        } catch {}
+
         if (onBeforeExit) {
           try { await onBeforeExit(); } catch {}
         }
-        setTimeout(() => process.exit(0), 600);
+        setTimeout(() => process.exit(0), 1000);
         return true;
       }
       throw new Error('Installer relaunch is currently supported on Windows.');
