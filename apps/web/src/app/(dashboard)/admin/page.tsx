@@ -1563,18 +1563,45 @@ export default function AdminDashboardPage() {
                         <span className="text-[11px] text-emerald-400 font-semibold italic">Super Admin • Cloud</span>
                       ) : (
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            onClick={() => handleToggleEnterpriseCloud(u)}
-                            disabled={updatingUserId === u.id}
-                            title={u.subscriptionPlan === "enterprise_cloud" ? "Revoke Enterprise Cloud & Live Monitor" : "Grant Enterprise Cloud & Live Monitor"}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border cursor-pointer ${
-                              u.subscriptionPlan === "enterprise_cloud"
-                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-300"
-                                : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300 hover:bg-emerald-500/20 hover:border-emerald-500/40 hover:text-emerald-200"
-                            }`}
-                          >
-                            {u.subscriptionPlan === "enterprise_cloud" ? "☁️ Cloud ON" : "+ Cloud"}
-                          </button>
+                          {(() => {
+                            const plan = (u.subscriptionPlan || "free").toLowerCase();
+                            const isPaid = plan === "enterprise_cloud" || plan === "business_pro" || plan === "starter";
+                            const expMs = u.subscriptionExpiresAt ? new Date(u.subscriptionExpiresAt).getTime() : null;
+                            const isExpired = isPaid && expMs !== null && expMs < Date.now();
+                            const daysLeft = expMs !== null ? Math.max(0, Math.ceil((expMs - Date.now()) / 86400000)) : null;
+                            const suffix = daysLeft !== null ? ` • ${daysLeft}d` : " ON";
+
+                            let label = "+ Plan";
+                            let styleCls = "bg-cyan-500/10 border-cyan-500/30 text-cyan-300 hover:bg-emerald-500/20 hover:border-emerald-500/40 hover:text-emerald-200";
+                            if (isExpired) {
+                              label = "⏱ Expired";
+                              styleCls = "bg-red-500/15 border-red-500/40 text-red-300 hover:bg-red-500/25";
+                            } else if (plan === "enterprise_cloud") {
+                              label = `☁️ Cloud${suffix}`;
+                              styleCls = "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25";
+                            } else if (plan === "business_pro") {
+                              label = `⚡ Pro${suffix}`;
+                              styleCls = "bg-indigo-500/20 border-indigo-400/40 text-indigo-300 hover:bg-indigo-500/30";
+                            } else if (plan === "starter") {
+                              label = `✨ Starter${suffix}`;
+                              styleCls = "bg-sky-500/20 border-sky-400/40 text-sky-300 hover:bg-sky-500/30";
+                            }
+
+                            const titleText = isPaid
+                              ? `${plan} (${expMs ? `Expires ${new Date(expMs).toLocaleDateString()}` : "Lifetime"}) — click to manage`
+                              : "Assign subscription plan & duration";
+
+                            return (
+                              <button
+                                onClick={() => handleToggleEnterpriseCloud(u)}
+                                disabled={updatingUserId === u.id}
+                                title={titleText}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border cursor-pointer ${styleCls}`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })()}
                           <button
                             onClick={() => handleToggleRole(u)}
                             disabled={updatingUserId === u.id}
