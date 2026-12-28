@@ -33,6 +33,7 @@ import {
   createDevicePairing,
   getDownloadsInfo,
   generatePosLicense,
+  getMe,
   type DownloadsInfoResponse
 } from "@/lib/api";
 import { PLATFORM_VERSION } from "@/lib/version";
@@ -77,13 +78,21 @@ function DownloadPageContent() {
   // Clipboard copy state
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
 
-  // Metadata from API
+  // Metadata from API & Admin role check
   const [downloadsInfo, setDownloadsInfo] = React.useState<DownloadsInfoResponse | null>(null);
+  const [isAdmin, setIsAdmin] = React.useState(false);
 
   React.useEffect(() => {
     getDownloadsInfo()
       .then((data) => setDownloadsInfo(data))
       .catch((err) => console.warn("Failed to load downloads info:", err));
+    getMe()
+      .then((u) => {
+        if (u && (u.role === "admin" || u.email.toLowerCase() === "hadisalah07@gmail.com")) {
+          setIsAdmin(true);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleCopy = (text: string, id: string) => {
@@ -367,7 +376,8 @@ function DownloadPageContent() {
             </div>
           </div>
 
-          {/* Interactive Cloud License Generator */}
+          {/* Interactive Cloud License Generator — Strictly Visible to Admins Only */}
+          {isAdmin && (
           <SpotlightCard
             spotlightColor="rgba(16, 185, 129, 0.25)"
             className="p-6 md:p-8 rounded-2xl border border-emerald-500/30 bg-black/40 space-y-6"
@@ -504,6 +514,7 @@ function DownloadPageContent() {
               )}
             </form>
           </SpotlightCard>
+          )}
 
           {/* POS Features Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
