@@ -9,11 +9,12 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.15';
+export const POS_LATEST_VERSION = '1.4.16';
 export const POS_RELEASE_DATE = '2026-12-28';
-export const POS_RELEASE_NOTES = `• ترقية أمنية شاملة (4 طبقات حماية): تشفير التراخيص بتوقيع Ed25519 الرقمي غير القابل للتزوير، تجميع محكم ASAR، تشويش متقدم للكود، وتحويل ملفات النظام إلى V8 Bytecode (.jsc) لحماية كاملة.
-• توافق كامل 100% مع جميع بياناتك وقواعد بيانات SQLite وتراخيصك الحالية دون أي تغيير في الواجهة أو السرعة.
-• يتضمن جميع مميزات استوديو تصميم الفاتورة وتعدد أرقام الهاتف.`;
+export const POS_RELEASE_NOTES = `• دمج زرار الفاتورة في سويتش واحد أنيق ( بيع | شراء ) بألوان مميزة، مع إضافة سويتش مباشر ( جملة | فرط ) للتبديل الفوري بين الكرتونة وسعر الجملة وبين وحدات الفرط.
+• توضيح مسمى وحدة الفرط في بطاقة الصنف (علبة / كارت / شيالة / طقم / قطعة) لسهولة الإدخال.
+• إظهار شريط تمرير أفقي أنيق (Scrollbar) لشريط الاختصارات العلوي مع دعم التمرير بعجلة الماوس لمستخدمي الكمبيوتر.
+• يشمل جميع طبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -255,8 +256,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحكم كامل بعناصر الفاتورة وتعدد أرقام الهاتف)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحكم كامل بعناصر الفاتورة + تعدد أرقام الموبايل ✨)`;
 
-    // Clients <= 1.4.14 run unpacked resources/app/dist; omit patchUrl so they cleanly upgrade to sealed app.asar via Setup.exe
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.15') >= 0;
+    // Always upgrade <= 1.4.15 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.16') >= 0;
 
     res.json({
       success: true,
