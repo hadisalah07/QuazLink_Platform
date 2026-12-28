@@ -546,11 +546,19 @@
   <!-- VIEW 6: Settings, Licensing & Modular Platform Engine -->
   <section class="mgmt-view app-view" id="settingsView">
     <div class="mgmt-header settings-main-header">
-      <div class="mgmt-title-group">
-        <h2>⚙️ إعدادات النظام، التراخيص والموديولات</h2>
-        <p class="mgmt-desc">تخصيص خصائص البرنامج، تفعيل وإلغاء ميزات الكاشير، وبصمة الجهاز لمنصة QuazLink</p>
+      <div class="mgmt-title-group" style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2>⚙️ إعدادات النظام، التراخيص والموديولات</h2>
+          <p class="mgmt-desc">تخصيص خصائص البرنامج، تفعيل وإلغاء ميزات الكاشير، وبصمة الجهاز لمنصة QuazLink</p>
+        </div>
+        <button type="button" class="btn-open-smart-sidebar" onclick="openSmartSidebar('settings')" title="فتح القائمة الجانبية الذكية والبحث (Ctrl+K)">
+          <span>☰</span>
+          <span>كل أقسام الإعدادات والبحث السريع</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
       </div>
-      <div class="settings-subtabs-nav view-subtabs">
+      <!-- Hidden legacy subtab buttons preserved so existing JS getElementById/active logic stays 100% intact -->
+      <div class="settings-subtabs-nav view-subtabs" style="display:none !important;" aria-hidden="true">
         <button type="button" class="subtab active" id="btnSubtabLicense" onclick="switchSettingsSubtab('license')">🔐 الترخيص والعتاد</button>
         <button type="button" class="subtab" id="btnSubtabCredits" onclick="switchSettingsSubtab('credits')">💳 محفظة الكريديت</button>
         <button type="button" class="subtab" id="btnSubtabSync" onclick="switchSettingsSubtab('sync')">☁️ المزامنة السحابية</button>
@@ -3322,6 +3330,252 @@
       </div>
     </div>
   </div>
+
+  <!-- Smart Right-Edge Command Sidebar & Half-Circle Drag Handle -->
+  <div id="smartEdgeBackdrop" class="smart-edge-backdrop" onclick="closeSmartSidebar()"></div>
+
+  <button
+    type="button"
+    id="smartEdgeHandle"
+    class="smart-edge-handle"
+    aria-label="فتح القائمة الذكية"
+    title="القائمة الذكية والبحث السريع — اسحب أو اضغط (Ctrl+K)"
+  >
+    <span class="smart-edge-handle-chevron" id="smartEdgeChevron">❮</span>
+  </button>
+
+  <aside id="smartCommandSidebar" class="smart-command-sidebar" dir="rtl" aria-label="القائمة الذكية والبحث">
+    <div class="smart-sb-header">
+      <div class="smart-sb-brand">
+        <img src="quazlink-logo.png" alt="QuazLink" class="smart-sb-logo">
+        <div>
+          <div class="smart-sb-title">QuazLink Command</div>
+          <div class="smart-sb-subtitle">انتقل لأي قسم أو إعداد أو أمر فوراً</div>
+        </div>
+      </div>
+      <button type="button" class="smart-sb-close" onclick="closeSmartSidebar()" title="إغلاق (Esc)">✕</button>
+    </div>
+
+    <!-- Smart Instant Search Bar -->
+    <div class="smart-sb-search-wrap">
+      <span class="smart-sb-search-icon">🔍</span>
+      <input
+        type="text"
+        id="smartSidebarSearch"
+        class="smart-sb-search-input"
+        placeholder="ابحث عن قسم، إعداد، ETA، طباعة، F12..."
+        autocomplete="off"
+      >
+      <button
+        type="button"
+        id="smartSidebarSearchClear"
+        class="smart-sb-search-clear"
+        style="display:none;"
+        onclick="clearSmartSidebarSearch()"
+        title="مسح البحث"
+      >✕</button>
+      <kbd class="smart-sb-kbd">Ctrl+K</kbd>
+    </div>
+
+    <div id="smartSbMetaRow" class="smart-sb-meta-row" style="display:none;">
+      <span id="smartSbResultCount">0 نتيجة</span>
+      <span class="smart-sb-meta-hint">↑↓ للتنقل • Enter للتنفيذ</span>
+    </div>
+
+    <div class="smart-sb-body" id="smartSbBody">
+      <!-- 1. Main Navigation Views -->
+      <div class="smart-sb-group" data-group="main">
+        <div class="smart-sb-group-title">🧭 الأقسام الرئيسية</div>
+        <button type="button" class="smart-sb-item" data-view="posView" data-search="الكاشير pos بيع فاتورة شاشة رئيسية cashier" onclick="smartNavView('posView')">
+          <span class="smart-sb-item-icon">🛒</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">الكاشير (POS)</span>
+            <span class="smart-sb-item-desc">شاشة البيع وإصدار الفواتير</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-view="salesInvoicesView" data-search="فواتير البيع المبيعات مرتجع تقارير مبيعات sales invoices returns" onclick="smartNavView('salesInvoicesView')">
+          <span class="smart-sb-item-icon">🧾</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">فواتير البيع</span>
+            <span class="smart-sb-item-desc">سجل المبيعات والمرتجعات وصافي النقدية</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-view="purchasesView" data-search="فواتير الشراء المشتريات توريد موردين purchases" onclick="smartNavView('purchasesView')">
+          <span class="smart-sb-item-icon">🚚</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">فواتير الشراء</span>
+            <span class="smart-sb-item-desc">سجل المشتريات والتوريد للمخزن</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-view="inventoryView" data-search="المخزن المنتجات الاصناف جرد كرتونة علبة كارت شيالة inventory products stock" onclick="smartNavView('inventoryView')">
+          <span class="smart-sb-item-icon">📦</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">المخزن والمنتجات</span>
+            <span class="smart-sb-item-desc">إدارة الأصناف والأسعار والجرد</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-view="crmView" data-search="العملاء الموردين الآجل الديون مديونية كشف حساب crm customers suppliers" onclick="smartNavView('crmView')">
+          <span class="smart-sb-item-icon">👥</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">العملاء والموردين والآجل</span>
+            <span class="smart-sb-item-desc">كشوف الحسابات والتحصيل والديون</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-view="lowStockView" data-search="النواقص تنبيه مخزون منخفض طلب شراء low stock" onclick="smartNavView('lowStockView')">
+          <span class="smart-sb-item-icon">⚠️</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">النواقص</span>
+            <span class="smart-sb-item-desc">الأصناف التي قاربت على النفاد</span>
+          </span>
+          <span class="smart-sb-badge warn" id="smartSbLowStockBadge">0</span>
+        </button>
+      </div>
+
+      <!-- 2. System Settings Sub-Tabs (moved from Image 3!) -->
+      <div class="smart-sb-group" data-group="settings">
+        <div class="smart-sb-group-title">⚙️ إعدادات النظام والترخيص</div>
+        <button type="button" class="smart-sb-item" data-subtab="license" data-search="الترخيص العتاد بصمة الجهاز تفعيل مفتاح license hwid" onclick="smartNavSettings('license')">
+          <span class="smart-sb-item-icon">🔐</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">الترخيص والعتاد</span>
+            <span class="smart-sb-item-desc">بصمة الجهاز وتفعيل النسخة</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="credits" data-search="محفظة الكريديت رصيد شحن قسيمة واتساب ذكاء اصطناعي credits wallet" onclick="smartNavSettings('credits')">
+          <span class="smart-sb-item-icon">💳</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">محفظة الكريديت</span>
+            <span class="smart-sb-item-desc">رصيد AI ورسائل الواتساب</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="sync" data-search="المزامنة السحابية كلاود اوفلاين ربط الفروع sync cloud" onclick="smartNavSettings('sync')">
+          <span class="smart-sb-item-icon">☁️</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">المزامنة السحابية</span>
+            <span class="smart-sb-item-desc">ربط الفروع والمزامنة التلقائية</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="backups" data-search="النسخ الاحتياطية جوجل درايف استعادة قاعدة البيانات backup restore google drive" onclick="smartNavSettings('backups')">
+          <span class="smart-sb-item-icon">💾</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">النسخ الاحتياطية</span>
+            <span class="smart-sb-item-desc">حفظ واستعادة البيانات وجوجل درايف</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="store" data-search="بيانات المحل الضرائب الفاتورة اللوجو تصميم الطباعة سجل تجاري eta store tax invoice logo print" onclick="smartNavSettings('store')">
+          <span class="smart-sb-item-icon">🏪</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">بيانات المحل والضرائب ETA</span>
+            <span class="smart-sb-item-desc">استوديو تصميم الفاتورة والشعار</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="modules" data-search="الموديولات الميزات تفعيل تعطيل اضافات modules features" onclick="smartNavSettings('modules')">
+          <span class="smart-sb-item-icon">🧩</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">الموديولات والميزات</span>
+            <span class="smart-sb-item-desc">تخصيص خصائص الكاشير</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="shifts" data-search="الورديات الخزينة الدرج تقفيل شيفت تقرير z shifts cash drawer" onclick="smartNavSettings('shifts')">
+          <span class="smart-sb-item-icon">⏱️</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">إدارة الورديات والخزينة</span>
+            <span class="smart-sb-item-desc">الشيفتات والدرج وتقرير Z-Report</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="theme" data-search="المظهر الخلفيات الالوان ليلي نهاري ثيم زجاجي theme glass prism dark light" onclick="smartNavSettings('theme')">
+          <span class="smart-sb-item-icon">🎨</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">المظهر والخلفيات</span>
+            <span class="smart-sb-item-desc">محرك Glass Prism والألوان</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-subtab="updates" data-search="التحديثات الاصدار الجديد فحص تحديث updates version" onclick="smartNavSettings('updates')">
+          <span class="smart-sb-item-icon">🔄</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">التحديثات (Updates)</span>
+            <span class="smart-sb-item-desc">فحص وتثبيت أحدث إصدار</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- 3. Quick Cashier Actions (from Image 1!) -->
+      <div class="smart-sb-group" data-group="quick">
+        <div class="smart-sb-group-title">⚡ إجراءات واختصارات سريعة</div>
+        <button type="button" class="smart-sb-item" data-search="بحث باركود مسدس ليزر صنف f1 barcode search" onclick="smartQuickAction('search')">
+          <span class="smart-sb-item-icon">🔎</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">بحث / باركود</span>
+            <span class="smart-sb-item-desc">التركيز على خانة الباركود والبحث</span>
+          </span>
+          <kbd class="smart-sb-item-kbd">F1</kbd>
+        </button>
+        <button type="button" class="smart-sb-item" data-search="تبديل بيع شراء نوع الفاتورة f2 sale purchase toggle" onclick="smartQuickAction('toggleType')">
+          <span class="smart-sb-item-icon">🔄</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">تبديل (بيع / شراء)</span>
+            <span class="smart-sb-item-desc">التبديل بين فاتورة بيع وفاتورة شراء</span>
+          </span>
+          <kbd class="smart-sb-item-kbd">F2</kbd>
+        </button>
+        <button type="button" class="smart-sb-item" data-search="جملة فرط كرتونة علبة كارت شيالة سعر wholesale retail" onclick="smartQuickAction('togglePrice')">
+          <span class="smart-sb-item-icon">🏷️</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">تبديل (جملة / فرط)</span>
+            <span class="smart-sb-item-desc">التبديل الفوري بين الجملة والفرط</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-search="عميل مورد اختيار اسم f3 customer supplier" onclick="smartQuickAction('customer')">
+          <span class="smart-sb-item-icon">👤</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">اختيار العميل / المورد</span>
+            <span class="smart-sb-item-desc">تحديد الطرف الآخر للفاتورة</span>
+          </span>
+          <kbd class="smart-sb-item-kbd">F3</kbd>
+        </button>
+        <button type="button" class="smart-sb-item" data-search="خصم فوري تخفيض discount f9" onclick="smartQuickAction('discount')">
+          <span class="smart-sb-item-icon">💸</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">خصم فوري</span>
+            <span class="smart-sb-item-desc">تطبيق خصم مباشر على الفاتورة</span>
+          </span>
+          <kbd class="smart-sb-item-kbd">F9</kbd>
+        </button>
+        <button type="button" class="smart-sb-item" data-search="الخزينة الوردية فتح غلق shift cash drawer f8" onclick="smartQuickAction('shift')">
+          <span class="smart-sb-item-icon">🏦</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">الخزينة والوردية</span>
+            <span class="smart-sb-item-desc">متابعة الدرج وإغلاق الشيفت</span>
+          </span>
+          <kbd class="smart-sb-item-kbd">F8</kbd>
+        </button>
+        <button type="button" class="smart-sb-item" data-search="دفع طباعة حفظ انهاء الفاتورة checkout print f12" onclick="smartQuickAction('checkout')">
+          <span class="smart-sb-item-icon">🖨️</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">دفع وطباعة الفاتورة</span>
+            <span class="smart-sb-item-desc">إتمام الفاتورة والطباعة فوراً</span>
+          </span>
+          <kbd class="smart-sb-item-kbd">F12</kbd>
+        </button>
+
+        <!-- Quick Print Format Pills -->
+        <div class="smart-sb-print-row" data-search="حجم الطباعة حراري a4 a5 ورق print format thermal">
+          <span class="smart-sb-print-label">🖨️ نموذج الطباعة:</span>
+          <div class="smart-sb-print-pills">
+            <button type="button" class="smart-print-pill" data-fmt="thermal" onclick="smartSetPrintFormat('thermal')">حراري</button>
+            <button type="button" class="smart-print-pill" data-fmt="a4" onclick="smartSetPrintFormat('a4')">A4</button>
+            <button type="button" class="smart-print-pill" data-fmt="a5" onclick="smartSetPrintFormat('a5')">A5</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="smartSbEmpty" class="smart-sb-empty" style="display:none;">
+        <div>🔎</div>
+        <p>مفيش نتائج مطابقة لبحثك</p>
+        <span>جرّب كلمة تانية زي: ETA، طباعة، جملة، ترخيص</span>
+      </div>
+    </div>
+  </aside>
 
   <!-- Floating Toast Notifications (Zero blocking browser alerts) -->
   <div id="toastContainer" class="toast-container"></div>

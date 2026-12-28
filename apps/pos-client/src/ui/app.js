@@ -8598,3 +8598,301 @@ document.addEventListener('click', (e) => {
     pill.classList.remove('open');
   }
 });
+
+// -------------------------------------------------------------
+// Smart Right-Edge Command Sidebar (Drag + Smart Arabic Search)
+// -------------------------------------------------------------
+let smartSbKbdIndex = -1;
+
+function normalizeSmartSearchText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[\u064B-\u065F]/g, '')
+    .trim();
+}
+
+function syncSmartSidebarState() {
+  // Sync low stock badge count
+  const srcBadge = document.getElementById('lowStockCountBadge');
+  const dstBadge = document.getElementById('smartSbLowStockBadge');
+  if (srcBadge && dstBadge) dstBadge.textContent = srcBadge.textContent || '0';
+
+  // Sync active main view
+  const activeView = document.querySelector('.app-view.active')?.id || '';
+  document.querySelectorAll('.smart-sb-item[data-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === activeView);
+  });
+
+  // Sync active settings subtab
+  const activeSubtabBtn = document.querySelector('.settings-subtabs-nav .subtab.active');
+  const activeSubtabId = activeSubtabBtn?.id || '';
+  const subtabMap = {
+    btnSubtabLicense: 'license',
+    btnSubtabCredits: 'credits',
+    btnSubtabSync: 'sync',
+    btnSubtabBackups: 'backups',
+    btnSubtabStore: 'store',
+    btnSubtabModules: 'modules',
+    btnSubtabShifts: 'shifts',
+    btnSubtabTheme: 'theme',
+    btnSubtabUpdates: 'updates',
+  };
+  const activeKey = subtabMap[activeSubtabId] || '';
+  document.querySelectorAll('.smart-sb-item[data-subtab]').forEach((btn) => {
+    btn.classList.toggle('active', activeView === 'settingsView' && btn.dataset.subtab === activeKey);
+  });
+
+  // Sync active print format pill
+  const sel = document.getElementById('posActivePrintFormatSelect');
+  const fmt = sel ? sel.value : 'thermal';
+  document.querySelectorAll('.smart-print-pill').forEach((p) => {
+    p.classList.toggle('active', p.dataset.fmt === fmt);
+  });
+}
+
+function openSmartSidebar(focusGroup) {
+  const sb = document.getElementById('smartCommandSidebar');
+  const handle = document.getElementById('smartEdgeHandle');
+  const backdrop = document.getElementById('smartEdgeBackdrop');
+  const input = document.getElementById('smartSidebarSearch');
+  if (!sb || !handle || !backdrop) return;
+
+  sb.style.transform = '';
+  handle.style.right = '';
+  sb.classList.add('open');
+  handle.classList.add('open');
+  backdrop.classList.add('open');
+  syncSmartSidebarState();
+
+  setTimeout(() => {
+    if (input) input.focus();
+    if (focusGroup === 'settings') {
+      const g = sb.querySelector('.smart-sb-group[data-group="settings"]');
+      if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, 80);
+}
+
+function closeSmartSidebar() {
+  const sb = document.getElementById('smartCommandSidebar');
+  const handle = document.getElementById('smartEdgeHandle');
+  const backdrop = document.getElementById('smartEdgeBackdrop');
+  if (!sb || !handle || !backdrop) return;
+
+  sb.style.transform = '';
+  handle.style.right = '';
+  sb.classList.remove('open');
+  handle.classList.remove('open');
+  backdrop.classList.remove('open');
+  smartSbKbdIndex = -1;
+  document.querySelectorAll('.smart-sb-item.kbd-focus').forEach((el) => el.classList.remove('kbd-focus'));
+}
+
+function toggleSmartSidebar() {
+  const sb = document.getElementById('smartCommandSidebar');
+  if (sb && sb.classList.contains('open')) {
+    closeSmartSidebar();
+  } else {
+    openSmartSidebar();
+  }
+}
+
+function clearSmartSidebarSearch() {
+  const input = document.getElementById('smartSidebarSearch');
+  if (input) {
+    input.value = '';
+    filterSmartSidebar('');
+    input.focus();
+  }
+}
+
+function filterSmartSidebar(rawQuery) {
+  const q = normalizeSmartSearchText(rawQuery);
+  const clearBtn = document.getElementById('smartSidebarSearchClear');
+  const metaRow = document.getElementById('smartSbMetaRow');
+  const countEl = document.getElementById('smartSbResultCount');
+  const emptyEl = document.getElementById('smartSbEmpty');
+
+  if (clearBtn) clearBtn.style.display = q ? 'inline-block' : 'none';
+
+  const groups = document.querySelectorAll('#smartSbBody .smart-sb-group');
+  let totalVisible = 0;
+
+  groups.forEach((group) => {
+    const items = group.querySelectorAll('.smart-sb-item, .smart-sb-print-row');
+    let groupVisible = 0;
+    items.forEach((item) => {
+      const hay = normalizeSmartSearchText((item.dataset.search || '') + ' ' + item.textContent);
+      const match = !q || q.split(/\s+/).every((tok) => hay.includes(tok));
+      item.style.display = match ? '' : 'none';
+      item.classList.remove('kbd-focus');
+      if (match) {
+        groupVisible++;
+        totalVisible++;
+      }
+    });
+    group.style.display = groupVisible > 0 ? '' : 'none';
+  });
+
+  if (metaRow && countEl) {
+    if (q) {
+      metaRow.style.display = 'flex';
+      countEl.textContent = `${totalVisible} نتيجة مطابقة`;
+    } else {
+      metaRow.style.display = 'none';
+    }
+  }
+  if (emptyEl) emptyEl.style.display = totalVisible === 0 ? 'block' : 'none';
+  smartSbKbdIndex = -1;
+}
+
+function smartNavView(viewId) {
+  if (typeof switchView === 'function') switchView(viewId);
+  closeSmartSidebar();
+}
+
+function smartNavSettings(subtabKey) {
+  if (typeof switchView === 'function') switchView('settingsView');
+  if (typeof switchSettingsSubtab === 'function') switchSettingsSubtab(subtabKey);
+  closeSmartSidebar();
+}
+
+function smartQuickAction(action) {
+  closeSmartSidebar();
+  if (action === 'search') {
+    if (typeof switchView === 'function') switchView('posView');
+    setTimeout(() => { if (typeof focusSearch === 'function') focusSearch(); }, 60);
+  } else if (action === 'toggleType') {
+    if (typeof switchView === 'function') switchView('posView');
+    if (typeof toggleInvoiceType === 'function') toggleInvoiceType();
+  } else if (action === 'togglePrice') {
+    if (typeof switchView === 'function') switchView('posView');
+    if (typeof setPriceMode === 'function') {
+      setPriceMode(state.priceType === 'wholesale' ? 'retail' : 'wholesale');
+    }
+  } else if (action === 'customer') {
+    if (typeof switchView === 'function') switchView('posView');
+    if (typeof openCustomerModal === 'function') openCustomerModal();
+  } else if (action === 'discount') {
+    if (typeof switchView === 'function') switchView('posView');
+    if (typeof openDiscountModal === 'function') openDiscountModal();
+  } else if (action === 'shift') {
+    if (typeof openShiftControlModal === 'function') openShiftControlModal();
+  } else if (action === 'checkout') {
+    if (typeof switchView === 'function') switchView('posView');
+    if (typeof handleCheckout === 'function') handleCheckout(true);
+  }
+}
+
+function smartSetPrintFormat(fmt) {
+  const sel = document.getElementById('posActivePrintFormatSelect');
+  if (sel) {
+    sel.value = fmt;
+    if (typeof onCashierPrintFormatChange === 'function') onCashierPrintFormatChange(fmt);
+  }
+  syncSmartSidebarState();
+}
+
+// Initialize Handle Drag Gesture + Search + Keyboard Shortcuts (Ctrl+K / Esc / Arrows)
+document.addEventListener('DOMContentLoaded', () => {
+  const handle = document.getElementById('smartEdgeHandle');
+  const sb = document.getElementById('smartCommandSidebar');
+  const searchInput = document.getElementById('smartSidebarSearch');
+
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => filterSmartSidebar(e.target.value));
+    searchInput.addEventListener('keydown', (e) => {
+      const visibleItems = Array.from(document.querySelectorAll('#smartSbBody .smart-sb-item')).filter(
+        (el) => el.style.display !== 'none' && el.closest('.smart-sb-group')?.style.display !== 'none'
+      );
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!visibleItems.length) return;
+        smartSbKbdIndex = (smartSbKbdIndex + 1) % visibleItems.length;
+        visibleItems.forEach((el, idx) => el.classList.toggle('kbd-focus', idx === smartSbKbdIndex));
+        visibleItems[smartSbKbdIndex].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!visibleItems.length) return;
+        smartSbKbdIndex = (smartSbKbdIndex - 1 + visibleItems.length) % visibleItems.length;
+        visibleItems.forEach((el, idx) => el.classList.toggle('kbd-focus', idx === smartSbKbdIndex));
+        visibleItems[smartSbKbdIndex].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const target = visibleItems[smartSbKbdIndex >= 0 ? smartSbKbdIndex : 0];
+        if (target) target.click();
+      }
+    });
+  }
+
+  // Smooth interactive pointer drag on the half-circle handle
+  if (handle && sb) {
+    let dragging = false;
+    let startX = 0;
+    let moved = false;
+    let wasOpen = false;
+    const width = 320;
+
+    handle.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      wasOpen = sb.classList.contains('open');
+      handle.setPointerCapture(e.pointerId);
+      sb.classList.add('dragging');
+      handle.classList.add('dragging');
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 5) moved = true;
+      if (!moved) return;
+
+      const baseOffset = wasOpen ? 0 : width;
+      const nextTranslate = Math.max(0, Math.min(width, baseOffset + dx));
+      sb.style.transform = `translateX(${nextTranslate}px)`;
+      handle.style.right = `${width - nextTranslate}px`;
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      sb.classList.remove('dragging');
+      handle.classList.remove('dragging');
+
+      if (!moved) {
+        toggleSmartSidebar();
+        return;
+      }
+      const dx = e.clientX - startX;
+      sb.style.transform = '';
+      handle.style.right = '';
+      if (!wasOpen && dx < -45) {
+        openSmartSidebar();
+      } else if (wasOpen && dx > 45) {
+        closeSmartSidebar();
+      } else if (wasOpen) {
+        openSmartSidebar();
+      } else {
+        closeSmartSidebar();
+      }
+    };
+
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+  }
+
+  // Global Ctrl+K & Escape shortcuts
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      toggleSmartSidebar();
+    } else if (e.key === 'Escape' && sb && sb.classList.contains('open')) {
+      closeSmartSidebar();
+    }
+  });
+});
