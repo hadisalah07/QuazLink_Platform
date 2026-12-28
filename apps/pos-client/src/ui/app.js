@@ -3678,9 +3678,11 @@ async function loadSalesInvoices() {
 
 function updateSalesKpis(invoices) {
   let totalAmount = 0;
+  let totalReturns = 0;
   let totalPaid = 0;
   let totalRemaining = 0;
   let saleCount = 0;
+  let returnCount = 0;
 
   invoices.forEach((inv) => {
     if (inv.type === 'sale') {
@@ -3689,19 +3691,30 @@ function updateSalesKpis(invoices) {
       totalRemaining += inv.remainingAmount || 0;
       saleCount++;
     } else if (inv.type === 'sale_return') {
-      totalAmount -= inv.finalAmount || 0;
+      const retAmt = Math.abs(inv.finalAmount || 0);
+      const retPaid = Math.abs(inv.paidAmount !== undefined ? inv.paidAmount : retAmt);
+      const retRem = Math.abs(inv.remainingAmount || 0);
+      totalReturns += retAmt;
+      totalAmount -= retAmt;
+      totalPaid -= retPaid;
+      totalRemaining -= retRem;
+      returnCount++;
     }
   });
 
   const totalEl = document.getElementById('salesKpiTotalAmount');
+  const returnsEl = document.getElementById('salesKpiReturnsAmount');
+  const returnsCountEl = document.getElementById('salesKpiReturnsCount');
   const countEl = document.getElementById('salesKpiCount');
   const paidEl = document.getElementById('salesKpiPaid');
   const remEl = document.getElementById('salesKpiRemaining');
 
-  if (totalEl) totalEl.textContent = `${Math.max(0, totalAmount).toFixed(2)} EGP`;
+  if (totalEl) totalEl.textContent = `${totalAmount.toFixed(2)} EGP`;
+  if (returnsEl) returnsEl.textContent = totalReturns > 0 ? `-${totalReturns.toFixed(2)} EGP` : '0.00 EGP';
+  if (returnsCountEl) returnsCountEl.textContent = `${returnCount} مرتجع`;
   if (countEl) countEl.textContent = saleCount;
   if (paidEl) paidEl.textContent = `${totalPaid.toFixed(2)} EGP`;
-  if (remEl) remEl.textContent = `${totalRemaining.toFixed(2)} EGP`;
+  if (remEl) remEl.textContent = `${Math.max(0, totalRemaining).toFixed(2)} EGP`;
 }
 
 function setSalesInvoiceFilter(filterType) {
@@ -3780,10 +3793,10 @@ function renderSalesInvoicesTable(invoices) {
       </td>
       <td style="font-size:0.76rem; color:var(--text-muted);">${dateStr}</td>
       <td style="text-align:center;"><span class="badge-stock in-stock" style="padding:2px 6px;">${inv.itemCount || 1}</span></td>
-      <td class="price-text">${inv.subtotal.toFixed(2)} EGP</td>
+      <td class="price-text" style="${isReturn ? 'color:#fca5a5;' : ''}">${isReturn ? `-${Math.abs(inv.subtotal).toFixed(2)}` : inv.subtotal.toFixed(2)} EGP</td>
       <td class="price-text" style="color:var(--accent-amber);">${inv.discountAmount > 0 ? `-${inv.discountAmount.toFixed(2)}` : '0.00'} EGP</td>
-      <td class="price-text" style="color:var(--accent-emerald); font-weight:800; font-size:0.88rem;">${inv.finalAmount.toFixed(2)} EGP</td>
-      <td class="price-text">${inv.paidAmount.toFixed(2)} EGP</td>
+      <td class="price-text" style="color:${isReturn ? '#f87171' : 'var(--accent-emerald)'}; font-weight:800; font-size:0.88rem;">${isReturn ? `-${Math.abs(inv.finalAmount).toFixed(2)}` : inv.finalAmount.toFixed(2)} EGP</td>
+      <td class="price-text" style="${isReturn ? 'color:#fca5a5; font-weight:700;' : ''}">${isReturn ? `-${Math.abs(inv.paidAmount).toFixed(2)}` : inv.paidAmount.toFixed(2)} EGP</td>
       <td class="price-text" ${remainingClass}>${inv.remainingAmount.toFixed(2)} EGP</td>
       <td><span class="badge-terminal">${methodBadge}</span></td>
       <td>
