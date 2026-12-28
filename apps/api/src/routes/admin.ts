@@ -388,7 +388,7 @@ router.patch('/users/:userId/subscription', async (req: Request, res: Response) 
     }
 
     let expiresAt: Date | null = null;
-    if (subscriptionPlan === 'enterprise_cloud' && durationDays && Number(durationDays) > 0) {
+    if (subscriptionPlan !== 'free' && durationDays && Number(durationDays) > 0) {
       expiresAt = new Date(Date.now() + Number(durationDays) * 24 * 60 * 60 * 1000);
     }
 

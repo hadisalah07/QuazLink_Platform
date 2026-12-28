@@ -88,6 +88,12 @@ export default function AdminDashboardPage() {
   // Ping simulation state for active nodes
   const [pingStates, setPingStates] = React.useState<Record<string, { pinging: boolean; ms?: number }>>({});
 
+  // Custom Subscription & Duration Modal state (replaces native browser confirm)
+  const [subModalUser, setSubModalUser] = React.useState<AdminUserItem | null>(null);
+  const [subModalPlan, setSubModalPlan] = React.useState<"enterprise_cloud" | "business_pro" | "starter" | "free">("enterprise_cloud");
+  const [subModalDays, setSubModalDays] = React.useState<number>(30);
+  const [subModalError, setSubModalError] = React.useState<string | null>(null);
+
   // Search & Filter state
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activeTab, setActiveTab] = React.useState<"all" | "active" | "admins" | "with_runners">("all");
@@ -173,23 +179,24 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function handleToggleEnterpriseCloud(user: AdminUserItem) {
-    const isCurrentlyEnterprise = user.subscriptionPlan === "enterprise_cloud" || user.hasEnterpriseCloud;
-    const nextPlan = isCurrentlyEnterprise ? "free" : "enterprise_cloud";
-    const confirmMsg =
-      nextPlan === "enterprise_cloud"
-        ? (isAr
-            ? `تفعيل اشتراك Enterprise Cloud (وصلاحية برج المراقبة Live Monitor) للحساب ${user.email} لمدة سنة؟`
-            : `Grant Enterprise Cloud & Live Monitor access to ${user.email} for 1 year?`)
-        : (isAr
-            ? `إلغاء اشتراك Enterprise Cloud وسحب صلاحية Live Monitor من ${user.email}؟`
-            : `Revoke Enterprise Cloud & Live Monitor access from ${user.email}?`);
+  function handleToggleEnterpriseCloud(user: AdminUserItem) {
+    setSubModalError(null);
+    setSubModalUser(user);
+    const currentPlan = (user.subscriptionPlan || "free") as "enterprise_cloud" | "business_pro" | "starter" | "free";
+    setSubModalPlan(currentPlan === "free" ? "enterprise_cloud" : currentPlan);
+    setSubModalDays(30);
+  }
 
-    if (!confirm(confirmMsg)) return;
+  async function handleConfirmSubscriptionUpdate(targetPlanOverride?: "free") {
+    if (!subModalUser) return;
+    const user = subModalUser;
+    const finalPlan = targetPlanOverride ?? subModalPlan;
+    const finalDays = finalPlan === "free" ? undefined : (subModalDays > 0 ? subModalDays : undefined);
 
+    setSubModalError(null);
     setUpdatingUserId(user.id);
     try {
-      const res = await updateUserSubscription(user.id, nextPlan, nextPlan === "enterprise_cloud" ? 365 : undefined);
+      const res = await updateUserSubscription(user.id, finalPlan, finalDays);
       setData((prev) => {
         if (!prev) return prev;
         return {
@@ -206,8 +213,9 @@ export default function AdminDashboardPage() {
           ),
         };
       });
+      setSubModalUser(null);
     } catch (err: any) {
-      alert(err.message || "Failed to update subscription");
+      setSubModalError(err.message || "Failed to update subscription");
     } finally {
       setUpdatingUserId(null);
     }
@@ -1588,6 +1596,164 @@ export default function AdminDashboardPage() {
           </table>
         </div>
       </div>
+
+      {/* ── CUSTOM SUBSCRIPTION & DURATION MODAL ───────────────────────── */}
+      {subModalUser && (
+        <div
+          dir={isAr ? "rtl" : "ltr"}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150"
+        >
+          <div
+            className="fixed inset-0"
+            onClick={() => {
+              if (updatingUserId !== subModalUser.id) setSubModalUser(null);
+            }}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-cyan-500/30 bg-[#0B1220] shadow-[0_24px_80px_rgba(0,0,0,0.75)] overflow-hidden">
+            {/* Header */}
+            <div className="p-5 border-b border-white/10 bg-gradient-to-r from-cyan-500/10 via-slate-900 to-emerald-500/10 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <span>{isAr ? "إدارة الاشتراك والمدة" : "Manage Subscription & Duration"}</span>
+                </h3>
+                <p className="text-xs text-cyan-300 font-mono truncate mt-0.5">{subModalUser.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubModalUser(null)}
+                disabled={updatingUserId === subModalUser.id}
+                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-colors cursor-pointer"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 space-y-5">
+              {/* Plan Selector */}
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-gray-300 block">
+                  {isAr ? "نوع الباقة" : "Subscription Plan"}
+                </label>
+                <div className="grid grid-cols-1 gap-2">
+                  {[
+                    {
+                      id: "enterprise_cloud" as const,
+                      label: isAr ? "Enterprise Cloud + برج المراقبة Live Monitor" : "Enterprise Cloud + Live Monitor",
+                      desc: isAr ? "جميع خدمات الأتمتة + مراقبة الفروع الحية" : "All automation + live branch monitor",
+                    },
+                    {
+                      id: "business_pro" as const,
+                      label: isAr ? "Business Pro (أتمتة كاملة)" : "Business Pro (Full Automation)",
+                      desc: isAr ? "Compose + Workflows + Runner + AI" : "Compose + Workflows + Runner + AI",
+                    },
+                    {
+                      id: "starter" as const,
+                      label: isAr ? "Starter (باقة بداية)" : "Starter Plan",
+                      desc: isAr ? "تفعيل خدمات الأتمتة الأساسية" : "Unlocks core automation features",
+                    },
+                  ].map((plan) => (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => setSubModalPlan(plan.id)}
+                      className={`w-full text-start p-3 rounded-xl border transition-all cursor-pointer ${
+                        subModalPlan === plan.id
+                          ? "bg-cyan-500/15 border-cyan-400/60 text-white shadow-[0_0_20px_rgba(34,211,238,0.12)]"
+                          : "bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.06]"
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{plan.label}</div>
+                      <div className="text-[11px] text-gray-400 mt-0.5">{plan.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Duration Selector */}
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-gray-300 block">
+                  {isAr ? "مدة الاشتراك" : "Duration"}
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { days: 7, label: isAr ? "7 أيام" : "7 Days" },
+                    { days: 14, label: isAr ? "14 يوم" : "14 Days" },
+                    { days: 30, label: isAr ? "30 يوم" : "30 Days" },
+                    { days: 90, label: isAr ? "3 شهور" : "90 Days" },
+                    { days: 180, label: isAr ? "6 شهور" : "180 Days" },
+                    { days: 365, label: isAr ? "سنة كاملة" : "1 Year" },
+                    { days: 0, label: isAr ? "مفتوح (دائم)" : "Lifetime" },
+                  ].map((d) => (
+                    <button
+                      key={d.days}
+                      type="button"
+                      onClick={() => setSubModalDays(d.days)}
+                      className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        d.days === 0 ? "col-span-3" : ""
+                      } ${
+                        subModalDays === d.days
+                          ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-300"
+                          : "bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/10"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+                {subModalDays > 0 && (
+                  <p className="text-[11px] text-gray-400 font-mono pt-1">
+                    {isAr ? "ينتهي في: " : "Expires on: "}
+                    <span className="text-emerald-300">
+                      {new Date(Date.now() + subModalDays * 86400000).toLocaleDateString()}
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              {subModalError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+                  {subModalError}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-white/10 bg-slate-900/80 flex items-center justify-between gap-2">
+              {subModalUser.subscriptionPlan && subModalUser.subscriptionPlan !== "free" ? (
+                <button
+                  type="button"
+                  onClick={() => handleConfirmSubscriptionUpdate("free")}
+                  disabled={updatingUserId === subModalUser.id}
+                  className="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isAr ? "إلغاء الاشتراك" : "Revoke Access"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSubModalUser(null)}
+                  disabled={updatingUserId === subModalUser.id}
+                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold transition-all cursor-pointer"
+                >
+                  {isAr ? "إلغاء" : "Cancel"}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleConfirmSubscriptionUpdate()}
+                disabled={updatingUserId === subModalUser.id}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-black text-xs font-extrabold hover:shadow-[0_0_20px_rgba(34,211,238,0.35)] transition-all cursor-pointer disabled:opacity-50"
+              >
+                {updatingUserId === subModalUser.id
+                  ? (isAr ? "جاري الحفظ..." : "Saving...")
+                  : (isAr ? "تفعيل الاشتراك" : "Apply Subscription")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── FULL DEVICE HARDWARE & TRIAL SPECS MODAL ───────────────────────── */}
       {selectedSpecsTerminal && (
