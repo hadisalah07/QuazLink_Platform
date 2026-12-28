@@ -7,6 +7,7 @@ import { buildContactAdminIntel, buildContactAdminIntelBatch } from '../lib/cont
 import { verifyToken, SESSION_COOKIE } from '../lib/auth';
 import { liveHub } from '../ws/liveHub';
 import { telegramService } from '../services/telegramService';
+import { sendSupportReplyEmail } from '../services/emailService';
 
 const router = Router();
 
@@ -435,6 +436,21 @@ router.post('/admin/:id/reply', requireAuth, requireAdmin, async (req: Request, 
     liveHub.broadcastReply(id, targetUserId, updated);
     if (customerNotif && targetUserId) {
       liveHub.broadcastNotification({ userId: targetUserId }, customerNotif);
+    }
+
+    // Send official email reply from support@quazlink.site (non-blocking)
+    if (updated.email) {
+      sendSupportReplyEmail({
+        to: updated.email,
+        customerName: updated.name,
+        ticketId: updated.id,
+        subject: updated.subject,
+        replyText: reply.trim(),
+        originalMessage: updated.message,
+        repliedBy: adminIdentifier,
+      }).catch((err) => {
+        console.warn('[Contacts API] Email reply notice:', err?.message || err);
+      });
     }
 
     return res.json({ success: true, item: updated });

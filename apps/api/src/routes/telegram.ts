@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { requireAdmin } from '../middleware/admin';
 import { telegramService } from '../services/telegramService';
+import { sendSupportReplyEmail } from '../services/emailService';
 import { liveHub } from '../ws/liveHub';
 import prisma from '../prisma';
 
@@ -165,6 +166,21 @@ router.post('/webhook', async (req: Request, res: Response) => {
 
       // 4. Instant WebSocket broadcast to active customer browser and admin dashboard!
       liveHub.broadcastReply(contactId, updated.userId, updated);
+
+      // 5. Send official email reply from support@quazlink.site (non-blocking)
+      if (updated.email) {
+        sendSupportReplyEmail({
+          to: updated.email,
+          customerName: updated.name,
+          ticketId: updated.id,
+          subject: updated.subject,
+          replyText: replyText.trim(),
+          originalMessage: updated.message,
+          repliedBy: adminName,
+        }).catch((err) => {
+          console.warn('[Telegram API] Email reply notice:', err?.message || err);
+        });
+      }
 
       return { contact: updated };
     });
