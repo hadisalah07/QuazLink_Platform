@@ -48,6 +48,7 @@ export interface AuthUser {
   subscriptionPlan?: string;
   subscriptionExpiresAt?: string | null;
   hasEnterpriseCloud?: boolean;
+  hasActiveSubscription?: boolean;
   country?: string | null;
   city?: string | null;
   countryCode?: string | null;
@@ -606,6 +607,7 @@ export interface AdminUserItem {
   subscriptionPlan?: string;
   subscriptionExpiresAt?: string | null;
   hasEnterpriseCloud?: boolean;
+  hasActiveSubscription?: boolean;
   isMasterAdmin: boolean;
   isOnline: boolean;
   createdAt: string;

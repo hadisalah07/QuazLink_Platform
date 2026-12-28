@@ -8,6 +8,7 @@ import { addWhatsappless, extractPhone } from '../services/whatsappless';
 import { resolveGeoLocation } from '../lib/geoip';
 import { liveHub } from './liveHub';
 import { telegramService } from '../services/telegramService';
+import { hasActiveSubscription } from '../routes/auth';
 
 // Lightweight in-memory execution log buffer per job (used for Telegram Workflow Run Logs)
 const jobExecutionLogs = new Map<string, { startedAt: number; lines: string[] }>();
@@ -252,6 +253,10 @@ export function setupWebSocketGateway(server: HttpServer) {
         });
 
         if (device) {
+          if (!hasActiveSubscription(device.user)) {
+            ws.close(4003, 'Active subscription required to pair Desktop Runner');
+            return;
+          }
           const newDeviceToken = 'ql_dev_' + crypto.randomBytes(24).toString('hex');
           device = await prisma.device.update({
             where: { id: device.id },
@@ -271,6 +276,11 @@ export function setupWebSocketGateway(server: HttpServer) {
 
       if (!device) {
         ws.close(4003, 'Invalid or expired device credentials');
+        return;
+      }
+
+      if (!hasActiveSubscription(device.user)) {
+        ws.close(4003, 'Active subscription required');
         return;
       }
 

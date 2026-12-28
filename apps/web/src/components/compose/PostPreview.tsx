@@ -26,7 +26,7 @@ export function PostPreview({
       ? targetName.replace("@", "")
       : accountName?.includes("@")
       ? accountName.replace("@", "")
-      : "hog_alashour";
+      : "your_account";
 
     return (
       <div className="flex flex-col space-y-3">

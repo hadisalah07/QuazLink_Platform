@@ -25,8 +25,8 @@ export default function ComposePage() {
 
   // New Destination State
   const [showAddDestModal, setShowAddDestModal] = React.useState(false);
-  const [newDestName, setNewDestName] = React.useState("House Of Glass - ال عاشور عدس");
-  const [newDestUrl, setNewDestUrl] = React.useState("https://www.facebook.com/al3shour");
+  const [newDestName, setNewDestName] = React.useState("");
+  const [newDestUrl, setNewDestUrl] = React.useState("");
   const [addingDest, setAddingDest] = React.useState(false);
 
   // Catalog Picker State
@@ -88,7 +88,7 @@ export default function ComposePage() {
     if (selectedAcc.platform === "instagram") {
       const igOnly = dests.filter(d => !d.url.includes("facebook.com"));
       if (igOnly.length === 0) {
-        return [{ name: "@hog_alashour (Instagram Feed)", url: "https://www.instagram.com/" }];
+        return [{ name: "Instagram Feed", url: "https://www.instagram.com/" }];
       }
       return igOnly;
     }
@@ -286,18 +286,6 @@ export default function ComposePage() {
                       </div>
                     )}
 
-                    {/* Quick Add House Of Glass button strictly for Facebook */}
-                    {selectedAcc.platform === "facebook" && !selectedAcc.destinations?.some(d => d.url.includes("al3shour") || d.name.toLowerCase().includes("glass")) && (
-                      <button
-                        type="button"
-                        onClick={() => handleAddDestination("House Of Glass - ال عاشور عدس", "https://www.facebook.com/al3shour")}
-                        disabled={addingDest}
-                        className="w-full mt-2 py-2 px-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20 text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>{addingDest ? "Adding..." : isAr ? "+ إضافة سريعة لصفحة House Of Glass" : "+ Quick-Add House Of Glass Page"}</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -370,7 +358,7 @@ export default function ComposePage() {
           <PostPreview
             content={content}
             mediaUrls={mediaUrls}
-            accountName={selectedAcc?.platform === "instagram" ? "hog_alashour" : selectedAcc?.platform || "Facebook Account"}
+            accountName={selectedAcc?.platform === "instagram" ? "your_account" : selectedAcc?.platform || "Facebook Account"}
             targetName={selectedDest?.name}
             platform={selectedAcc?.platform}
           />
@@ -414,7 +402,7 @@ export default function ComposePage() {
                   type="text"
                   value={newDestName}
                   onChange={(e) => setNewDestName(e.target.value)}
-                  placeholder="e.g. House Of Glass - ال عاشور عدس"
+                  placeholder="e.g. My Business Page"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -425,7 +413,7 @@ export default function ComposePage() {
                   type="text"
                   value={newDestUrl}
                   onChange={(e) => setNewDestUrl(e.target.value)}
-                  placeholder="https://www.facebook.com/al3shour"
+                  placeholder="https://www.facebook.com/yourpage"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 font-mono text-xs"
                 />
               </div>

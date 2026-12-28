@@ -78,9 +78,10 @@ function DownloadPageContent() {
   // Clipboard copy state
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
 
-  // Metadata from API & Admin role check
+  // Metadata from API & role/subscription check
   const [downloadsInfo, setDownloadsInfo] = React.useState<DownloadsInfoResponse | null>(null);
   const [isAdmin, setIsAdmin] = React.useState(false);
+  const [hasSubscription, setHasSubscription] = React.useState(false);
 
   React.useEffect(() => {
     getDownloadsInfo()
@@ -88,8 +89,22 @@ function DownloadPageContent() {
       .catch((err) => console.warn("Failed to load downloads info:", err));
     getMe()
       .then((u) => {
-        if (u && (u.role === "admin" || u.email.toLowerCase() === "hadisalah07@gmail.com")) {
-          setIsAdmin(true);
+        if (!u) return;
+        const admin = u.role === "admin" || u.email.toLowerCase() === "hadisalah07@gmail.com";
+        if (admin) setIsAdmin(true);
+        const plan = (u.subscriptionPlan || "free").toLowerCase();
+        const isPaidPlan = [
+          "starter",
+          "business_pro",
+          "enterprise_cloud",
+          "enterprise",
+          "cloud",
+          "saas_subscription",
+        ].includes(plan);
+        const notExpired =
+          !u.subscriptionExpiresAt || new Date(u.subscriptionExpiresAt).getTime() >= Date.now();
+        if (admin || u.hasActiveSubscription || u.hasEnterpriseCloud || (isPaidPlan && notExpired)) {
+          setHasSubscription(true);
         }
       })
       .catch(() => {});
@@ -680,17 +695,41 @@ function DownloadPageContent() {
                 </p>
               </div>
 
-              <button
-                onClick={handleGenerateRunnerCode}
-                disabled={loadingRunnerPair}
-                className="px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-bold rounded-xl text-xs hover:shadow-[0_0_20px_rgba(34,211,238,0.4)] transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 self-start sm:self-auto"
-              >
-                <Key className="w-4 h-4 text-black" />
-                <span>{loadingRunnerPair ? t.dlRunnerPairing : t.dlRunnerPairBtn}</span>
-              </button>
+              {hasSubscription ? (
+                <button
+                  onClick={handleGenerateRunnerCode}
+                  disabled={loadingRunnerPair}
+                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-bold rounded-xl text-xs hover:shadow-[0_0_20px_rgba(34,211,238,0.4)] transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 self-start sm:self-auto"
+                >
+                  <Key className="w-4 h-4 text-black" />
+                  <span>{loadingRunnerPair ? t.dlRunnerPairing : t.dlRunnerPairBtn}</span>
+                </button>
+              ) : (
+                <Link
+                  href="/pricing"
+                  className="px-4 py-2.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold rounded-xl text-xs transition-all flex items-center gap-1.5 self-start sm:self-auto"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{isAr ? "يتطلب اشتراك فعّال" : "Subscription Required"}</span>
+                </Link>
+              )}
             </div>
 
-            {runnerPairingToken ? (
+            {!hasSubscription ? (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
+                <span>
+                  {isAr
+                    ? "ربط وتشغيل Automation Runner يتطلب اشتراكاً مفعّلاً على حسابك. تواصل معنا أو اختر باقة لتفعيل الخدمة فوراً."
+                    : "Pairing and running the Desktop Automation Runner requires an active subscription plan. View pricing or contact us to activate."}
+                </span>
+                <Link
+                  href="/contact"
+                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-100 font-semibold whitespace-nowrap"
+                >
+                  {isAr ? "تواصل للتفعيل" : "Contact to Activate"}
+                </Link>
+              </div>
+            ) : runnerPairingToken ? (
               <div className="p-4 rounded-xl bg-cyan-950/30 border border-cyan-500/30 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-gray-400">{isAr ? "رمز الربط المتاح:" : "Available Pairing Code:"}</span>

@@ -3,7 +3,7 @@ import prisma from '../prisma';
 import { requireAuth } from '../middleware/auth';
 import { requireAdmin } from '../middleware/admin';
 import { getCountryFlag } from '../lib/geoip';
-import { hasEnterpriseCloudAccess } from './auth';
+import { hasEnterpriseCloudAccess, hasActiveSubscription } from './auth';
 
 const router = Router();
 
@@ -157,6 +157,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
         subscriptionPlan: u.subscriptionPlan || 'free',
         subscriptionExpiresAt: u.subscriptionExpiresAt ? u.subscriptionExpiresAt.toISOString() : null,
         hasEnterpriseCloud: hasEnterpriseCloudAccess(u),
+        hasActiveSubscription: hasActiveSubscription(u),
         createdAt: u.createdAt,
         lastLoginAt: u.lastLoginAt,
         lastLoginIp: u.lastLoginIp || primaryDevice?.ipAddress || null,
@@ -412,6 +413,7 @@ router.patch('/users/:userId/subscription', async (req: Request, res: Response) 
       user: {
         ...updated,
         hasEnterpriseCloud: hasEnterpriseCloudAccess(updated),
+        hasActiveSubscription: hasActiveSubscription(updated),
       },
     });
   } catch (error: any) {

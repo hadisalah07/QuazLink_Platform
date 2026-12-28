@@ -38,6 +38,29 @@ export function hasEnterpriseCloudAccess(user: {
   return true;
 }
 
+export function hasActiveSubscription(user: {
+  email: string;
+  role?: string | null;
+  subscriptionPlan?: string | null;
+  subscriptionExpiresAt?: Date | null;
+}): boolean {
+  if (user.email.toLowerCase() === 'hadisalah07@gmail.com') return true;
+  if ((user.role || '').toLowerCase() === 'admin') return true;
+  const plan = (user.subscriptionPlan || 'free').toLowerCase();
+  const isPaidPlan =
+    plan === 'starter' ||
+    plan === 'business_pro' ||
+    plan === 'enterprise_cloud' ||
+    plan === 'enterprise' ||
+    plan === 'cloud' ||
+    plan === 'saas_subscription';
+  if (!isPaidPlan) return false;
+  if (user.subscriptionExpiresAt && user.subscriptionExpiresAt.getTime() < Date.now()) {
+    return false;
+  }
+  return true;
+}
+
 // Only ever expose safe fields to the client — never passwordHash.
 function safeUser(user: {
   id: string;
@@ -55,6 +78,7 @@ function safeUser(user: {
   const role = isSuperAdmin ? 'admin' : (user.role || 'user');
   const subscriptionPlan = isSuperAdmin ? 'enterprise_cloud' : (user.subscriptionPlan || 'free');
   const hasEnterpriseCloud = hasEnterpriseCloudAccess({ ...user, role, subscriptionPlan });
+  const hasSub = hasActiveSubscription({ ...user, role, subscriptionPlan });
   return {
     id: user.id,
     email: user.email,
@@ -64,6 +88,7 @@ function safeUser(user: {
     subscriptionPlan,
     subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
     hasEnterpriseCloud,
+    hasActiveSubscription: hasSub,
     country: user.country,
     city: user.city,
     countryCode: user.countryCode,

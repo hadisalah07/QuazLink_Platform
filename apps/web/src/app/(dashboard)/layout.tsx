@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { TopNav } from "@/components/dashboard/TopNav";
+import { SubscriptionGate } from "@/components/dashboard/SubscriptionGate";
 import { getMe } from "@/lib/api";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -26,7 +27,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <TopNav />
         <main className="flex-1 overflow-y-auto bg-black/20 p-6 md:p-8 lg:p-10">
           <div className="mx-auto w-full max-w-[1800px]">
-            {children}
+            <SubscriptionGate user={user}>
+              {children}
+            </SubscriptionGate>
           </div>
         </main>
       </div>

@@ -17,6 +17,7 @@ import telegramRouter from './telegram';
 import tvRouter from './tv';
 import workflowsRouter from './workflows';
 import { requireAuth } from '../middleware/auth';
+import { requireSubscription } from '../middleware/subscription';
 
 const router = Router();
 
@@ -44,14 +45,14 @@ router.use('/tv', tvRouter);
 // Dedicated Admin Control Center (Self-guarded with requireAuth + requireAdmin)
 router.use('/admin', adminRouter);
 
-// Everything below requires a valid session or API Key (X-API-Key)
-router.use('/jobs', requireAuth, jobsRouter);
-router.use('/accounts', requireAuth, accountsRouter);
-router.use('/posts', requireAuth, postsRouter);
-router.use('/catalogs', requireAuth, catalogsRouter);
-router.use('/ai', requireAuth, aiRouter);
-router.use('/devices', requireAuth, devicesRouter);
-router.use('/integrations', requireAuth, integrationsRouter);
-router.use('/workflows', requireAuth, workflowsRouter);
+// Everything below requires a valid session or API Key (X-API-Key) AND an active paid subscription (or Admin role)
+router.use('/jobs', requireAuth, requireSubscription, jobsRouter);
+router.use('/accounts', requireAuth, requireSubscription, accountsRouter);
+router.use('/posts', requireAuth, requireSubscription, postsRouter);
+router.use('/catalogs', requireAuth, requireSubscription, catalogsRouter);
+router.use('/ai', requireAuth, requireSubscription, aiRouter);
+router.use('/devices', requireAuth, requireSubscription, devicesRouter);
+router.use('/integrations', requireAuth, requireSubscription, integrationsRouter);
+router.use('/workflows', requireAuth, requireSubscription, workflowsRouter);
 
 export default router;
