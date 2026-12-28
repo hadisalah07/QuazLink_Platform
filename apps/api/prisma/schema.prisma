@@ -19,6 +19,9 @@ model User {
   role                  String          @default("user") // 'user', 'admin'
   subscriptionPlan      String          @default("free") // 'free', 'starter', 'business_pro', 'enterprise_cloud'
   subscriptionExpiresAt DateTime?       // null = active indefinitely / lifetime; otherwise expiration date
+  emailVerified         Boolean         @default(true) // true by default so existing users aren't locked out; signup sets false
+  emailVerifyCode       String?
+  emailVerifyExpiresAt  DateTime?
   lastLoginAt    DateTime?
   lastLoginIp    String?
   country        String?

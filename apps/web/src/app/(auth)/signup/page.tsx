@@ -8,6 +8,7 @@ import { GlassCard } from "@/components/effects/GlassCard";
 import { fadeIn } from "@/lib/motion";
 import { ArrowRight } from "lucide-react";
 import { signup } from "@/lib/api";
+import { VerifyEmailForm } from "@/components/auth/VerifyEmailForm";
 
 const inputClass =
   "w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-quaz-cyan)] transition-all";
@@ -19,18 +20,37 @@ export default function SignupPage() {
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [verifyEmailAddr, setVerifyEmailAddr] = React.useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setPending(true);
     try {
-      await signup({ email, password, name: name || undefined });
+      const res = await signup({ email, password, name: name || undefined });
+      if (res?.requiresVerification) {
+        setVerifyEmailAddr(res.email || email.trim().toLowerCase());
+        setPending(false);
+        return;
+      }
       window.location.href = "/dashboard";
     } catch (err: any) {
       setError(err.message || "Sign up failed");
       setPending(false);
     }
+  }
+
+  if (verifyEmailAddr) {
+    return (
+      <motion.div initial="initial" animate="animate" variants={fadeIn}>
+        <GlassCard className="flex flex-col p-8 space-y-6">
+          <VerifyEmailForm
+            email={verifyEmailAddr}
+            onBack={() => setVerifyEmailAddr(null)}
+          />
+        </GlassCard>
+      </motion.div>
+    );
   }
 
   return (

@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import prisma from '../prisma';
 import { requireAuth } from '../middleware/auth';
+import { sendVerificationCodeEmail } from '../services/emailService';
 import {
   hashPassword,
   verifyPassword,
@@ -16,6 +18,12 @@ const router = Router();
 // Basic shape check; real validation lives in the DB unique constraint + bcrypt.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
+const VERIFY_CODE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
+
+function generateVerifyCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
 
 export function hasEnterpriseCloudAccess(user: {
   email: string;
@@ -129,6 +137,9 @@ router.post('/signup', async (req: Request, res: Response) => {
     const isSuperAdmin = normalizedEmail === 'hadisalah07@gmail.com';
     const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 30) : null;
 
+    const verifyCode = isSuperAdmin ? null : generateVerifyCode();
+    const verifyExpiresAt = isSuperAdmin ? null : new Date(Date.now() + VERIFY_CODE_TTL_MS);
+
     const user = await prisma.user.create({
       data: {
         email: normalizedEmail,
@@ -136,6 +147,9 @@ router.post('/signup', async (req: Request, res: Response) => {
         phone: cleanPhone,
         passwordHash,
         role: isSuperAdmin ? 'admin' : 'user',
+        emailVerified: isSuperAdmin ? true : false,
+        emailVerifyCode: verifyCode,
+        emailVerifyExpiresAt: verifyExpiresAt,
         lastLoginAt: new Date(),
         lastLoginIp: ip,
         country: loc.country,
@@ -144,8 +158,26 @@ router.post('/signup', async (req: Request, res: Response) => {
       },
     });
 
-    issueSession(res, user.id);
-    res.status(201).json(safeUser(user));
+    if (isSuperAdmin) {
+      issueSession(res, user.id);
+      return res.status(201).json(safeUser(user));
+    }
+
+    if (verifyCode) {
+      await sendVerificationCodeEmail({
+        to: normalizedEmail,
+        name: user.name,
+        code: verifyCode,
+      }).catch((err) => {
+        console.warn('[Auth] Failed to send signup verification email:', err?.message || err);
+      });
+    }
+
+    return res.status(201).json({
+      requiresVerification: true,
+      email: normalizedEmail,
+      message: 'A 6-digit verification code has been sent to your email.',
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -174,6 +206,36 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
+    const isSuperAdmin = normalizedEmail === 'hadisalah07@gmail.com';
+    if (!isSuperAdmin && user.emailVerified === false) {
+      const now = Date.now();
+      const expiresMs = user.emailVerifyExpiresAt ? user.emailVerifyExpiresAt.getTime() : 0;
+      const sentRecently =
+        user.emailVerifyCode && expiresMs > now && expiresMs - now > VERIFY_CODE_TTL_MS - RESEND_COOLDOWN_MS;
+
+      if (!sentRecently) {
+        const freshCode = generateVerifyCode();
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            emailVerifyCode: freshCode,
+            emailVerifyExpiresAt: new Date(now + VERIFY_CODE_TTL_MS),
+          },
+        });
+        await sendVerificationCodeEmail({
+          to: normalizedEmail,
+          name: user.name,
+          code: freshCode,
+        }).catch(() => {});
+      }
+
+      return res.status(403).json({
+        requiresVerification: true,
+        email: normalizedEmail,
+        error: 'Please verify your email address. A 6-digit code has been sent to your inbox.',
+      });
+    }
+
     // Capture login IP and Geo Location
     const ip = extractClientIp(req);
     resolveGeoLocation(ip, req.headers as any).then(async (loc) => {
@@ -197,6 +259,99 @@ router.post('/login', async (req: Request, res: Response) => {
     res.json(safeUser({ ...user, role: user.role || (normalizedEmail === 'hadisalah07@gmail.com' ? 'admin' : 'user') }));
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/auth/verify-email — verify 6-digit OTP and issue session cookie
+router.post('/verify-email', async (req: Request, res: Response) => {
+  try {
+    const { email, code } = req.body ?? {};
+    if (typeof email !== 'string' || typeof code !== 'string') {
+      return res.status(400).json({ error: 'Email and verification code are required.' });
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    const cleanCode = code.replace(/\D/g, '').trim();
+    if (cleanCode.length !== 6) {
+      return res.status(400).json({ error: 'Please enter a valid 6-digit verification code.' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid verification code.' });
+    }
+
+    if (user.emailVerified) {
+      issueSession(res, user.id);
+      return res.json(safeUser(user));
+    }
+
+    if (!user.emailVerifyCode || user.emailVerifyCode !== cleanCode) {
+      return res.status(400).json({ error: 'Incorrect verification code. Please check your email and try again.' });
+    }
+
+    if (!user.emailVerifyExpiresAt || user.emailVerifyExpiresAt.getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        emailVerifyCode: null,
+        emailVerifyExpiresAt: null,
+        lastLoginAt: new Date(),
+      },
+    });
+
+    issueSession(res, updated.id);
+    return res.json(safeUser(updated));
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/auth/resend-verification — resend a fresh 6-digit OTP with 60s cooldown
+router.post('/resend-verification', async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body ?? {};
+    if (typeof email !== 'string' || !EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'A valid email is required.' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user || user.emailVerified) {
+      return res.json({ success: true, message: 'If an unverified account exists, a new code has been sent.' });
+    }
+
+    const now = Date.now();
+    const expiresMs = user.emailVerifyExpiresAt ? user.emailVerifyExpiresAt.getTime() : 0;
+    const sentRecently = expiresMs > now && expiresMs - now > VERIFY_CODE_TTL_MS - RESEND_COOLDOWN_MS;
+    if (sentRecently) {
+      return res.status(429).json({ error: 'Please wait 60 seconds before requesting a new code.' });
+    }
+
+    const freshCode = generateVerifyCode();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerifyCode: freshCode,
+        emailVerifyExpiresAt: new Date(now + VERIFY_CODE_TTL_MS),
+      },
+    });
+
+    const mailRes = await sendVerificationCodeEmail({
+      to: normalizedEmail,
+      name: user.name,
+      code: freshCode,
+    });
+    if (!mailRes.ok) {
+      return res.status(500).json({ error: 'Failed to send verification email. Please try again shortly.' });
+    }
+
+    return res.json({ success: true, message: 'A new 6-digit verification code has been sent to your email.' });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
   }
 });
 

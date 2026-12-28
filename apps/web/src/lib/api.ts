@@ -64,13 +64,25 @@ async function jsonOrThrow(res: Response) {
 
 // --- Auth ---
 
-export async function login(input: { email: string; password: string }): Promise<AuthUser> {
+export type AuthResponse = AuthUser & {
+  requiresVerification?: boolean;
+  message?: string;
+};
+
+export async function login(input: { email: string; password: string }): Promise<AuthResponse> {
   const res = await apiFetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  return jsonOrThrow(res);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 403 && body?.requiresVerification) {
+      return { ...body, requiresVerification: true } as AuthResponse;
+    }
+    throw new Error(body.error || `Request failed (${res.status})`);
+  }
+  return body;
 }
 
 export async function signup(input: {
@@ -79,11 +91,29 @@ export async function signup(input: {
   name?: string;
   phone?: string;
   inviteCode?: string;
-}): Promise<AuthUser> {
+}): Promise<AuthResponse> {
   const res = await apiFetch("/api/auth/signup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function verifyEmail(input: { email: string; code: string }): Promise<AuthUser> {
+  const res = await apiFetch("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function resendVerification(email: string): Promise<{ success: boolean; message: string }> {
+  const res = await apiFetch("/api/auth/resend-verification", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
   });
   return jsonOrThrow(res);
 }

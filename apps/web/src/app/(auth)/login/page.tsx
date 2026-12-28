@@ -8,6 +8,7 @@ import { GlassCard } from "@/components/effects/GlassCard";
 import { fadeIn } from "@/lib/motion";
 import { ArrowRight } from "lucide-react";
 import { login } from "@/lib/api";
+import { VerifyEmailForm } from "@/components/auth/VerifyEmailForm";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,18 +16,37 @@ export default function LoginPage() {
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [verifyEmailAddr, setVerifyEmailAddr] = React.useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setPending(true);
     try {
-      await login({ email, password });
+      const res = await login({ email, password });
+      if (res?.requiresVerification) {
+        setVerifyEmailAddr(res.email || email.trim().toLowerCase());
+        setPending(false);
+        return;
+      }
       window.location.href = "/dashboard";
     } catch (err: any) {
       setError(err.message || "Login failed");
       setPending(false);
     }
+  }
+
+  if (verifyEmailAddr) {
+    return (
+      <div className="w-full animate-fade-in">
+        <GlassCard className="flex flex-col p-8 space-y-6">
+          <VerifyEmailForm
+            email={verifyEmailAddr}
+            onBack={() => setVerifyEmailAddr(null)}
+          />
+        </GlassCard>
+      </div>
+    );
   }
 
   return (
