@@ -1411,6 +1411,19 @@ async function onCashierPrintFormatChange(newFormat) {
 // -------------------------------------------------------------
 // Invoice Mode Switcher (Sale <-> Purchase / Receiving)
 // -------------------------------------------------------------
+// Allow PC mouse wheel to scroll the top shortcuts ribbon horizontally
+document.addEventListener('DOMContentLoaded', () => {
+  const shortcutsRibbon = document.getElementById('posShortcutsBar');
+  if (shortcutsRibbon) {
+    shortcutsRibbon.addEventListener('wheel', (ev) => {
+      if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && shortcutsRibbon.scrollWidth > shortcutsRibbon.clientWidth) {
+        ev.preventDefault();
+        shortcutsRibbon.scrollLeft += ev.deltaY;
+      }
+    }, { passive: false });
+  }
+});
+
 function toggleInvoiceType() {
   const targetMode = state.invoiceType === 'sale' ? 'purchase' : 'sale';
   setInvoiceMode(targetMode);
@@ -1454,6 +1467,16 @@ function updateInvoiceModeUI() {
     btnSale.classList.toggle('active', !isPurchase);
     btnPurchase.classList.toggle('active', isPurchase);
   }
+
+  // Right sidebar merged segmented toggle (بيع | شراء)
+  const metaSegSale = document.getElementById('metaSegSale');
+  const metaSegPurchase = document.getElementById('metaSegPurchase');
+  if (metaSegSale && metaSegPurchase) {
+    metaSegSale.classList.toggle('active', !isPurchase);
+    metaSegPurchase.classList.toggle('active', isPurchase);
+  }
+
+  updatePriceModeUI();
 
   // F2 Shortcut Pill
   const f2Label = document.getElementById('posInvoiceTypeShortcutLabel');
@@ -1514,6 +1537,29 @@ function updateInvoiceModeUI() {
   }
 }
 
+function setPriceMode(mode) {
+  const normalized = mode === 'wholesale' ? 'wholesale' : 'retail';
+  if (state.priceType === normalized) return;
+  state.priceType = normalized;
+  updatePriceModeUI();
+  renderInvoiceMetaHeader();
+  if (normalized === 'wholesale') {
+    showToast('📦 تم التحويل إلى نظام (جملة) — الأصناف الجديدة ستُضاف بالكرتونة / سعر الجملة.', 'info');
+  } else {
+    showToast('🛍️ تم التحويل إلى نظام (فرط) — الأصناف الجديدة ستُضاف بالعلبة / الكارت / الشيالة.', 'info');
+  }
+}
+
+function updatePriceModeUI() {
+  const isWholesale = state.priceType === 'wholesale';
+  const metaSegWholesale = document.getElementById('metaSegWholesale');
+  const metaSegRetail = document.getElementById('metaSegRetail');
+  if (metaSegWholesale && metaSegRetail) {
+    metaSegWholesale.classList.toggle('active', isWholesale);
+    metaSegRetail.classList.toggle('active', !isWholesale);
+  }
+}
+
 // -------------------------------------------------------------
 // Invoice Quick Meta Header (Type, Contact Name, Phone)
 // -------------------------------------------------------------
@@ -1525,6 +1571,14 @@ function renderInvoiceMetaHeader() {
   const contactLabel = document.getElementById('invoiceMetaContactLabel');
 
   const isPurchase = state.invoiceType === 'purchase';
+
+  const metaSegSale = document.getElementById('metaSegSale');
+  const metaSegPurchase = document.getElementById('metaSegPurchase');
+  if (metaSegSale && metaSegPurchase) {
+    metaSegSale.classList.toggle('active', !isPurchase);
+    metaSegPurchase.classList.toggle('active', isPurchase);
+  }
+  updatePriceModeUI();
 
   if (typeBadge) {
     if (isPurchase) {

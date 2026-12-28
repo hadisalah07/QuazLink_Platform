@@ -226,9 +226,16 @@
         <div class="invoice-meta-card" id="invoiceMetaCard">
           <div class="meta-row">
             <span class="meta-left"><span>📋</span> <span>نوع الفاتورة:</span></span>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="meta-badge-type retail" id="invoiceMetaTypeBadge" onclick="toggleInvoiceType()" title="اضغط لتبديل الفاتورة بين بيع وشراء (F2)" style="cursor: pointer; user-select: none;">🛒 فاتورة بيع</span>
-              <button type="button" class="btn-meta-quick-edit" onclick="toggleInvoiceType()" title="تبديل (بيع / شراء) (F2)" style="font-size: 11px; padding: 2px 7px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; cursor: pointer;">🔄 تبديل</button>
+            <div class="meta-seg-toggle" id="metaInvoiceTypeToggle" role="group" aria-label="نوع الفاتورة">
+              <button type="button" class="meta-seg-btn seg-sale active" id="metaSegSale" onclick="setInvoiceMode('sale')">بيع</button>
+              <button type="button" class="meta-seg-btn seg-purchase" id="metaSegPurchase" onclick="setInvoiceMode('purchase')">شراء</button>
+            </div>
+          </div>
+          <div class="meta-row" id="invoiceMetaPriceTypeRow">
+            <span class="meta-left"><span>🏷️</span> <span>نظام البيع:</span></span>
+            <div class="meta-seg-toggle" id="metaPriceTypeToggle" role="group" aria-label="جملة أو فرط">
+              <button type="button" class="meta-seg-btn seg-wholesale" id="metaSegWholesale" onclick="setPriceMode('wholesale')">جملة</button>
+              <button type="button" class="meta-seg-btn seg-retail active" id="metaSegRetail" onclick="setPriceMode('retail')">فرط</button>
             </div>
           </div>
           <div class="meta-row" id="invoiceMetaContactRow">
@@ -1808,10 +1815,12 @@
       </div>
       <div class="modal-body">
         <datalist id="packNameOptions">
-          <option value="عبوة"></option>
+          <option value="علبة"></option>
+          <option value="كارت"></option>
+          <option value="شيالة"></option>
           <option value="طقم"></option>
           <option value="قطعة"></option>
-          <option value="علبة"></option>
+          <option value="عبوة"></option>
           <option value="دستة"></option>
           <option value="نص دستة"></option>
           <option value="كيس"></option>
@@ -1947,8 +1956,8 @@
             </div>
             <div class="form-grid-2">
               <div class="input-group">
-                <label>نوع العبوة (اسم وحدة الفرط):*</label>
-                <input type="text" id="npPackName" list="packNameOptions" value="عبوة" placeholder="عبوة / طقم / قطعة" oninput="recalcMultiUnit('np', false)">
+                <label>نوع وحدة الفرط (علبة / كارت / شيالة):*</label>
+                <input type="text" id="npPackName" list="packNameOptions" value="علبة" placeholder="علبة / كارت / شيالة / طقم" oninput="recalcMultiUnit('np', false)">
               </div>
               <div class="input-group">
                 <label>عدد القطع داخل العبوة الواحدة:*</label>
@@ -2178,8 +2187,8 @@
             </div>
             <div class="form-grid-2">
               <div class="input-group">
-                <label>نوع العبوة (اسم وحدة الفرط):*</label>
-                <input type="text" id="epPackName" list="packNameOptions" value="عبوة" placeholder="عبوة / طقم / قطعة" oninput="recalcMultiUnit('ep', false)">
+                <label>نوع وحدة الفرط (علبة / كارت / شيالة):*</label>
+                <input type="text" id="epPackName" list="packNameOptions" value="علبة" placeholder="علبة / كارت / شيالة / طقم" oninput="recalcMultiUnit('ep', false)">
               </div>
               <div class="input-group">
                 <label>عدد القطع داخل العبوة الواحدة:*</label>
