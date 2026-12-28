@@ -7763,5 +7763,48 @@ body.light-mode .designer-chip:has(input:checked) {
   margin-top: 4px;
 }
 
+/* Global: remove native number input spinner arrows (▲▼) & prevent EGP label overlap */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Clickable Discount Summary Row */
+.summary-row.discount.clickable-discount-row {
+  cursor: pointer;
+  padding: 5px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: all 0.16s ease;
+}
+
+.summary-row.discount.clickable-discount-row:hover {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.discount-edit-chip {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: #fbbf24;
+  transition: all 0.16s ease;
+}
+
+.summary-row.discount.clickable-discount-row:hover .discount-edit-chip {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fef3c7;
+}
+
 
 

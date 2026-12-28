@@ -8895,4 +8895,12 @@ document.addEventListener('DOMContentLoaded', () => {
       closeSmartSidebar();
     }
   });
+
+  // Global guard: prevent mouse wheel from accidentally changing ANY number input value
+  document.addEventListener('wheel', (e) => {
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT' && active.type === 'number') {
+      active.blur();
+    }
+  }, { passive: true });
 });
