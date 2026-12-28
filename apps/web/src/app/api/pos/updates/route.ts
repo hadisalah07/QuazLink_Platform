@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.14";
+export const POS_LATEST_VERSION = "1.4.15";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
-export const POS_RELEASE_DATE = "2026-12-27";
-export const POS_RELEASE_NOTES = `• تحكم كامل في عناصر الفاتورة عند الطباعة: إظهار/إخفاء شارة "فاتورة ضريبية رسمية" (مع إمكانية كتابة عنوان مخصص)، إظهار/إخفاء السجل التجاري والملف الضريبي وفرع ETA، وإظهار/إخفاء خانات التوقيعات والختم.
-• دعم تعدد أرقام الهاتف والموبايل للمتجر (+ إضافة رقم): أضف أكثر من رقم موبايل أو واتساب ليظهر تلقائياً على الفواتير الحرارية و A4 و A5.
-• يشمل استوديو تصميم الفاتورة بالكامل (4 قوالب + لوجو المتجر بموقعه وحجمه + Zoom + تمرير مستقل).`;
+export const POS_RELEASE_DATE = "2026-12-28";
+export const POS_RELEASE_NOTES = `• ترقية أمنية شاملة (4 طبقات حماية): تشفير التراخيص بتوقيع Ed25519 الرقمي غير القابل للتزوير، تجميع محكم ASAR، تشويش متقدم للكود، وتحويل ملفات النظام إلى V8 Bytecode (.jsc) لحماية كاملة.
+• توافق كامل 100% مع جميع بياناتك وقواعد بيانات SQLite وتراخيصك الحالية دون أي تغيير في الواجهة أو السرعة.
+• يتضمن جميع مميزات استوديو تصميم الفاتورة وتعدد أرقام الهاتف.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,13 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 74014934 : 74284922;
-  const portableFileSize = isLegacyWin ? 73676907 : 73954140;
+  const setupFileSize = isLegacyWin ? 73261256 : 74620393;
+  const portableFileSize = isLegacyWin ? 72927776 : 74286495;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Clients <= 1.4.0 have a Windows Job-Object bug in applyFastPatch; omit patchUrl so they safely upgrade via Setup.exe
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.1") >= 0;
+  // Clients <= 1.4.14 run unpacked resources/app/dist; omit patchUrl so they cleanly upgrade to sealed app.asar via Setup.exe
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.15") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحكم كامل بعناصر الفاتورة وتعدد أرقام الهاتف)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحكم كامل بعناصر الفاتورة + تعدد أرقام الموبايل ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — ترقية أمنية وتشفير التراخيص Ed25519)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (ترقية أمنية شاملة — Ed25519 + ASAR + V8 Bytecode 🛡️)`;
 
   return NextResponse.json({
     success: true,
