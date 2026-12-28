@@ -94,6 +94,15 @@ export function SiteFooter() {
             </h4>
             <ul className="space-y-2.5 text-xs sm:text-sm">
               <li>
+                <a
+                  href="mailto:support@quazlink.site"
+                  className="inline-flex items-center gap-2 hover:text-cyan-400 transition-colors font-mono text-xs"
+                >
+                  <Mail className="w-3.5 h-3.5 text-cyan-400/80" />
+                  <span>support@quazlink.site</span>
+                </a>
+              </li>
+              <li>
                 <Link href="/contact" className="inline-flex items-center gap-2 hover:text-amber-400 transition-colors">
                   <Mail className="w-3.5 h-3.5 text-amber-400/80" />
                   <span>{t.contactTitle || (isAr ? "تواصل معنا والدعم" : "Contact & Support")}</span>

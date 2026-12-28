@@ -738,9 +738,18 @@ export default function ContactPage() {
 
                     {/* Action Buttons */}
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-                      <div className="text-[11px] text-gray-400 flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>{isAr ? "بياناتك مشفرة ومحمية وتصل للإدارة فقط." : "Your data is securely encrypted and delivered to admins only."}</span>
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-[11px] text-gray-400">
+                        <span className="flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>{isAr ? "بياناتك مشفرة ومحمية وتصل للإدارة فقط." : "Your data is securely encrypted and delivered to admins only."}</span>
+                        </span>
+                        <a
+                          href="mailto:support@quazlink.site"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 text-cyan-300 font-mono transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>support@quazlink.site</span>
+                        </a>
                       </div>
 
                       <button
