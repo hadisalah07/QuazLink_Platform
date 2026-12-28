@@ -620,6 +620,23 @@ export class PosUpdaterService {
     onProgress?: UpdateProgressCallback,
     onBeforeExit?: () => Promise<void> | void
   ): Promise<boolean> {
+    // ASAR-safe guard: when running inside a sealed app.asar archive, direct in-place file
+    // extraction into resources/app cannot overwrite the archive. Gracefully delegate to the
+    // full silent NSIS installer so auto-update remains 100% reliable.
+    const resourcesPath = (process as any).resourcesPath;
+    const isAsarSealed =
+      __dirname.includes('app.asar') ||
+      (resourcesPath &&
+        typeof resourcesPath === 'string' &&
+        fs.existsSync(path.join(resourcesPath, 'app.asar')) &&
+        !fs.existsSync(path.join(resourcesPath, 'app')));
+
+    if (isAsarSealed && this.cachedUpdate?.downloadUrl) {
+      console.log('🛡️ [PosUpdater] Running inside sealed app.asar — delegating to silent NSIS installer update.');
+      await this.downloadAndApplyUpdate(this.cachedUpdate.downloadUrl, onProgress, onBeforeExit);
+      return true;
+    }
+
     const staged = await this.stageUpdateInBackground({ patchUrl }, onProgress);
     return this.extractAndRelaunchPatch(staged.stagedPath, onBeforeExit);
   }

@@ -194,10 +194,14 @@ export class PosDatabase {
     if (NativeDatabaseSync) return;
     if (PosDatabase.sqlJsModule) return;
 
-    // Search paths for engine files
+    // Search paths for engine files (supports both unpacked dev and app.asar.unpacked prod)
+    const resourcesPath = (process as any).resourcesPath || '';
     const possibleEngineDirs = [
       path.join(__dirname, 'engine'),
       path.join(__dirname, '..', 'database', 'engine'),
+      ...(resourcesPath
+        ? [path.join(resourcesPath, 'app.asar.unpacked', 'dist', 'database', 'engine')]
+        : []),
       path.join(process.cwd(), 'dist', 'database', 'engine'),
       path.join(process.cwd(), 'src', 'database', 'engine'),
       path.join(process.cwd(), 'apps', 'pos-client', 'src', 'database', 'engine'),
@@ -286,9 +290,13 @@ export class PosDatabase {
   }
 
   private initSchema(): void {
+    const resourcesPath = (process as any).resourcesPath || '';
     const possibleSchemaPaths = [
       path.join(__dirname, 'schema.sql'),
       path.join(__dirname, '..', 'database', 'schema.sql'),
+      ...(resourcesPath
+        ? [path.join(resourcesPath, 'app.asar.unpacked', 'dist', 'database', 'schema.sql')]
+        : []),
       path.join(process.cwd(), 'src', 'database', 'schema.sql'),
       path.join(process.cwd(), 'dist', 'database', 'schema.sql'),
       path.join(process.cwd(), 'apps', 'pos-client', 'src', 'database', 'schema.sql'),

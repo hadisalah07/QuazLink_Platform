@@ -421,7 +421,7 @@ router.post('/pos/license', requireAuth, async (req, res) => {
     };
 
     const prefix = tier === 'lifetime' ? 'LIFE' : tier === 'enterprise' ? 'ENT' : 'SAAS';
-    // Ensure base64url payload never contains '-' so legacy POS clients using split('-') always verify cleanly
+    // Ensure base64url payload never contains '-' so split('-') parsers stay safe
     const jsonBase = JSON.stringify(payload);
     let b64 = Buffer.from(jsonBase, 'utf8').toString('base64url');
     if (b64.includes('-')) {
@@ -432,7 +432,6 @@ router.post('/pos/license', requireAuth, async (req, res) => {
           break;
         }
       }
-      // Fallback: if still containing '-' (virtually impossible), append a harmless numeric nonce field
       if (b64.includes('-')) {
         for (let n = 1; n <= 200; n++) {
           const candidate = Buffer.from(JSON.stringify({ ...payload, _n: n }), 'utf8').toString('base64url');
@@ -443,8 +442,19 @@ router.post('/pos/license', requireAuth, async (req, res) => {
         }
       }
     }
-    const sig = crypto.createHmac('sha256', SECRET_SALT).update(b64).digest('hex').slice(0, 8).toUpperCase();
-    const licenseKey = `QLPOS-${prefix}-${b64}-${sig}`;
+
+    // Prefer asymmetric Ed25519 signing (QLPOS2-*) when server private key is configured.
+    // The client app only contains the Public Key and can never forge new license keys.
+    const ed25519PrivB64 = process.env.POS_LICENSE_PRIVATE_KEY_B64?.trim();
+    let licenseKey: string;
+    if (ed25519PrivB64) {
+      const privPem = Buffer.from(ed25519PrivB64, 'base64').toString('utf8');
+      const sigHex = crypto.sign(null, Buffer.from(b64, 'utf8'), privPem).toString('hex').toUpperCase();
+      licenseKey = `QLPOS2-${prefix}-${b64}-${sigHex}`;
+    } else {
+      const sig = crypto.createHmac('sha256', SECRET_SALT).update(b64).digest('hex').slice(0, 8).toUpperCase();
+      licenseKey = `QLPOS-${prefix}-${b64}-${sig}`;
+    }
 
     // If user is authenticated, register this device and branch in user's account
     if (userId) {

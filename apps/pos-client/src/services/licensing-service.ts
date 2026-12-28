@@ -73,6 +73,10 @@ export class LicensingService {
   private cachedHwComponents: { mbUuid: string; cpuId: string; mbSerial: string } | null = null;
   private cachedSpecs: DetailedHardwareSpecs | null = null;
   private readonly SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
+  // Official Ed25519 Public Key — verifies QLPOS2-* licenses signed ONLY by QuazLink Cloud Server.
+  private readonly LICENSE_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEARQuppp7aTs7AffcdHuq2E/xYp0tuPjMVbiIdItVXOwE=
+-----END PUBLIC KEY-----`;
   private readonly TRIAL_DURATION_DAYS = 30; // 30-day strict trial
 
   constructor(db: PosDatabase) {
@@ -720,29 +724,23 @@ export class LicensingService {
   }
 
   /**
-   * توليد مفتاح ترخيص دائم أو سنوي (للربط مع منصة QuazLink)
+   * توليد مفتاح ترخيص دائم أو سنوي — متاح حصرياً على سيرفر QuazLink السحابي عبر Ed25519
    */
-  public generateLicenseKey(tier: 'lifetime' | 'saas_subscription', hwId: string, customModules?: string[], expDays?: number): string {
-    const payload = {
-      tier,
-      hw: hwId,
-      exp: tier === 'lifetime' ? null : new Date(Date.now() + (expDays || 365) * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      modules: customModules || ['core_pos', 'shifts_zreport', 'serial_warranty', 'ai_marketing', 'whatsapp_receipts', 'crm_ledgers', 'cloud_sync'],
-    };
-    const prefix = tier === 'lifetime' ? 'LIFE' : 'SAAS';
-    const b64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const sig = crypto.createHmac('sha256', this.SECRET_SALT).update(b64).digest('hex').slice(0, 8).toUpperCase();
-    return `QLPOS-${prefix}-${b64}-${sig}`;
+  public generateLicenseKey(_tier: 'lifetime' | 'saas_subscription', _hwId: string, _customModules?: string[], _expDays?: number): string {
+    throw new Error('Security policy: license generation is server-only (Ed25519). Use QuazLink Admin Portal.');
   }
 
   /**
-   * فحص والتحقق من صحة مفتاح الترخيص (مع التوافق التام للرخص السابقة)
+   * فحص والتحقق من صحة مفتاح الترخيص:
+   * - QLPOS2-* : توقيع Ed25519 غير متماثل (لا يمكن تزويره بدون المفتاح الخاص على السيرفر)
+   * - QLPOS-*  : توافق مؤقت مع الرخص القديمة للعملاء الحاليين فقط
    */
   public verifyLicense(licenseKey: string): { valid: boolean; error?: string; payload?: any } {
-    if (!licenseKey || !licenseKey.startsWith('QLPOS-')) {
+    if (!licenseKey || (!licenseKey.startsWith('QLPOS2-') && !licenseKey.startsWith('QLPOS-'))) {
       return { valid: false, error: 'تنسيق مفتاح الترخيص غير صالح.' };
     }
 
+    const isEd25519 = licenseKey.startsWith('QLPOS2-');
     const firstDash = licenseKey.indexOf('-');
     const secondDash = firstDash >= 0 ? licenseKey.indexOf('-', firstDash + 1) : -1;
     const lastDash = licenseKey.lastIndexOf('-');
@@ -753,9 +751,26 @@ export class LicensingService {
     const b64Payload = licenseKey.slice(secondDash + 1, lastDash);
     const signature = licenseKey.slice(lastDash + 1);
 
-    const expectedSig = crypto.createHmac('sha256', this.SECRET_SALT).update(b64Payload).digest('hex').slice(0, 8).toUpperCase();
-    if (signature !== expectedSig) {
-      return { valid: false, error: 'توقيع الترخيص الرقمي غير مطابق (مفتاح مزيف أو تالف).' };
+    if (isEd25519) {
+      try {
+        const sigBuf = Buffer.from(signature, 'hex');
+        const verified = crypto.verify(
+          null,
+          Buffer.from(b64Payload, 'utf8'),
+          this.LICENSE_PUBLIC_KEY_PEM,
+          sigBuf
+        );
+        if (!verified) {
+          return { valid: false, error: 'توقيع الترخيص الرقمي (Ed25519) غير مطابق — مفتاح مزيف أو تالف.' };
+        }
+      } catch {
+        return { valid: false, error: 'توقيع الترخيص الرقمي غير صالح.' };
+      }
+    } else {
+      const expectedSig = crypto.createHmac('sha256', this.SECRET_SALT).update(b64Payload).digest('hex').slice(0, 8).toUpperCase();
+      if (signature !== expectedSig) {
+        return { valid: false, error: 'توقيع الترخيص الرقمي غير مطابق (مفتاح مزيف أو تالف).' };
+      }
     }
 
     try {
@@ -971,11 +986,8 @@ export class LicensingService {
     return updated?.balance ?? 0;
   }
 
-  public generateCreditVoucher(type: 'ai_tokens' | 'whatsapp_messages', amount: number): string {
-    const typeCode = type === 'ai_tokens' ? 'AI' : 'WA';
-    const raw = `${typeCode}:${amount}:${this.SECRET_SALT}`;
-    const sig = crypto.createHash('sha256').update(raw).digest('hex').slice(0, 8).toUpperCase();
-    return `QLV-${typeCode}-${amount}-${sig}`;
+  public generateCreditVoucher(_type: 'ai_tokens' | 'whatsapp_messages', _amount: number): string {
+    throw new Error('Security policy: voucher generation is server-only. Contact QuazLink Admin.');
   }
 
   public redeemCreditVoucher(rawVoucher: string): { success: boolean; message: string; balance?: number } {

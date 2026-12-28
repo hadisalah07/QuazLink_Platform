@@ -37,6 +37,11 @@
     "!dist/test*/**",
     "package.json"
   ],
-  "asar": false
+  "asar": true,
+  "asarUnpack": [
+    "dist/database/engine/**",
+    "dist/database/schema.sql",
+    "dist/assets/**"
+  ]
 }
 
