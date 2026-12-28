@@ -9,12 +9,12 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.17';
-export const POS_RELEASE_DATE = '2026-12-28';
-export const POS_RELEASE_NOTES = `• إصلاح حسابات المرتجعات في سجل المبيعات: خصم المرتجع تلقائياً من (صافي المدفوع نقداً) ليتطابق 100% مع (صافي المبيعات).
-• إضافة كارت مستقل باللون الأحمر (إجمالي المرتجعات) يعرض قيمة وعدد فواتير المرتجع بوضوح.
-• تمييز صفوف المرتجعات في جدول المبيعات باللون الأحمر وبإشارة سالب (-).
-• يشمل جميع مميزات v1.4.16 وطبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
+export const POS_LATEST_VERSION = '1.4.18';
+export const POS_RELEASE_DATE = '2026-12-29';
+export const POS_RELEASE_NOTES = `• قائمة جانبية ذكية (Smart Command Sidebar) بمقبض نصف-دائري على يمين الشاشة يدعم السحب بالماوس/اللمس مع بحث فوري ذكي (Ctrl+K) يجمع كل الأقسام وتبويبات الإعدادات الـ 9 والاختصارات.
+• إلغاء أسهم الزيادة/النقصان ومنع تغيير الأرقام بالـ Scroll في كل الحقول الرقمية، وتحويل صف (الخصم) في ملخص الحساب إلى زرار تفاعلي يفتح نافذة الخصم فوراً.
+• إصلاح إعادة التشغيل التلقائي بعد التحديث الصامت (إضافة --force-run وشاشة التحديث المرئية و Watchdog).
+• يشمل جميع طبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -256,8 +256,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحكم كامل بعناصر الفاتورة وتعدد أرقام الهاتف)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحكم كامل بعناصر الفاتورة + تعدد أرقام الموبايل ✨)`;
 
-    // Always upgrade <= 1.4.16 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.17') >= 0;
+    // Always upgrade <= 1.4.17 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.18') >= 0;
 
     res.json({
       success: true,

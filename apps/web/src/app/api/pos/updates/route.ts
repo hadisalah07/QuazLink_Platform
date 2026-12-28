@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.17";
+export const POS_LATEST_VERSION = "1.4.18";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
-export const POS_RELEASE_DATE = "2026-12-28";
-export const POS_RELEASE_NOTES = `• إصلاح حسابات المرتجعات في سجل المبيعات: خصم المرتجع تلقائياً من (صافي المدفوع نقداً) ليتطابق 100% مع (صافي المبيعات).
-• إضافة كارت مستقل باللون الأحمر (إجمالي المرتجعات) يعرض قيمة وعدد فواتير المرتجع بوضوح.
-• تمييز صفوف المرتجعات في جدول المبيعات باللون الأحمر وبإشارة سالب (-).
-• يشمل جميع مميزات v1.4.16 وطبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
+export const POS_RELEASE_DATE = "2026-12-29";
+export const POS_RELEASE_NOTES = `• قائمة جانبية ذكية (Smart Command Sidebar) بمقبض نصف-دائري على يمين الشاشة يدعم السحب بالماوس/اللمس مع بحث فوري ذكي (Ctrl+K) يجمع كل الأقسام وتبويبات الإعدادات الـ 9 والاختصارات.
+• إلغاء أسهم الزيادة/النقصان ومنع تغيير الأرقام بالـ Scroll في كل الحقول الرقمية، وتحويل صف (الخصم) في ملخص الحساب إلى زرار تفاعلي يفتح نافذة الخصم فوراً.
+• إصلاح إعادة التشغيل التلقائي بعد التحديث الصامت (إضافة --force-run وشاشة التحديث المرئية و Watchdog).
+• يشمل جميع طبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -26,13 +26,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73261325 : 74621224;
-  const portableFileSize = isLegacyWin ? 72927910 : 74287313;
+  const setupFileSize = isLegacyWin ? 73269414 : 74630235;
+  const portableFileSize = isLegacyWin ? 72936004 : 74296323;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.16 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.17") >= 0;
+  // Always upgrade <= 1.4.17 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.18") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
@@ -49,8 +49,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — إصلاح حسابات المرتجع)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصلاح حسابات المرتجع + كارت إجمالي المرتجعات ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — القائمة الذكية وإصلاح التحديث التلقائي)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (القائمة الجانبية الذكية Ctrl+K + إصلاح إعادة التشغيل التلقائي ✨)`;
 
   return NextResponse.json({
     success: true,
