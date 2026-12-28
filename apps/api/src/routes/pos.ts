@@ -9,12 +9,12 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.16';
+export const POS_LATEST_VERSION = '1.4.17';
 export const POS_RELEASE_DATE = '2026-12-28';
-export const POS_RELEASE_NOTES = `• دمج زرار الفاتورة في سويتش واحد أنيق ( بيع | شراء ) بألوان مميزة، مع إضافة سويتش مباشر ( جملة | فرط ) للتبديل الفوري بين الكرتونة وسعر الجملة وبين وحدات الفرط.
-• توضيح مسمى وحدة الفرط في بطاقة الصنف (علبة / كارت / شيالة / طقم / قطعة) لسهولة الإدخال.
-• إظهار شريط تمرير أفقي أنيق (Scrollbar) لشريط الاختصارات العلوي مع دعم التمرير بعجلة الماوس لمستخدمي الكمبيوتر.
-• يشمل جميع طبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
+export const POS_RELEASE_NOTES = `• إصلاح حسابات المرتجعات في سجل المبيعات: خصم المرتجع تلقائياً من (صافي المدفوع نقداً) ليتطابق 100% مع (صافي المبيعات).
+• إضافة كارت مستقل باللون الأحمر (إجمالي المرتجعات) يعرض قيمة وعدد فواتير المرتجع بوضوح.
+• تمييز صفوف المرتجعات في جدول المبيعات باللون الأحمر وبإشارة سالب (-).
+• يشمل جميع مميزات v1.4.16 وطبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -256,8 +256,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحكم كامل بعناصر الفاتورة وتعدد أرقام الهاتف)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحكم كامل بعناصر الفاتورة + تعدد أرقام الموبايل ✨)`;
 
-    // Always upgrade <= 1.4.15 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.16') >= 0;
+    // Always upgrade <= 1.4.16 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.17') >= 0;
 
     res.json({
       success: true,

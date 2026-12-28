@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.16";
+export const POS_LATEST_VERSION = "1.4.17";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-28";
-export const POS_RELEASE_NOTES = `• دمج زرار الفاتورة في سويتش واحد أنيق ( بيع | شراء ) بألوان مميزة، مع إضافة سويتش مباشر ( جملة | فرط ) للتبديل الفوري بين الكرتونة وسعر الجملة وبين وحدات الفرط.
-• توضيح مسمى وحدة الفرط في بطاقة الصنف (علبة / كارت / شيالة / طقم / قطعة) لسهولة الإدخال.
-• إظهار شريط تمرير أفقي أنيق (Scrollbar) لشريط الاختصارات العلوي مع دعم التمرير بعجلة الماوس لمستخدمي الكمبيوتر.
-• يشمل جميع طبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
+export const POS_RELEASE_NOTES = `• إصلاح حسابات المرتجعات في سجل المبيعات: خصم المرتجع تلقائياً من (صافي المدفوع نقداً) ليتطابق 100% مع (صافي المبيعات).
+• إضافة كارت مستقل باللون الأحمر (إجمالي المرتجعات) يعرض قيمة وعدد فواتير المرتجع بوضوح.
+• تمييز صفوف المرتجعات في جدول المبيعات باللون الأحمر وبإشارة سالب (-).
+• يشمل جميع مميزات v1.4.16 وطبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -26,13 +26,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73261887 : 74621836;
-  const portableFileSize = isLegacyWin ? 72928413 : 74287924;
+  const setupFileSize = isLegacyWin ? 73261325 : 74621224;
+  const portableFileSize = isLegacyWin ? 72927910 : 74287313;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.15 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.16") >= 0;
+  // Always upgrade <= 1.4.16 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.17") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
@@ -49,8 +49,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — سويتش بيع/شراء وجملة/فرط + شريط التمرير)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (سويتش بيع/شراء + جملة/فرط + علبة/كارت/شيالة ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — إصلاح حسابات المرتجع)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصلاح حسابات المرتجع + كارت إجمالي المرتجعات ✨)`;
 
   return NextResponse.json({
     success: true,
