@@ -562,6 +562,7 @@
         </div>
         <input type="date" id="treasuryDateInput" class="treasury-date-input" onchange="onTreasuryDateChange()" title="اختر اليوم">
         <button type="button" class="btn-secondary" onclick="loadTreasury()">🔄 تحديث</button>
+        <button type="button" class="btn-secondary" onclick="sendTreasuryWhatsAppReport()" style="background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4);">📤 تقرير واتساب</button>
         <button type="button" class="btn-danger" onclick="openTreasuryExpenseModal()" style="background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45);">💸 تسجيل مصروف / خارج</button>
       </div>
     </div>
@@ -901,6 +902,52 @@
             <span class="toggle-text-label">تفعيل المزامنة التلقائية في الخلفية</span>
           </label>
           <button type="button" class="btn-checkout primary" style="width: auto; padding: 7px 20px;" onclick="saveSyncSettings()">💾 حفظ إعدادات السحابة</button>
+        </div>
+      </div>
+
+      <!-- Cloud-Triggered Automation Runner Integration Card -->
+      <div class="settings-card" style="border: 1.5px solid rgba(16, 185, 129, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(6, 78, 59, 0.22)); border-radius: 10px; padding: 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0; font-size:1rem; color:#ecfdf5;">⚡ ربط الأتمتة السحابية (QuazLink Automation Runner)</h3>
+            <p style="margin:4px 0 0 0; font-size:0.8rem; color:#94a3b8;">إرسال الفواتير وتقارير الخزنة أوتوماتيك عبر واتساب من خلال حسابك المشترك في منصة QuazLink — محمي بالكامل بالسيرفر ولا يفتح أي بورت محلي.</p>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <span id="autoBadgeSub" style="font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(148,163,184,0.18); color:#cbd5e1;">الاشتراك: غير مفحوص</span>
+            <span id="autoBadgeRunner" style="font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(148,163,184,0.18); color:#cbd5e1;">الـ Runner: غير متصل</span>
+            <span id="autoBadgeWa" style="font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(148,163,184,0.18); color:#cbd5e1;">واتساب: غير متصل</span>
+          </div>
+        </div>
+
+        <div id="autoStatusMsg" style="display:none; font-size:0.8rem; padding:8px 12px; border-radius:8px; margin-bottom:10px;"></div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap:10px; margin-bottom:10px;">
+          <div>
+            <label style="display:block; font-size:0.8rem; color:#cbd5e1; margin-bottom:4px;">مفتاح الربط (API Key من صفحة Integrations)</label>
+            <input type="password" id="autoApiKeyInput" class="form-control" placeholder="أدخل API Key الخاص بحسابك..." style="width:100%;">
+          </div>
+          <div>
+            <label style="display:block; font-size:0.8rem; color:#cbd5e1; margin-bottom:4px;">رقم واتساب صاحب المحل (للتقارير والتنبيهات)</label>
+            <input type="text" id="autoOwnerPhoneInput" class="form-control" placeholder="مثال: 01012345678" style="width:100%;">
+          </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:16px; margin-bottom:12px; font-size:0.85rem; color:#e2e8f0;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="autoEnabledChk"> تفعيل الربط السحابي
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="autoInvoiceWaChk"> إرسال الفاتورة واتساب أوتوماتيك بعد البيع
+          </label>
+          <span id="autoOutboxPill" style="margin-right:auto; font-size:0.78rem; color:#94a3b8;">الطابور المحلي: 0 معلّق • 0 مرسل</span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button type="button" class="btn-checkout primary" style="width:auto; padding:7px 16px;" onclick="saveAutomationRunnerSettings()">💾 حفظ الإعدادات</button>
+          <button type="button" class="btn-secondary" onclick="loadAutomationRunnerStatus()">🔄 فحص الاتصال والاشتراك</button>
+          <button type="button" class="btn-secondary" onclick="sendAutomationTestMessage()">🧪 إرسال رسالة تجريبية</button>
+          <button type="button" class="btn-secondary" onclick="sendTreasuryWhatsAppReport()">🏦 إرسال تقرير الخزنة الآن</button>
+          <button type="button" class="btn-secondary" onclick="flushAutomationOutbox()">🔁 إعادة إرسال المعلّق</button>
         </div>
       </div>
 

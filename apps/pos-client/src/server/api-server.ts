@@ -19,6 +19,7 @@ import { SyncService } from '../services/sync-service.js';
 import { EtaService } from '../services/eta-service.js';
 import { PosUpdaterService, CURRENT_VERSION } from '../services/updater-service.js';
 import { GoogleDriveService } from '../services/google-drive-service.js';
+import { AutomationService } from '../services/automation-service.js';
 
 export interface PosServerOptions {
   port?: number;
@@ -43,6 +44,7 @@ export class PosServer {
   private etaService: EtaService;
   private updaterService: PosUpdaterService;
   private googleDriveService: GoogleDriveService;
+  private automationService: AutomationService;
   private uiDir: string;
   private telemetryTimer: NodeJS.Timeout | null = null;
 
@@ -61,6 +63,7 @@ export class PosServer {
     this.syncService = new SyncService(this.db, this.settingsService, this.licensingService);
     this.etaService = new EtaService(this.db);
     this.googleDriveService = new GoogleDriveService(this.db, this.settingsService, this.syncService);
+    this.automationService = new AutomationService(this.db, this.settingsService, this.licensingService);
 
     // Wire automatic backup hook to Google Drive
     this.syncService.setOnBackupCreated((backup) => {
@@ -151,6 +154,9 @@ export class PosServer {
     setInterval(() => {
       this.licensingService.recordRuntimeHeartbeat();
     }, 2 * 60 * 1000);
+
+    // Background retry flush for pending POS -> Cloud -> Runner automation triggers
+    this.automationService.startBackgroundFlush();
   }
 
   public stop(): Promise<void> {
@@ -159,6 +165,7 @@ export class PosServer {
       this.telemetryTimer = null;
     }
     this.syncService.stopAutoSync();
+    this.automationService.stopBackgroundFlush();
     return new Promise((resolve) => {
       this.server.close(() => resolve());
     });
@@ -255,6 +262,69 @@ export class PosServer {
 
       const body = await this.readBody(req);
       const invoice = this.invoiceService.createSaleInvoice(body);
+
+      // Cloud-Triggered Automation: auto-send invoice via WhatsApp Runner if enabled & subscribed
+      try {
+        const autoCfg = this.automationService.getConfig();
+        if (autoCfg.enabled && autoCfg.autoInvoiceWhatsapp && autoCfg.apiKey) {
+          let custPhone = body.customerPhone || body.phone || '';
+          let custName = body.customerName || 'عميل نقدي';
+          if (invoice.contactId) {
+            const c = this.contactService.getContactById(invoice.contactId);
+            if (c) {
+              if (!custPhone && c.phone) custPhone = c.phone;
+              if (c.name) custName = c.name;
+            }
+          }
+          if (custPhone && String(custPhone).replace(/\D/g, '').length >= 10) {
+            const itemsForMsg = this.invoiceService.getInvoiceItems(invoice.id);
+            const storeName =
+              body.storeName ||
+              this.settingsService.getSetting('store_name') ||
+              'QuazLink Store';
+            const storePhone =
+              body.storePhone ||
+              this.settingsService.getSetting('store_phone') ||
+              '';
+            let msg = `🧾 *فاتورة شراء إلكترونية*\n🏬 *${storeName}*\n━━━━━━━━━━━━━━━━━━━━━\n`;
+            msg += `🔢 رقم الفاتورة: *${invoice.invoiceNumber}*\n`;
+            msg += `📅 التاريخ: ${new Date(invoice.createdAt).toLocaleString('ar-EG')}\n`;
+            msg += `👤 العميل: ${custName}\n\n📦 *الأصناف:*\n`;
+            itemsForMsg.forEach((it) => {
+              const p = this.productService.getProductById(it.productId);
+              msg += `• ${p ? p.name : 'صنف'} × ${it.quantity} = ${it.totalPrice.toFixed(2)} EGP\n`;
+            });
+            msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+            msg += `💵 الإجمالي: *${invoice.finalAmount.toFixed(2)} EGP*\n`;
+            msg += `💰 المدفوع: *${invoice.paidAmount.toFixed(2)} EGP*\n`;
+            if (invoice.remainingAmount > 0) {
+              msg += `⏳ المتبقي (آجل): *${invoice.remainingAmount.toFixed(2)} EGP*\n`;
+            }
+            if (storePhone) msg += `\n📞 للاستفسارات: ${storePhone}`;
+            msg += `\n✨ شكراً لتعاملكم معنا!`;
+
+            this.automationService
+              .triggerEvent({
+                eventType: 'invoice_whatsapp',
+                phone: String(custPhone),
+                message: msg,
+                reference: invoice.invoiceNumber,
+                idempotencyKey: `invoice_wa:${invoice.id}`,
+              })
+              .then((r) => {
+                if (r.success) {
+                  try {
+                    this.db.run(
+                      "UPDATE invoices SET whatsapp_status = 'sent', updated_at = datetime('now') WHERE id = ?",
+                      [invoice.id]
+                    );
+                  } catch {}
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      } catch {}
 
       // Auto-trigger thermal print if requested
       let printerResult = null;
@@ -576,11 +646,167 @@ export class PosServer {
         ? `https://wa.me/${normPhone}?text=${encodeURIComponent(text)}`
         : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
+      // Prefer Cloud-Triggered Automation Runner when enabled; fall back cleanly to manual wa.me link
+      let cloudRelay: any = null;
+      const autoCfg = this.automationService.getConfig();
+      if (autoCfg.enabled && autoCfg.apiKey && customerPhone && !body.manualOnly) {
+        cloudRelay = await this.automationService.triggerEvent({
+          eventType: 'invoice_whatsapp',
+          phone: String(customerPhone),
+          message: text,
+          reference: invoice.invoiceNumber,
+          idempotencyKey: `invoice_wa:${invoiceId}:${Date.now()}`,
+        });
+      }
+
       try {
         this.db.run("UPDATE invoices SET whatsapp_status = 'sent', updated_at = datetime('now') WHERE id = ?", [invoiceId]);
       } catch (e) {}
 
-      this.sendJson(res, { success: true, whatsappUrl, invoiceText: text, customerPhone });
+      this.sendJson(res, {
+        success: true,
+        whatsappUrl,
+        invoiceText: text,
+        customerPhone,
+        cloudRelay,
+      });
+      return;
+    }
+
+    // 19b. GET /api/automation/status (حالة الربط السحابي مع QuazLink Automation Runner)
+    if (pathname === '/api/automation/status' && req.method === 'GET') {
+      const cfg = this.automationService.getConfig();
+      const status = await this.automationService.checkStatus();
+      const recent = this.automationService.getRecentOutbox(12);
+      this.sendJson(res, {
+        success: true,
+        config: {
+          enabled: cfg.enabled,
+          apiUrl: cfg.apiUrl,
+          hasApiKey: Boolean(cfg.apiKey),
+          autoInvoiceWhatsapp: cfg.autoInvoiceWhatsapp,
+          lowStockAlert: cfg.lowStockAlert,
+          ownerPhone: cfg.ownerPhone,
+        },
+        status,
+        recent,
+      });
+      return;
+    }
+
+    // 19c. POST /api/automation/trigger (إرسال حدث أتمتة يدوي أو تجريبي عبر السحابة)
+    if (pathname === '/api/automation/trigger' && req.method === 'POST') {
+      const body = await this.readBody(req);
+      const cfg = this.automationService.getConfig();
+      const phone = String(body.phone || cfg.ownerPhone || '').trim();
+      const eventType = body.eventType || 'test_ping';
+      const message =
+        String(body.message || '').trim() ||
+        `✅ *اختبار ربط ناجح!*\nتم ربط QuazLink POS مع QuazLink Automation Runner بنجاح.\n🕒 ${new Date().toLocaleString('ar-EG')}`;
+      const result = await this.automationService.triggerEvent({
+        eventType,
+        phone,
+        message,
+        reference: body.reference || `manual_${Date.now()}`,
+        force: Boolean(body.force),
+      });
+      this.sendJson(res, result, result.success ? 200 : result.status === 'subscription_blocked' ? 403 : 400);
+      return;
+    }
+
+    // 19d. POST /api/automation/flush (إعادة إرسال الحركات المعلقة في طابور Outbox)
+    if (pathname === '/api/automation/flush' && req.method === 'POST') {
+      const result = await this.automationService.flushOutbox();
+      this.sendJson(res, { success: true, ...result });
+      return;
+    }
+
+    // 19e. POST /api/automation/treasury-report (إرسال ملخص الخزنة والدرج اليومي لصاحب المحل عبر واتساب)
+    if (pathname === '/api/automation/treasury-report' && req.method === 'POST') {
+      try {
+        const body = await this.readBody(req);
+        const cfg = this.automationService.getConfig();
+        const phone = String(body.phone || cfg.ownerPhone || '').trim();
+        if (!phone) {
+          this.sendJson(res, { success: false, error: 'أدخل رقم واتساب صاحب المحل أولاً في إعدادات الربط.' }, 400);
+          return;
+        }
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const isToday = (iso: string | null | undefined) => {
+          if (!iso) return false;
+          const d = new Date(iso);
+          if (!isNaN(d.getTime())) {
+            const ls = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (ls === today) return true;
+          }
+          return String(iso).slice(0, 10) === today;
+        };
+
+        const activeShift = this.shiftService.getCurrentShift();
+        const opening =
+          activeShift && activeShift.openedAt && isToday(activeShift.openedAt)
+            ? Number(activeShift.openingAmount || 0)
+            : 0;
+        const invRows = this.db.queryAll<any>(
+          `SELECT type, payment_method, paid_amount, remaining_amount, created_at FROM invoices`
+        );
+        const expRows = this.db.queryAll<any>(
+          `SELECT amount, created_at FROM petty_expenses`
+        );
+        let salesCash = 0,
+          saleReturns = 0,
+          purchasesCash = 0,
+          electronic = 0,
+          credit = 0,
+          expenses = 0;
+        for (const r of invRows) {
+          if (!isToday(r.created_at)) continue;
+          const m = String(r.payment_method || 'cash').toLowerCase();
+          const isCash = m === 'cash' || m === 'partial' || m === '';
+          const paid = Number(r.paid_amount || 0);
+          const rem = Number(r.remaining_amount || 0);
+          if (r.type === 'sale') {
+            credit += rem;
+            if (isCash) salesCash += paid;
+            else electronic += paid;
+          } else if (r.type === 'sale_return' && isCash) {
+            saleReturns += paid;
+          } else if (r.type === 'purchase' && isCash) {
+            purchasesCash += paid;
+          }
+        }
+        for (const e of expRows) {
+          if (isToday(e.created_at)) expenses += Number(e.amount || 0);
+        }
+        const totalIn = salesCash;
+        const totalOut = saleReturns + purchasesCash + expenses;
+        const expected = opening + totalIn - totalOut;
+        const storeName = this.settingsService.getSetting('store_name') || 'QuazLink POS';
+
+        let msg = `🏦 *تقرير الخزنة والدرج اليومي*\n🏬 *${storeName}*\n📅 التاريخ: ${today}\n━━━━━━━━━━━━━━━━━━━━━\n`;
+        msg += `💰 *المتوقع في الدرج (نقداً): ${expected.toFixed(2)} EGP*\n`;
+        msg += `• الرصيد الافتتاحي: ${opening.toFixed(2)} EGP\n`;
+        msg += `• مبيعات كاش (+): ${salesCash.toFixed(2)} EGP\n`;
+        msg += `• مرتجعات بيع (−): ${saleReturns.toFixed(2)} EGP\n`;
+        msg += `• مشتريات كاش (−): ${purchasesCash.toFixed(2)} EGP\n`;
+        msg += `• مصروفات نثرية (−): ${expenses.toFixed(2)} EGP\n`;
+        msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+        msg += `💳 إلكتروني / فيزا (خارج الدرج): ${electronic.toFixed(2)} EGP\n`;
+        msg += `⏳ متبقي آجل (لم يُحصَّل): ${credit.toFixed(2)} EGP\n`;
+        msg += `\n🕒 ${new Date().toLocaleTimeString('ar-EG')}`;
+
+        const result = await this.automationService.triggerEvent({
+          eventType: 'daily_treasury_report',
+          phone,
+          message: msg,
+          reference: `treasury_${today}`,
+          force: true,
+        });
+        this.sendJson(res, result, result.success ? 200 : result.status === 'subscription_blocked' ? 403 : 400);
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
       return;
     }
 

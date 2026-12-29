@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import prisma from '../prisma';
 import { signApiKey } from '../lib/auth';
-import { dispatchJobToLocalRunner } from '../ws/gateway';
+import { dispatchJobToLocalRunner, isUserDeviceOnline } from '../ws/gateway';
 import { isWhatsappless } from '../services/whatsappless';
 
 const router = Router();
@@ -360,6 +360,223 @@ router.post('/whatsapp/send-batch', async (req, res) => {
   } catch (error: any) {
     console.error('❌ [Integrations] Error dispatching batch WhatsApp invoices:', error.message);
     res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/integrations/status
+ * Returns live status for POS <-> Automation Runner integration.
+ * Already protected by requireAuth + requireSubscription.
+ */
+router.get('/status', async (req, res) => {
+  try {
+    const userId = req.userId!;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { subscriptionPlan: true, subscriptionExpiresAt: true },
+    });
+
+    const activeWhatsApp = await prisma.socialAccount.findFirst({
+      where: { userId, platform: 'whatsapp', status: 'active' },
+      select: { id: true, status: true, lastUsedAt: true },
+    });
+
+    const runnerOnline = isUserDeviceOnline(userId);
+    const pendingJobs = await prisma.job.count({
+      where: {
+        status: 'pending',
+        socialAccount: { platform: 'whatsapp' },
+        post: { campaign: { userId } },
+      },
+    });
+
+    res.json({
+      success: true,
+      subscriptionActive: true,
+      plan: user?.subscriptionPlan || 'active',
+      subscriptionExpiresAt: user?.subscriptionExpiresAt || null,
+      runnerOnline,
+      whatsappConnected: Boolean(activeWhatsApp),
+      whatsappAccountId: activeWhatsApp?.id || null,
+      whatsappLastUsedAt: activeWhatsApp?.lastUsedAt || null,
+      pendingJobs,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Short-lived in-memory idempotency cache (prevents double-sending on rapid retries)
+const recentPosTriggers = new Map<string, { jobId: string; status: string; expiresAt: number }>();
+
+const ALLOWED_POS_EVENTS = new Set([
+  'invoice_whatsapp',
+  'daily_treasury_report',
+  'low_stock_alert',
+  'debt_reminder',
+  'test_ping',
+]);
+
+/**
+ * POST /api/integrations/pos/trigger
+ * Strict Cloud-Triggered Relay from QuazLink POS -> QuazLink Platform -> User's Connected Automation Runner.
+ * Protected by requireAuth (X-API-Key or Bearer) + requireSubscription in routes/index.ts.
+ * Cannot be bypassed locally because no loopback port is opened on the client PC.
+ */
+router.post('/pos/trigger', async (req, res) => {
+  try {
+    const userId = req.userId!;
+    const {
+      eventType = 'invoice_whatsapp',
+      phone,
+      message,
+      mediaUrls = [],
+      idempotencyKey,
+      reference,
+      hardwareId,
+    } = req.body ?? {};
+
+    const cleanEvent = String(eventType || '').trim();
+    if (!ALLOWED_POS_EVENTS.has(cleanEvent)) {
+      return res.status(400).json({
+        success: false,
+        error: `Unsupported eventType "${cleanEvent}". Allowed: ${Array.from(ALLOWED_POS_EVENTS).join(', ')}`,
+      });
+    }
+
+    if (!phone) {
+      return res.status(400).json({ success: false, error: 'Field "phone" is required.' });
+    }
+    const cleanPhone = normalizePhoneNumber(String(phone));
+    if (!cleanPhone) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid phone number format ("${phone}").`,
+      });
+    }
+
+    const msgText = String(message || '').trim();
+    if (!msgText) {
+      return res.status(400).json({ success: false, error: 'Field "message" is required.' });
+    }
+
+    // Prune expired idempotency entries occasionally
+    const now = Date.now();
+    if (recentPosTriggers.size > 500) {
+      for (const [k, v] of recentPosTriggers.entries()) {
+        if (v.expiresAt < now) recentPosTriggers.delete(k);
+      }
+    }
+
+    const dedupKey = idempotencyKey ? `${userId}:${String(idempotencyKey).trim()}` : '';
+    if (dedupKey) {
+      const hit = recentPosTriggers.get(dedupKey);
+      if (hit && hit.expiresAt > now) {
+        return res.status(200).json({
+          success: true,
+          duplicate: true,
+          jobId: hit.jobId,
+          status: hit.status,
+          runnerOnline: isUserDeviceOnline(userId),
+          message: 'Duplicate trigger ignored (idempotencyKey already processed).',
+        });
+      }
+    }
+
+    // Find active WhatsApp account owned by this authenticated user
+    const account = await prisma.socialAccount.findFirst({
+      where: { userId, platform: 'whatsapp', status: 'active' },
+    });
+
+    if (!account) {
+      return res.status(400).json({
+        success: false,
+        code: 'WHATSAPP_NOT_CONNECTED',
+        error: 'No active WhatsApp account connected. Please connect WhatsApp in QuazLink Accounts first.',
+      });
+    }
+
+    // Skip numbers cached as having no WhatsApp account
+    if (isWhatsappless(cleanPhone)) {
+      return res.status(200).json({
+        success: false,
+        skipped: true,
+        whatsappless: true,
+        status: 'failed',
+        message: `Phone number +${cleanPhone} has no WhatsApp account (cached).`,
+      });
+    }
+
+    // Find or create POS Automation campaign for this user
+    let campaign = await prisma.campaign.findFirst({
+      where: { userId, name: 'POS Cloud Automation Relay' },
+    });
+    if (!campaign) {
+      campaign = await prisma.campaign.create({
+        data: {
+          userId,
+          name: 'POS Cloud Automation Relay',
+          status: 'active',
+        },
+      });
+    }
+
+    const post = await prisma.post.create({
+      data: {
+        campaignId: campaign.id,
+        content: msgText,
+        mediaUrls: Array.isArray(mediaUrls) ? mediaUrls : [],
+        status: 'processing',
+      },
+    });
+
+    const targetChatUrl = `https://web.whatsapp.com/send?phone=${cleanPhone}`;
+    const job = await prisma.job.create({
+      data: {
+        postId: post.id,
+        socialAccountId: account.id,
+        targetUrl: targetChatUrl,
+        status: 'pending',
+      },
+    });
+
+    const isDispatched = await dispatchJobToLocalRunner(userId, {
+      id: job.id,
+      postId: job.postId,
+      content: post.content,
+      mediaUrls: post.mediaUrls,
+      targetUrl: targetChatUrl,
+      platform: 'whatsapp',
+      socialAccountId: account.id,
+      source: 'pos_cloud_relay',
+      eventType: cleanEvent,
+      reference: reference ? String(reference) : undefined,
+      hardwareId: hardwareId ? String(hardwareId) : undefined,
+    });
+
+    const status = isDispatched ? 'dispatched' : 'pending';
+    if (dedupKey) {
+      recentPosTriggers.set(dedupKey, {
+        jobId: job.id,
+        status,
+        expiresAt: now + 24 * 60 * 60 * 1000,
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      jobId: job.id,
+      eventType: cleanEvent,
+      phone: cleanPhone,
+      status,
+      runnerOnline: isDispatched || isUserDeviceOnline(userId),
+      deliveryMode: isDispatched
+        ? 'Instant Runner Dispatch'
+        : 'Queued (Waiting for Runner to connect)',
+    });
+  } catch (error: any) {
+    console.error('❌ [Integrations] POS trigger error:', error.message);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

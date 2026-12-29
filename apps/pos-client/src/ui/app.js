@@ -6050,6 +6050,7 @@ function switchSettingsSubtab(tabName) {
     loadCreditWallet();
   } else if (tabName === 'sync') {
     loadSyncStatus();
+    if (typeof loadAutomationRunnerStatus === 'function') loadAutomationRunnerStatus();
   } else if (tabName === 'backups') {
     loadBackupsList();
     loadGoogleDriveStatus();
@@ -9388,5 +9389,168 @@ async function submitTreasuryExpense() {
     loadTreasury();
   } catch (err) {
     showToast(err.message || 'حدث خطأ أثناء حفظ المصروف', 'error');
+  }
+}
+
+// =========================================================================
+// CLOUD-TRIGGERED AUTOMATION RUNNER INTEGRATION CONTROLLER
+// =========================================================================
+function setAutoBadge(id, text, tone) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  if (tone === 'ok') {
+    el.style.background = 'rgba(16, 185, 129, 0.18)';
+    el.style.color = '#6ee7b7';
+  } else if (tone === 'warn') {
+    el.style.background = 'rgba(245, 158, 11, 0.18)';
+    el.style.color = '#fcd34d';
+  } else if (tone === 'err') {
+    el.style.background = 'rgba(239, 68, 68, 0.18)';
+    el.style.color = '#fca5a5';
+  } else {
+    el.style.background = 'rgba(148, 163, 184, 0.18)';
+    el.style.color = '#cbd5e1';
+  }
+}
+
+async function loadAutomationRunnerStatus() {
+  try {
+    const res = await fetch('/api/automation/status');
+    const data = await res.json();
+    if (!data.success) return;
+
+    const cfg = data.config || {};
+    const st = data.status || {};
+
+    const enabledChk = document.getElementById('autoEnabledChk');
+    const invChk = document.getElementById('autoInvoiceWaChk');
+    const phoneInput = document.getElementById('autoOwnerPhoneInput');
+    if (enabledChk) enabledChk.checked = Boolean(cfg.enabled);
+    if (invChk) invChk.checked = Boolean(cfg.autoInvoiceWhatsapp);
+    if (phoneInput && !phoneInput.value) phoneInput.value = cfg.ownerPhone || '';
+
+    const keyInput = document.getElementById('autoApiKeyInput');
+    if (keyInput && cfg.hasApiKey && !keyInput.value) {
+      keyInput.placeholder = '•••••••••••••••• (محفوظ مسبقاً — اتركه فارغاً للإبقاء عليه)';
+    }
+
+    setAutoBadge(
+      'autoBadgeSub',
+      st.subscriptionActive ? `الاشتراك: فعّال (${st.plan || 'Pro'})` : 'الاشتراك: غير فعّال',
+      st.subscriptionActive ? 'ok' : st.configured ? 'err' : 'neutral'
+    );
+    setAutoBadge(
+      'autoBadgeRunner',
+      st.runnerOnline ? 'الـ Runner: متصل الآن 🟢' : 'الـ Runner: غير متصل',
+      st.runnerOnline ? 'ok' : 'warn'
+    );
+    setAutoBadge(
+      'autoBadgeWa',
+      st.whatsappConnected ? 'واتساب: جاهز ✅' : 'واتساب: غير متصل',
+      st.whatsappConnected ? 'ok' : 'warn'
+    );
+
+    const ob = st.outbox || {};
+    const pill = document.getElementById('autoOutboxPill');
+    if (pill) {
+      pill.textContent = `الطابور المحلي: ${ob.pending || 0} معلّق • ${ob.sent || 0} مرسل${ob.subscriptionBlocked ? ` • ${ob.subscriptionBlocked} موقوف (اشتراك)` : ''}`;
+    }
+
+    const msgEl = document.getElementById('autoStatusMsg');
+    if (msgEl) {
+      if (st.error) {
+        msgEl.style.display = 'block';
+        msgEl.style.background = 'rgba(239,68,68,0.14)';
+        msgEl.style.color = '#fca5a5';
+        msgEl.style.border = '1px solid rgba(239,68,68,0.35)';
+        msgEl.textContent = st.error;
+      } else {
+        msgEl.style.display = 'none';
+      }
+    }
+  } catch {}
+}
+
+async function saveAutomationRunnerSettings() {
+  const apiKey = (document.getElementById('autoApiKeyInput')?.value || '').trim();
+  const ownerPhone = (document.getElementById('autoOwnerPhoneInput')?.value || '').trim();
+  const enabled = Boolean(document.getElementById('autoEnabledChk')?.checked);
+  const autoInvoiceWa = Boolean(document.getElementById('autoInvoiceWaChk')?.checked);
+
+  const payload = {
+    automation_enabled: enabled ? 'true' : 'false',
+    automation_auto_invoice_wa: autoInvoiceWa ? 'true' : 'false',
+    automation_owner_phone: ownerPhone,
+  };
+  if (apiKey) {
+    payload.automation_api_key = apiKey;
+  }
+
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'تعذر الحفظ');
+    const keyInput = document.getElementById('autoApiKeyInput');
+    if (keyInput && apiKey) keyInput.value = '';
+    showToast('تم حفظ إعدادات ربط الأتمتة السحابية ✅', 'success');
+    loadAutomationRunnerStatus();
+  } catch (err) {
+    showToast(err.message || 'حدث خطأ أثناء الحفظ', 'error');
+  }
+}
+
+async function sendAutomationTestMessage() {
+  const phone = (document.getElementById('autoOwnerPhoneInput')?.value || '').trim();
+  if (!phone) {
+    showToast('أدخل رقم واتساب صاحب المحل أولاً', 'error');
+    return;
+  }
+  try {
+    const res = await fetch('/api/automation/trigger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventType: 'test_ping', phone, force: true }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'فشل الإرسال — تحقق من الاشتراك والربط');
+    }
+    showToast('تم إرسال رسالة الاختبار إلى الـ Runner بنجاح 🚀', 'success');
+    loadAutomationRunnerStatus();
+  } catch (err) {
+    showToast(err.message || 'فشل إرسال الرسالة التجريبية', 'error');
+  }
+}
+
+async function flushAutomationOutbox() {
+  try {
+    const res = await fetch('/api/automation/flush', { method: 'POST' });
+    const data = await res.json();
+    showToast(`تم فحص الطابور: ${data.sent || 0} مرسل / ${data.attempted || 0} محاولة`, 'info');
+    loadAutomationRunnerStatus();
+  } catch (err) {
+    showToast(err.message || 'حدث خطأ', 'error');
+  }
+}
+
+async function sendTreasuryWhatsAppReport() {
+  try {
+    const res = await fetch('/api/automation/treasury-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'تعذر إرسال تقرير الخزنة — تأكد من الاشتراك والربط');
+    }
+    showToast('تم إرسال تقرير الخزنة والدرج اليومي عبر واتساب ✅', 'success');
+  } catch (err) {
+    showToast(err.message || 'تعذر إرسال تقرير الخزنة', 'error');
   }
 }

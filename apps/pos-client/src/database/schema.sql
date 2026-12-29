@@ -252,4 +252,22 @@ CREATE TABLE IF NOT EXISTS credit_wallet (
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- 17. طابور أتمتة الكلاود (Cloud-Triggered Automation Outbox)
+CREATE TABLE IF NOT EXISTS automation_outbox (
+    id TEXT PRIMARY KEY,
+    idempotency_key TEXT UNIQUE NOT NULL,
+    event_type TEXT NOT NULL, -- 'invoice_whatsapp', 'daily_treasury_report', 'low_stock_alert', 'debt_reminder', 'test_ping'
+    phone TEXT NOT NULL,
+    message TEXT NOT NULL,
+    reference TEXT,
+    status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'sent', 'failed', 'subscription_blocked'
+    job_id TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_automation_outbox_status ON automation_outbox(status, created_at);
+
 
