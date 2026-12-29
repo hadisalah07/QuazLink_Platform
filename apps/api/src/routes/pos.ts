@@ -9,11 +9,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.19';
-export const POS_RELEASE_DATE = '2026-12-29';
-export const POS_RELEASE_NOTES = `• تجميع جميع تبويبات الإعدادات الـ 9 داخل قائمة مطوية أنيقة (الإعدادات / Settings) في الشريط الجانبي الذكي، تفتح بالضغط أو تلقائياً عند البحث بـ Ctrl+K.
-• تخصيص كامل لقسم (إجراءات واختصارات سريعة): زرار (تخصيص) لإظهار/إخفاء أي إجراء وتعيين مفتاح اختصار مخصص من الكيبورد وحفظه تلقائياً.
-• يشمل إصلاح إعادة التشغيل التلقائي بعد التحديث الصامت (--force-run + splash + watchdog) وجميع طبقات الحماية الأربعة (Ed25519 + Obfuscation + ASAR + Bytenode .jsc).`;
+export const POS_LATEST_VERSION = '1.4.20';
+export const POS_RELEASE_DATE = '2026-12-30';
+export const POS_RELEASE_NOTES = `• إضافة صفحة (🏦 الخزنة والدرج) المتكاملة: متابعة الرصيد النقدي الفعلي بالدرج لحظة بلحظة بناءً على الفواتير والداخل والخارج والمرتجعات والمصروفات + جرد الدرج ومطابقة العجز والزيادة + تسجيل المصروفات النثرية حتى بدون وردية مفتوحة.
+• إضافة الربط السحابي المحمي بالكامل مع QuazLink Automation Runner (Cloud-Triggered Relay): إرسال الفواتير واتساب أوتوماتيك بعد البيع + إرسال تقرير الخزنة والدرج اليومي لصاحب المحل + طابور Outbox محلي يمنع فقدان أي رسالة عند انقطاع الإنترنت.
+• حماية صارمة للاشتراكات على السيرفر (requireAuth + requireSubscription) بدون فتح أي بورت محلي على جهاز العميل.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
