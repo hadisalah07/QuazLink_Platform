@@ -3434,9 +3434,25 @@
         </button>
       </div>
 
-      <!-- 2. System Settings Sub-Tabs (moved from Image 3!) -->
-      <div class="smart-sb-group" data-group="settings">
-        <div class="smart-sb-group-title">⚙️ إعدادات النظام والترخيص</div>
+      <!-- 2. System Settings Sub-Tabs (Collapsible Accordion) -->
+      <div class="smart-sb-group smart-sb-accordion" data-group="settings" id="smartSbSettingsAccordion">
+        <button
+          type="button"
+          class="smart-sb-accordion-trigger"
+          id="smartSbSettingsToggle"
+          onclick="toggleSmartSettingsAccordion()"
+          aria-expanded="false"
+        >
+          <span class="smart-sb-acc-left">
+            <span class="smart-sb-item-icon">⚙️</span>
+            <span class="smart-sb-item-text">
+              <span class="smart-sb-item-label">الإعدادات (Settings)</span>
+              <span class="smart-sb-item-desc">9 أقسام — اضغط للفتح أو الإغلاق</span>
+            </span>
+          </span>
+          <span class="smart-sb-acc-chevron" id="smartSbSettingsChevron">▾</span>
+        </button>
+        <div class="smart-sb-accordion-content" id="smartSbSettingsContent">
         <button type="button" class="smart-sb-item" data-subtab="license" data-search="الترخيص العتاد بصمة الجهاز تفعيل مفتاح license hwid" onclick="smartNavSettings('license')">
           <span class="smart-sb-item-icon">🔐</span>
           <span class="smart-sb-item-text">
@@ -3500,65 +3516,76 @@
             <span class="smart-sb-item-desc">فحص وتثبيت أحدث إصدار</span>
           </span>
         </button>
+        </div>
       </div>
 
-      <!-- 3. Quick Cashier Actions (from Image 1!) -->
-      <div class="smart-sb-group" data-group="quick">
-        <div class="smart-sb-group-title">⚡ إجراءات واختصارات سريعة</div>
-        <button type="button" class="smart-sb-item" data-search="بحث باركود مسدس ليزر صنف f1 barcode search" onclick="smartQuickAction('search')">
+      <!-- 3. Quick Cashier Actions (Editable + Custom Keybinds!) -->
+      <div class="smart-sb-group" data-group="quick" id="smartSbQuickGroup">
+        <div class="smart-sb-group-header">
+          <div class="smart-sb-group-title" style="padding:0;">⚡ إجراءات واختصارات سريعة</div>
+          <div class="smart-sb-quick-tools">
+            <button type="button" class="smart-sb-tool-btn" id="smartSbQuickResetBtn" style="display:none;" onclick="resetSmartQuickPrefs()" title="استعادة الاختصارات الافتراضية">↺</button>
+            <button type="button" class="smart-sb-tool-btn" id="smartSbQuickEditBtn" onclick="toggleSmartQuickEditMode()" title="تخصيص الإظهار وأزرار الاختصار">✏️ تخصيص</button>
+          </div>
+        </div>
+        <div id="smartSbQuickEditHint" class="smart-sb-edit-hint" style="display:none;">
+          اضغط <strong>المفتاح</strong> بجانب أي إجراء لتعيين اختصار جديد، أو استخدم 👁️ لإظهار/إخفاء الإجراء.
+        </div>
+        <button type="button" class="smart-sb-item" data-quick-id="search" data-search="بحث باركود مسدس ليزر صنف f1 barcode search" onclick="smartQuickAction('search')">
           <span class="smart-sb-item-icon">🔎</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">بحث / باركود</span>
             <span class="smart-sb-item-desc">التركيز على خانة الباركود والبحث</span>
           </span>
-          <kbd class="smart-sb-item-kbd">F1</kbd>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="search">F1</kbd>
         </button>
-        <button type="button" class="smart-sb-item" data-search="تبديل بيع شراء نوع الفاتورة f2 sale purchase toggle" onclick="smartQuickAction('toggleType')">
+        <button type="button" class="smart-sb-item" data-quick-id="toggleType" data-search="تبديل بيع شراء نوع الفاتورة f2 sale purchase toggle" onclick="smartQuickAction('toggleType')">
           <span class="smart-sb-item-icon">🔄</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">تبديل (بيع / شراء)</span>
             <span class="smart-sb-item-desc">التبديل بين فاتورة بيع وفاتورة شراء</span>
           </span>
-          <kbd class="smart-sb-item-kbd">F2</kbd>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="toggleType">F2</kbd>
         </button>
-        <button type="button" class="smart-sb-item" data-search="جملة فرط كرتونة علبة كارت شيالة سعر wholesale retail" onclick="smartQuickAction('togglePrice')">
+        <button type="button" class="smart-sb-item" data-quick-id="togglePrice" data-search="جملة فرط كرتونة علبة كارت شيالة سعر wholesale retail" onclick="smartQuickAction('togglePrice')">
           <span class="smart-sb-item-icon">🏷️</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">تبديل (جملة / فرط)</span>
             <span class="smart-sb-item-desc">التبديل الفوري بين الجملة والفرط</span>
           </span>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="togglePrice">—</kbd>
         </button>
-        <button type="button" class="smart-sb-item" data-search="عميل مورد اختيار اسم f3 customer supplier" onclick="smartQuickAction('customer')">
+        <button type="button" class="smart-sb-item" data-quick-id="customer" data-search="عميل مورد اختيار اسم f3 customer supplier" onclick="smartQuickAction('customer')">
           <span class="smart-sb-item-icon">👤</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">اختيار العميل / المورد</span>
             <span class="smart-sb-item-desc">تحديد الطرف الآخر للفاتورة</span>
           </span>
-          <kbd class="smart-sb-item-kbd">F3</kbd>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="customer">F3</kbd>
         </button>
-        <button type="button" class="smart-sb-item" data-search="خصم فوري تخفيض discount f9" onclick="smartQuickAction('discount')">
+        <button type="button" class="smart-sb-item" data-quick-id="discount" data-search="خصم فوري تخفيض discount f9" onclick="smartQuickAction('discount')">
           <span class="smart-sb-item-icon">💸</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">خصم فوري</span>
             <span class="smart-sb-item-desc">تطبيق خصم مباشر على الفاتورة</span>
           </span>
-          <kbd class="smart-sb-item-kbd">F9</kbd>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="discount">F9</kbd>
         </button>
-        <button type="button" class="smart-sb-item" data-search="الخزينة الوردية فتح غلق shift cash drawer f8" onclick="smartQuickAction('shift')">
+        <button type="button" class="smart-sb-item" data-quick-id="shift" data-search="الخزينة الوردية فتح غلق shift cash drawer f8" onclick="smartQuickAction('shift')">
           <span class="smart-sb-item-icon">🏦</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">الخزينة والوردية</span>
             <span class="smart-sb-item-desc">متابعة الدرج وإغلاق الشيفت</span>
           </span>
-          <kbd class="smart-sb-item-kbd">F8</kbd>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="shift">F8</kbd>
         </button>
-        <button type="button" class="smart-sb-item" data-search="دفع طباعة حفظ انهاء الفاتورة checkout print f12" onclick="smartQuickAction('checkout')">
+        <button type="button" class="smart-sb-item" data-quick-id="checkout" data-search="دفع طباعة حفظ انهاء الفاتورة checkout print f12" onclick="smartQuickAction('checkout')">
           <span class="smart-sb-item-icon">🖨️</span>
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">دفع وطباعة الفاتورة</span>
             <span class="smart-sb-item-desc">إتمام الفاتورة والطباعة فوراً</span>
           </span>
-          <kbd class="smart-sb-item-kbd">F12</kbd>
+          <kbd class="smart-sb-item-kbd" data-kbd-for="checkout">F12</kbd>
         </button>
 
         <!-- Quick Print Format Pills -->

@@ -8614,6 +8614,145 @@ function normalizeSmartSearchText(str) {
     .trim();
 }
 
+const SMART_QUICK_STORAGE_KEY = 'quazlink_smart_quick_prefs_v1';
+const DEFAULT_SMART_QUICK_PREFS = {
+  search: { visible: true, key: 'F1' },
+  toggleType: { visible: true, key: 'F2' },
+  togglePrice: { visible: true, key: '' },
+  customer: { visible: true, key: 'F3' },
+  discount: { visible: true, key: 'F9' },
+  shift: { visible: true, key: 'F8' },
+  checkout: { visible: true, key: 'F12' },
+};
+let smartQuickEditMode = false;
+let smartQuickRecordingId = null;
+
+function loadSmartQuickPrefs() {
+  try {
+    const raw = localStorage.getItem(SMART_QUICK_STORAGE_KEY);
+    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_SMART_QUICK_PREFS));
+    const parsed = JSON.parse(raw);
+    const merged = {};
+    for (const id of Object.keys(DEFAULT_SMART_QUICK_PREFS)) {
+      merged[id] = {
+        visible: typeof parsed?.[id]?.visible === 'boolean' ? parsed[id].visible : DEFAULT_SMART_QUICK_PREFS[id].visible,
+        key: typeof parsed?.[id]?.key === 'string' ? parsed[id].key : DEFAULT_SMART_QUICK_PREFS[id].key,
+      };
+    }
+    return merged;
+  } catch {
+    return JSON.parse(JSON.stringify(DEFAULT_SMART_QUICK_PREFS));
+  }
+}
+
+function saveSmartQuickPrefs(prefs) {
+  try {
+    localStorage.setItem(SMART_QUICK_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {}
+}
+
+function formatKeyCombo(e) {
+  const k = e.key;
+  if (!k || ['Control', 'Shift', 'Alt', 'Meta'].includes(k)) return null;
+  const parts = [];
+  if (e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey && !/^F\d+$/i.test(k)) parts.push('Shift');
+  const normKey = k.length === 1 ? k.toUpperCase() : k;
+  parts.push(normKey);
+  return parts.join('+');
+}
+
+function applySmartQuickPrefsUI() {
+  const prefs = loadSmartQuickPrefs();
+  const editBtn = document.getElementById('smartSbQuickEditBtn');
+  const resetBtn = document.getElementById('smartSbQuickResetBtn');
+  const hint = document.getElementById('smartSbQuickEditHint');
+
+  if (editBtn) {
+    editBtn.classList.toggle('active', smartQuickEditMode);
+    editBtn.textContent = smartQuickEditMode ? '✓ تم' : '✏️ تخصيص';
+  }
+  if (resetBtn) resetBtn.style.display = smartQuickEditMode ? 'inline-block' : 'none';
+  if (hint) hint.style.display = smartQuickEditMode ? 'block' : 'none';
+
+  document.querySelectorAll('#smartSbQuickGroup .smart-sb-item[data-quick-id]').forEach((item) => {
+    const id = item.dataset.quickId;
+    const p = prefs[id] || { visible: true, key: '' };
+
+    // Visibility handling
+    item.classList.toggle('quick-hidden', !p.visible);
+    item.classList.toggle('quick-editing', smartQuickEditMode);
+    if (!smartQuickEditMode && !p.visible) {
+      item.style.display = 'none';
+    } else if (!document.getElementById('smartSidebarSearch')?.value?.trim()) {
+      item.style.display = '';
+    }
+
+    // Remove old edit controls
+    const oldCtrl = item.querySelector('.smart-sb-quick-ctrl');
+    if (oldCtrl) oldCtrl.remove();
+
+    const kbdEl = item.querySelector(`kbd[data-kbd-for="${id}"]`);
+    if (smartQuickEditMode) {
+      if (kbdEl) kbdEl.style.display = 'none';
+      const ctrl = document.createElement('span');
+      ctrl.className = 'smart-sb-quick-ctrl';
+
+      const keyBtn = document.createElement('span');
+      keyBtn.className = 'smart-sb-key-btn' + (smartQuickRecordingId === id ? ' recording' : '');
+      keyBtn.textContent = smartQuickRecordingId === id ? 'اضغط زر...' : (p.key || 'تعيين');
+      keyBtn.title = 'اضغط ثم اضغط أي مفتاح على الكيبورد لتعيينه';
+      keyBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        smartQuickRecordingId = smartQuickRecordingId === id ? null : id;
+        applySmartQuickPrefsUI();
+      };
+
+      const eyeBtn = document.createElement('span');
+      eyeBtn.className = 'smart-sb-eye-btn' + (!p.visible ? ' is-hidden' : '');
+      eyeBtn.textContent = p.visible ? '👁️' : '🙈';
+      eyeBtn.title = p.visible ? 'إخفاء هذا الإجراء' : 'إظهار هذا الإجراء';
+      eyeBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const next = loadSmartQuickPrefs();
+        next[id].visible = !next[id].visible;
+        saveSmartQuickPrefs(next);
+        applySmartQuickPrefsUI();
+      };
+
+      ctrl.appendChild(keyBtn);
+      ctrl.appendChild(eyeBtn);
+      item.appendChild(ctrl);
+    } else if (kbdEl) {
+      kbdEl.style.display = '';
+      kbdEl.textContent = p.key || '—';
+    }
+  });
+}
+
+function toggleSmartQuickEditMode() {
+  smartQuickEditMode = !smartQuickEditMode;
+  smartQuickRecordingId = null;
+  applySmartQuickPrefsUI();
+}
+
+function resetSmartQuickPrefs() {
+  saveSmartQuickPrefs(DEFAULT_SMART_QUICK_PREFS);
+  smartQuickRecordingId = null;
+  applySmartQuickPrefsUI();
+  if (typeof showToast === 'function') showToast('تمت استعادة الإعدادات والاختصارات الافتراضية.', 'info');
+}
+
+function toggleSmartSettingsAccordion(forceExpand) {
+  const acc = document.getElementById('smartSbSettingsAccordion');
+  const trigger = document.getElementById('smartSbSettingsToggle');
+  if (!acc) return;
+  const shouldOpen = typeof forceExpand === 'boolean' ? forceExpand : !acc.classList.contains('expanded');
+  acc.classList.toggle('expanded', shouldOpen);
+  if (trigger) trigger.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+}
+
 function syncSmartSidebarState() {
   // Sync low stock badge count
   const srcBadge = document.getElementById('lowStockCountBadge');
@@ -8651,6 +8790,8 @@ function syncSmartSidebarState() {
   document.querySelectorAll('.smart-print-pill').forEach((p) => {
     p.classList.toggle('active', p.dataset.fmt === fmt);
   });
+
+  applySmartQuickPrefsUI();
 }
 
 function openSmartSidebar(focusGroup) {
@@ -8670,6 +8811,7 @@ function openSmartSidebar(focusGroup) {
   setTimeout(() => {
     if (input) input.focus();
     if (focusGroup === 'settings') {
+      toggleSmartSettingsAccordion(true);
       const g = sb.querySelector('.smart-sb-group[data-group="settings"]');
       if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -8735,6 +8877,9 @@ function filterSmartSidebar(rawQuery) {
       }
     });
     group.style.display = groupVisible > 0 ? '' : 'none';
+    if (group.dataset.group === 'settings' && q && groupVisible > 0) {
+      toggleSmartSettingsAccordion(true);
+    }
   });
 
   if (metaRow && countEl) {
@@ -8761,6 +8906,7 @@ function smartNavSettings(subtabKey) {
 }
 
 function smartQuickAction(action) {
+  if (smartQuickEditMode) return;
   closeSmartSidebar();
   if (action === 'search') {
     if (typeof switchView === 'function') switchView('posView');
@@ -8886,15 +9032,72 @@ document.addEventListener('DOMContentLoaded', () => {
     handle.addEventListener('pointercancel', endDrag);
   }
 
-  // Global Ctrl+K & Escape shortcuts
+  // Global Ctrl+K, Escape, Custom Keybind Recording & Custom Quick Shortcut Dispatch
   document.addEventListener('keydown', (e) => {
+    // 1. If recording a custom shortcut key inside Quick Options Edit Mode
+    if (smartQuickRecordingId) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        smartQuickRecordingId = null;
+        applySmartQuickPrefsUI();
+        return;
+      }
+      const combo = formatKeyCombo(e);
+      if (combo) {
+        e.preventDefault();
+        e.stopPropagation();
+        const prefs = loadSmartQuickPrefs();
+        // Clear duplicate if already assigned to another action
+        for (const k of Object.keys(prefs)) {
+          if (k !== smartQuickRecordingId && prefs[k].key.toLowerCase() === combo.toLowerCase()) {
+            prefs[k].key = '';
+          }
+        }
+        prefs[smartQuickRecordingId].key = combo;
+        saveSmartQuickPrefs(prefs);
+        const savedId = smartQuickRecordingId;
+        smartQuickRecordingId = null;
+        applySmartQuickPrefsUI();
+        if (typeof showToast === 'function') showToast(`✅ تم تعيين الاختصار (${combo}) بنجاح!`, 'success');
+        void savedId;
+      }
+      return;
+    }
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       toggleSmartSidebar();
-    } else if (e.key === 'Escape' && sb && sb.classList.contains('open')) {
-      closeSmartSidebar();
+      return;
     }
-  });
+
+    if (e.key === 'Escape' && sb && sb.classList.contains('open')) {
+      closeSmartSidebar();
+      return;
+    }
+
+    // 2. Dispatch user-customized quick shortcuts (skip when typing inside text inputs unless Function key)
+    const combo = formatKeyCombo(e);
+    if (!combo) return;
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+    const isFnOrMod = /^F\d+$/i.test(e.key) || e.ctrlKey || e.altKey;
+    if (isTyping && !isFnOrMod) return;
+
+    const prefs = loadSmartQuickPrefs();
+    for (const id of Object.keys(prefs)) {
+      if (prefs[id].key && prefs[id].key.toLowerCase() === combo.toLowerCase()) {
+        // Only intercept if different from built-in default OR togglePrice (no built-in)
+        const defKey = DEFAULT_SMART_QUICK_PREFS[id]?.key || '';
+        if (prefs[id].key.toLowerCase() !== defKey.toLowerCase() || id === 'togglePrice') {
+          e.preventDefault();
+          smartQuickAction(id);
+          return;
+        }
+      }
+    }
+  }, true);
+
+  applySmartQuickPrefsUI();
 
   // Global guard: prevent mouse wheel from accidentally changing ANY number input value
   document.addEventListener('wheel', (e) => {
