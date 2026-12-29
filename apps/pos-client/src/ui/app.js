@@ -2704,6 +2704,8 @@ function switchView(viewId) {
     switchCrmTab(currentCrmTab);
   } else if (viewId === 'lowStockView') {
     loadLowStock();
+  } else if (viewId === 'treasuryView') {
+    loadTreasury();
   } else if (viewId === 'settingsView') {
     loadSettingsAndLicense();
   }
@@ -9107,3 +9109,284 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }, { passive: true });
 });
+
+// =========================================================================
+// TREASURY & REAL CASH DRAWER CONTROLLER (الخزنة والدرج)
+// =========================================================================
+let treasuryState = {
+  scope: 'today',
+  date: '',
+  filter: 'all',
+  expectedCash: 0,
+  transactions: [],
+};
+
+function getTodayIsoLocal() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function setTreasuryScope(scope) {
+  treasuryState.scope = scope;
+  document.querySelectorAll('.treasury-scope-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.scope === scope);
+  });
+  const dateInput = document.getElementById('treasuryDateInput');
+  if (dateInput) {
+    dateInput.disabled = scope !== 'today';
+    dateInput.style.opacity = scope === 'today' ? '1' : '0.45';
+  }
+  loadTreasury();
+}
+
+function onTreasuryDateChange() {
+  const dateInput = document.getElementById('treasuryDateInput');
+  if (dateInput && dateInput.value) {
+    treasuryState.date = dateInput.value;
+    if (treasuryState.scope !== 'today') {
+      setTreasuryScope('today');
+      return;
+    }
+  }
+  loadTreasury();
+}
+
+function setTreasuryFilter(filter) {
+  treasuryState.filter = filter;
+  document.querySelectorAll('#treasuryFilterPills .filter-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.filter === filter);
+  });
+  renderTreasuryTable();
+}
+
+function formatTreasuryTime(val) {
+  if (!val) return '-';
+  const raw = String(val).replace(' ', 'T');
+  const dt = new Date(raw);
+  if (isNaN(dt.getTime())) return String(val);
+  return dt.toLocaleString('ar-EG', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+  });
+}
+
+function formatTreasuryMethod(method) {
+  const m = String(method || 'cash').toLowerCase();
+  if (m === 'cash' || m === '') return 'نقداً';
+  if (m === 'card' || m === 'visa') return 'فيزا / بطاقة';
+  if (m === 'transfer' || m === 'bank' || m === 'instapay') return 'تحويل / إنستاباي';
+  if (m === 'wallet' || m === 'vodafone_cash') return 'محفظة إلكترونية';
+  if (m === 'partial') return 'جزئي (نقداً)';
+  return m;
+}
+
+async function loadTreasury() {
+  const dateInput = document.getElementById('treasuryDateInput');
+  if (!treasuryState.date) {
+    treasuryState.date = getTodayIsoLocal();
+  }
+  if (dateInput && !dateInput.value) {
+    dateInput.value = treasuryState.date;
+  }
+
+  const tbody = document.getElementById('treasuryTableBody');
+  try {
+    const qs = new URLSearchParams({
+      scope: treasuryState.scope,
+      date: treasuryState.date || getTodayIsoLocal(),
+    });
+    const res = await fetch(`/api/treasury?${qs.toString()}`);
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'تعذر تحميل بيانات الخزنة');
+    }
+
+    const s = data.summary || {};
+    treasuryState.expectedCash = Number(s.expectedCashInDrawer || 0);
+    treasuryState.transactions = Array.isArray(data.transactions) ? data.transactions : [];
+
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    setText('treasuryExpectedCash', treasuryState.expectedCash.toFixed(2));
+    setText(
+      'treasuryFormulaText',
+      `افتتاحي ${Number(s.openingBalance || 0).toFixed(2)} + داخل ${Number(s.totalIn || 0).toFixed(2)} − خارج ${Number(s.totalOut || 0).toFixed(2)}`
+    );
+
+    const shiftPill = document.getElementById('treasuryShiftPill');
+    if (shiftPill) {
+      if (data.hasActiveShift && data.activeShift) {
+        shiftPill.textContent = `وردية نشطة #${data.activeShift.shiftNumber || ''}`.trim();
+        shiftPill.style.background = 'rgba(16, 185, 129, 0.16)';
+        shiftPill.style.color = '#6ee7b7';
+        shiftPill.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+      } else {
+        shiftPill.textContent = 'بدون وردية مفتوحة';
+        shiftPill.style.background = 'rgba(148, 163, 184, 0.15)';
+        shiftPill.style.color = '#cbd5e1';
+        shiftPill.style.borderColor = 'rgba(148, 163, 184, 0.35)';
+      }
+    }
+
+    setText('treasuryTotalIn', `EGP ${Number(s.totalIn || 0).toFixed(2)}`);
+    setText('treasuryTotalOut', `EGP ${Number(s.totalOut || 0).toFixed(2)}`);
+    setText('treasurySalesCash', `EGP ${Number(s.totalSalesCash || 0).toFixed(2)}`);
+    const retExp = Number(s.totalSaleReturnsCash || 0) + Number(s.totalExpenses || 0);
+    setText('treasuryReturnsExpenses', `EGP ${retExp.toFixed(2)}`);
+    setText('treasuryElectronic', `EGP ${Number(s.totalElectronic || 0).toFixed(2)}`);
+    setText('treasuryCreditPending', `EGP ${Number(s.totalCreditPending || 0).toFixed(2)}`);
+
+    updateTreasuryCashDiff();
+    renderTreasuryTable();
+  } catch (err) {
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#f87171; padding:24px;">حدث خطأ: ${escapeHtml(err.message || String(err))}</td></tr>`;
+    }
+  }
+}
+
+function updateTreasuryCashDiff() {
+  const input = document.getElementById('treasuryActualCountInput');
+  const pill = document.getElementById('treasuryDiffPill');
+  if (!input || !pill) return;
+
+  const raw = input.value.trim();
+  if (raw === '') {
+    pill.className = 'treasury-diff-pill neutral';
+    pill.textContent = 'أدخل الجرد للمطابقة';
+    return;
+  }
+
+  const actual = Number(raw);
+  if (isNaN(actual)) {
+    pill.className = 'treasury-diff-pill neutral';
+    pill.textContent = 'رقم غير صالح';
+    return;
+  }
+
+  const diff = Math.round((actual - treasuryState.expectedCash) * 100) / 100;
+  if (Math.abs(diff) < 0.01) {
+    pill.className = 'treasury-diff-pill match';
+    pill.textContent = 'مطابق تماماً (0.00)';
+  } else if (diff > 0) {
+    pill.className = 'treasury-diff-pill over';
+    pill.textContent = `زيادة +${diff.toFixed(2)} ج`;
+  } else {
+    pill.className = 'treasury-diff-pill short';
+    pill.textContent = `عجز ${diff.toFixed(2)} ج`;
+  }
+}
+
+function filterTreasuryTable() {
+  renderTreasuryTable();
+}
+
+function renderTreasuryTable() {
+  const tbody = document.getElementById('treasuryTableBody');
+  if (!tbody) return;
+
+  const q = (document.getElementById('treasurySearchInput')?.value || '').trim().toLowerCase();
+  const filter = treasuryState.filter || 'all';
+
+  const rows = treasuryState.transactions.filter((tx) => {
+    if (filter === 'in' && tx.direction !== 'in') return false;
+    if (filter === 'out' && tx.direction !== 'out') return false;
+    if (filter === 'card' && tx.direction !== 'card') return false;
+    if (filter === 'expense' && tx.type !== 'expense') return false;
+
+    if (q) {
+      const hay = `${tx.typeLabel || ''} ${tx.reference || ''} ${tx.partyName || ''} ${tx.notes || ''} ${tx.method || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:26px;">لا توجد حركات مطابقة في هذا النطاق.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((tx) => {
+      const isIn = tx.direction === 'in';
+      const isOut = tx.direction === 'out';
+      const amountColor = isIn ? '#34d399' : isOut ? '#f87171' : '#c084fc';
+      const sign = isIn ? '+' : isOut ? '−' : '';
+      const badgeBg = isIn
+        ? 'rgba(16,185,129,0.16)'
+        : isOut
+          ? 'rgba(239,68,68,0.16)'
+          : 'rgba(168,85,247,0.16)';
+      const badgeColor = isIn ? '#6ee7b7' : isOut ? '#fca5a5' : '#d8b4fe';
+      const partyAndNote = [tx.partyName, tx.notes].filter(Boolean).join(' — ') || '-';
+
+      return `
+        <tr>
+          <td style="white-space:nowrap; color:#cbd5e1;">${escapeHtml(formatTreasuryTime(tx.time))}</td>
+          <td><span style="display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.78rem; font-weight:700; background:${badgeBg}; color:${badgeColor};">${escapeHtml(tx.typeLabel || tx.type)}</span></td>
+          <td style="font-family:monospace; color:#e2e8f0;">${escapeHtml(tx.reference || '-')}</td>
+          <td>${escapeHtml(partyAndNote)}</td>
+          <td>${escapeHtml(formatTreasuryMethod(tx.method))}</td>
+          <td style="font-weight:800; color:${amountColor}; direction:ltr; text-align:right;">${sign}${Number(tx.amount || 0).toFixed(2)} EGP</td>
+          <td style="font-weight:700; color:#e2e8f0; direction:ltr; text-align:right;">${Number(tx.runningBalance || 0).toFixed(2)} EGP</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function openTreasuryExpenseModal() {
+  const modal = document.getElementById('treasuryExpenseModal');
+  if (!modal) return;
+  const amountEl = document.getElementById('treasuryExpenseAmount');
+  const reasonEl = document.getElementById('treasuryExpenseReason');
+  if (amountEl) amountEl.value = '';
+  if (reasonEl) reasonEl.value = '';
+  modal.style.display = 'flex';
+  setTimeout(() => amountEl?.focus(), 60);
+}
+
+function closeTreasuryExpenseModal() {
+  const modal = document.getElementById('treasuryExpenseModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function submitTreasuryExpense() {
+  const category = document.getElementById('treasuryExpenseCategory')?.value || 'نثريات';
+  const amount = Number(document.getElementById('treasuryExpenseAmount')?.value || 0);
+  const reason = (document.getElementById('treasuryExpenseReason')?.value || '').trim();
+
+  if (!amount || amount <= 0) {
+    showToast('يرجى إدخال مبلغ صحيح أكبر من صفر', 'error');
+    return;
+  }
+  if (!reason) {
+    showToast('يرجى كتابة سبب المصروف أو البيان', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/treasury/expense', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category, amount, reason }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'تعذر حفظ المصروف');
+    }
+    showToast(`تم تسجيل مصروف بقيمة ${amount.toFixed(2)} ج وخصمه من الدرج`, 'success');
+    closeTreasuryExpenseModal();
+    loadTreasury();
+  } catch (err) {
+    showToast(err.message || 'حدث خطأ أثناء حفظ المصروف', 'error');
+  }
+}

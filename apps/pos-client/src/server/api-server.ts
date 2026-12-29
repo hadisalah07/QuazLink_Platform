@@ -2,6 +2,7 @@ import * as http from 'node:http';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import * as crypto from 'node:crypto';
 import { URL } from 'node:url';
 import { PosDatabase } from '../database/connection.js';
 import { ProductService } from '../services/product-service.js';
@@ -684,6 +685,351 @@ export class PosServer {
         this.sendJson(res, { success: true, shift, summary, zReportText });
       } catch (err: any) {
         this.sendJson(res, { success: false, error: err.message }, 404);
+      }
+      return;
+    }
+
+    // 29b. GET /api/treasury?date=YYYY-MM-DD&scope=today|shift|all (الخزنة وحركة الدرج اليومية الفعلية)
+    if (pathname === '/api/treasury' && req.method === 'GET') {
+      try {
+        const scope = String(url.searchParams.get('scope') || 'today').toLowerCase();
+        const now = new Date();
+        const defaultDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const dateParam = String(url.searchParams.get('date') || defaultDate).trim();
+
+        const activeShift = this.shiftService.getCurrentShift();
+        let openingBalance = 0;
+        let shiftFilterStart: string | null = null;
+
+        if (scope === 'shift' && activeShift) {
+          openingBalance = Number(activeShift.openingAmount || 0);
+          shiftFilterStart = activeShift.openedAt || null;
+        } else if (scope === 'today' && activeShift && activeShift.openedAt && String(activeShift.openedAt).slice(0, 10) === dateParam) {
+          openingBalance = Number(activeShift.openingAmount || 0);
+        }
+
+        const inScope = (isoStr: string | null | undefined): boolean => {
+          if (scope === 'all') return true;
+          if (!isoStr) return false;
+          if (scope === 'shift') {
+            if (!shiftFilterStart) return String(isoStr).slice(0, 10) === dateParam;
+            return new Date(isoStr).getTime() >= new Date(shiftFilterStart).getTime();
+          }
+          // 'today' or specific date: match local YYYY-MM-DD
+          const d = new Date(isoStr);
+          if (!isNaN(d.getTime())) {
+            const localStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (localStr === dateParam) return true;
+          }
+          return String(isoStr).slice(0, 10) === dateParam;
+        };
+
+        // 1. Load invoices with contact names
+        const invRows = this.db.queryAll<any>(`
+          SELECT i.id, i.invoice_number, i.type, i.payment_method, i.final_amount, i.paid_amount, i.remaining_amount, i.notes, i.created_at,
+                 c.name AS contact_name
+          FROM invoices i
+          LEFT JOIN contacts c ON c.id = i.contact_id
+          ORDER BY i.created_at DESC
+        `);
+
+        // 2. Load standalone payments (exclude any linked to invoice_id to prevent double-counting!)
+        const payRows = this.db.queryAll<any>(`
+          SELECT p.id, p.invoice_id, p.amount, p.type, p.method, p.notes, p.created_at,
+                 c.name AS contact_name
+          FROM payments p
+          LEFT JOIN contacts c ON c.id = p.contact_id
+          WHERE p.invoice_id IS NULL OR p.invoice_id = ''
+          ORDER BY p.created_at DESC
+        `);
+
+        // 3. Load petty expenses
+        const expRows = this.db.queryAll<any>(`
+          SELECT id, shift_id, category, amount, reason, recorded_by, created_at
+          FROM petty_expenses
+          ORDER BY created_at DESC
+        `);
+
+        let totalSalesCash = 0;
+        let totalPaymentsInCash = 0;
+        let totalPurchaseReturnsCash = 0;
+        let totalSaleReturnsCash = 0;
+        let totalPurchasesCash = 0;
+        let totalPaymentsOutCash = 0;
+        let totalExpenses = 0;
+        let totalElectronic = 0;
+        let totalCreditPending = 0;
+
+        const transactions: Array<{
+          id: string;
+          time: string;
+          type: string;
+          typeLabel: string;
+          direction: 'in' | 'out' | 'card';
+          reference: string;
+          partyName: string;
+          method: string;
+          amount: number;
+          notes: string;
+        }> = [];
+
+        for (const inv of invRows) {
+          if (!inScope(inv.created_at)) continue;
+          const paid = Math.abs(Number(inv.paid_amount || 0));
+          const rem = Math.max(0, Number(inv.remaining_amount || 0));
+          const method = String(inv.payment_method || 'cash').toLowerCase();
+          const isCash = method === 'cash' || method === 'partial' || method === '';
+          const party = inv.contact_name || (inv.type === 'purchase' || inv.type === 'purchase_return' ? 'مورد عام' : 'عميل نقدي');
+
+          if (inv.type === 'sale') {
+            totalCreditPending += rem;
+            if (paid > 0) {
+              if (isCash) {
+                totalSalesCash += paid;
+                transactions.push({
+                  id: `inv_${inv.id}`,
+                  time: inv.created_at,
+                  type: 'sale',
+                  typeLabel: 'مبيعات نقدية',
+                  direction: 'in',
+                  reference: inv.invoice_number,
+                  partyName: party,
+                  method: method || 'cash',
+                  amount: paid,
+                  notes: inv.notes || '',
+                });
+              } else {
+                totalElectronic += paid;
+                transactions.push({
+                  id: `inv_${inv.id}`,
+                  time: inv.created_at,
+                  type: 'sale_card',
+                  typeLabel: 'مبيعات إلكترونية',
+                  direction: 'card',
+                  reference: inv.invoice_number,
+                  partyName: party,
+                  method,
+                  amount: paid,
+                  notes: inv.notes || '',
+                });
+              }
+            }
+          } else if (inv.type === 'sale_return') {
+            if (paid > 0) {
+              if (isCash) {
+                totalSaleReturnsCash += paid;
+                transactions.push({
+                  id: `inv_${inv.id}`,
+                  time: inv.created_at,
+                  type: 'sale_return',
+                  typeLabel: 'مرتجع بيع (خارج)',
+                  direction: 'out',
+                  reference: inv.invoice_number,
+                  partyName: party,
+                  method: method || 'cash',
+                  amount: paid,
+                  notes: inv.notes || '',
+                });
+              } else {
+                transactions.push({
+                  id: `inv_${inv.id}`,
+                  time: inv.created_at,
+                  type: 'sale_return_card',
+                  typeLabel: 'مرتجع إلكتروني',
+                  direction: 'card',
+                  reference: inv.invoice_number,
+                  partyName: party,
+                  method,
+                  amount: -paid,
+                  notes: inv.notes || '',
+                });
+              }
+            }
+          } else if (inv.type === 'purchase') {
+            if (paid > 0 && isCash) {
+              totalPurchasesCash += paid;
+              transactions.push({
+                id: `inv_${inv.id}`,
+                time: inv.created_at,
+                type: 'purchase',
+                typeLabel: 'مشتريات نقدية (خارج)',
+                direction: 'out',
+                reference: inv.invoice_number,
+                partyName: party,
+                method: method || 'cash',
+                amount: paid,
+                notes: inv.notes || '',
+              });
+            }
+          } else if (inv.type === 'purchase_return') {
+            if (paid > 0 && isCash) {
+              totalPurchaseReturnsCash += paid;
+              transactions.push({
+                id: `inv_${inv.id}`,
+                time: inv.created_at,
+                type: 'purchase_return',
+                typeLabel: 'مرتجع شراء (داخل)',
+                direction: 'in',
+                reference: inv.invoice_number,
+                partyName: party,
+                method: method || 'cash',
+                amount: paid,
+                notes: inv.notes || '',
+              });
+            }
+          }
+        }
+
+        for (const p of payRows) {
+          if (!inScope(p.created_at)) continue;
+          const amt = Math.abs(Number(p.amount || 0));
+          if (amt <= 0) continue;
+          const method = String(p.method || 'cash').toLowerCase();
+          const isCash = method === 'cash' || method === '';
+          const party = p.contact_name || 'طرف خارجي';
+
+          if (p.type === 'receipt') {
+            if (isCash) {
+              totalPaymentsInCash += amt;
+              transactions.push({
+                id: `pay_${p.id}`,
+                time: p.created_at,
+                type: 'receipt',
+                typeLabel: 'سند قبض / تحصيل',
+                direction: 'in',
+                reference: `REC-${String(p.id).slice(0, 6).toUpperCase()}`,
+                partyName: party,
+                method: method || 'cash',
+                amount: amt,
+                notes: p.notes || '',
+              });
+            } else {
+              totalElectronic += amt;
+              transactions.push({
+                id: `pay_${p.id}`,
+                time: p.created_at,
+                type: 'receipt_card',
+                typeLabel: 'تحصيل إلكتروني',
+                direction: 'card',
+                reference: `REC-${String(p.id).slice(0, 6).toUpperCase()}`,
+                partyName: party,
+                method,
+                amount: amt,
+                notes: p.notes || '',
+              });
+            }
+          } else if (p.type === 'payment' && isCash) {
+            totalPaymentsOutCash += amt;
+            transactions.push({
+              id: `pay_${p.id}`,
+              time: p.created_at,
+              type: 'payment',
+              typeLabel: 'سند صرف لمورد',
+              direction: 'out',
+              reference: `PAY-${String(p.id).slice(0, 6).toUpperCase()}`,
+              partyName: party,
+              method: method || 'cash',
+              amount: amt,
+              notes: p.notes || '',
+            });
+          }
+        }
+
+        for (const ex of expRows) {
+          if (!inScope(ex.created_at)) continue;
+          const amt = Math.abs(Number(ex.amount || 0));
+          if (amt <= 0) continue;
+          totalExpenses += amt;
+          transactions.push({
+            id: `exp_${ex.id}`,
+            time: ex.created_at,
+            type: 'expense',
+            typeLabel: `مصروف (${ex.category || 'نثريات'})`,
+            direction: 'out',
+            reference: `EXP-${String(ex.id).slice(0, 6).toUpperCase()}`,
+            partyName: ex.recorded_by || 'الخزنة',
+            method: 'cash',
+            amount: amt,
+            notes: ex.reason || '',
+          });
+        }
+
+        // Sort oldest -> newest to compute accurate running cash drawer balance, then reverse for display
+        transactions.sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+        let running = openingBalance;
+        const withRunning = transactions.map((tx) => {
+          if (tx.direction === 'in') running += tx.amount;
+          else if (tx.direction === 'out') running -= tx.amount;
+          return { ...tx, runningBalance: Math.round(running * 100) / 100 };
+        });
+        withRunning.reverse();
+
+        const totalIn = totalSalesCash + totalPaymentsInCash + totalPurchaseReturnsCash;
+        const totalOut = totalSaleReturnsCash + totalPurchasesCash + totalPaymentsOutCash + totalExpenses;
+        const expectedCashInDrawer = openingBalance + totalIn - totalOut;
+
+        this.sendJson(res, {
+          success: true,
+          date: dateParam,
+          scope,
+          hasActiveShift: Boolean(activeShift),
+          activeShift: activeShift
+            ? {
+                id: activeShift.id,
+                shiftNumber: activeShift.shiftNumber,
+                openingAmount: activeShift.openingAmount,
+                openedAt: activeShift.openedAt,
+              }
+            : null,
+          summary: {
+            openingBalance: Math.round(openingBalance * 100) / 100,
+            totalSalesCash: Math.round(totalSalesCash * 100) / 100,
+            totalPaymentsInCash: Math.round(totalPaymentsInCash * 100) / 100,
+            totalPurchaseReturnsCash: Math.round(totalPurchaseReturnsCash * 100) / 100,
+            totalSaleReturnsCash: Math.round(totalSaleReturnsCash * 100) / 100,
+            totalPurchasesCash: Math.round(totalPurchasesCash * 100) / 100,
+            totalPaymentsOutCash: Math.round(totalPaymentsOutCash * 100) / 100,
+            totalExpenses: Math.round(totalExpenses * 100) / 100,
+            totalIn: Math.round(totalIn * 100) / 100,
+            totalOut: Math.round(totalOut * 100) / 100,
+            totalElectronic: Math.round(totalElectronic * 100) / 100,
+            totalCreditPending: Math.round(totalCreditPending * 100) / 100,
+            expectedCashInDrawer: Math.round(expectedCashInDrawer * 100) / 100,
+            transactionCount: withRunning.length,
+          },
+          transactions: withRunning,
+        });
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
+      return;
+    }
+
+    // 29c. POST /api/treasury/expense (تسجيل مصروف نثري / خارج نقدي مباشرة حتى لو مفيش وردية مفتوحة)
+    if (pathname === '/api/treasury/expense' && req.method === 'POST') {
+      try {
+        const body = await this.readBody(req);
+        const amount = Math.abs(Number(body.amount || 0));
+        const category = String(body.category || 'نثريات').trim();
+        const reason = String(body.reason || '').trim();
+        if (!amount || isNaN(amount) || amount <= 0) {
+          this.sendJson(res, { success: false, error: 'يجب إدخال مبلغ صحيح أكبر من صفر.' }, 400);
+          return;
+        }
+        if (!reason) {
+          this.sendJson(res, { success: false, error: 'يرجى كتابة سبب المصروف أو البيان.' }, 400);
+          return;
+        }
+        const activeShift = this.shiftService.getCurrentShift();
+        const id = crypto.randomUUID();
+        this.db.run(
+          `INSERT INTO petty_expenses (id, shift_id, category, amount, reason, recorded_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+          [id, activeShift ? activeShift.id : null, category, amount, reason, body.recordedBy || 'الكاشير']
+        );
+        this.sendJson(res, { success: true, id, amount, category, reason });
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
       }
       return;
     }

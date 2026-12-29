@@ -75,6 +75,7 @@
         <button class="nav-tab" data-view="inventoryView" onclick="switchView('inventoryView')">📦 المخزن والمنتجات</button>
         <button class="nav-tab" data-view="crmView" onclick="switchView('crmView')">👥 العملاء والموردين والآجل</button>
         <button class="nav-tab" data-view="lowStockView" onclick="switchView('lowStockView')">⚠️ النواقص (<span id="lowStockCountBadge">0</span>)</button>
+        <button class="nav-tab" data-view="treasuryView" onclick="switchView('treasuryView')">🏦 الخزنة والدرج</button>
         <button class="nav-tab" data-view="settingsView" onclick="switchView('settingsView')">⚙️ الإعدادات والترخيص <span id="navUpdateBadge" style="display: none; background: #10b981; color: #000; font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: 8px; margin-right: 4px;">تحديث 🚀</span></button>
       </nav>
 
@@ -545,6 +546,169 @@
       </table>
     </div>
   </section>
+
+  <!-- VIEW 5b: Treasury & Real Cash Drawer (الخزنة والدرج) -->
+  <section class="mgmt-view app-view" id="treasuryView">
+    <div class="mgmt-header">
+      <div class="mgmt-title-group">
+        <h2>🏦 الخزنة والدرج وحركة اليوم</h2>
+        <p class="mgmt-desc">متابعة الفلوس الفعلية في الدرج لحظة بلحظة بناءً على الفواتير والداخل والخارج والمرتجعات والمصروفات</p>
+      </div>
+      <div class="mgmt-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div class="treasury-scope-pills" role="group" aria-label="نطاق العرض">
+          <button type="button" class="treasury-scope-btn active" data-scope="today" onclick="setTreasuryScope('today')">اليوم</button>
+          <button type="button" class="treasury-scope-btn" data-scope="shift" onclick="setTreasuryScope('shift')">الوردية الحالية</button>
+          <button type="button" class="treasury-scope-btn" data-scope="all" onclick="setTreasuryScope('all')">الكل</button>
+        </div>
+        <input type="date" id="treasuryDateInput" class="treasury-date-input" onchange="onTreasuryDateChange()" title="اختر اليوم">
+        <button type="button" class="btn-secondary" onclick="loadTreasury()">🔄 تحديث</button>
+        <button type="button" class="btn-danger" onclick="openTreasuryExpenseModal()" style="background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45);">💸 تسجيل مصروف / خارج</button>
+      </div>
+    </div>
+
+    <!-- Hero Drawer Cash + Live Count Card -->
+    <div class="treasury-hero-grid">
+      <div class="treasury-hero-card">
+        <div class="treasury-hero-meta">
+          <span class="treasury-hero-title">💰 المتوقع في الدرج فعلياً (نقداً)</span>
+          <span id="treasuryShiftPill" class="treasury-shift-pill">بدون وردية مفتوحة</span>
+        </div>
+        <div class="treasury-hero-amount">
+          <span>EGP</span>
+          <strong id="treasuryExpectedCash">0.00</strong>
+        </div>
+        <div id="treasuryFormulaText" class="treasury-hero-formula">
+          افتتاحي 0.00 + داخل 0.00 − خارج 0.00
+        </div>
+      </div>
+
+      <div class="treasury-count-card">
+        <div class="treasury-count-title">🧮 جرد الدرج الفعلي ومطابقة العجز / الزيادة</div>
+        <div class="treasury-count-row">
+          <input type="number" id="treasuryActualCountInput" min="0" step="0.01" placeholder="اكتب المبلغ الفعلي الموجود في الدرج..." oninput="updateTreasuryCashDiff()">
+          <span id="treasuryDiffPill" class="treasury-diff-pill neutral">أدخل الجرد للمطابقة</span>
+        </div>
+        <div id="treasuryCountNote" class="treasury-count-note">
+          المبيعات الإلكترونية والآجل مستبعدة تلقائياً من حساب الكاش داخل الدرج.
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Summary Cards -->
+    <div class="crm-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 14px;">
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: rgba(16,185,129,0.16); color: #34d399;">💵</div>
+        <div class="kpi-body">
+          <div class="kpi-label">إجمالي الداخل نقداً</div>
+          <div class="kpi-val" id="treasuryTotalIn" style="color: #34d399;">EGP 0.00</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: rgba(239,68,68,0.16); color: #f87171;">📤</div>
+        <div class="kpi-body">
+          <div class="kpi-label">إجمالي الخارج نقداً</div>
+          <div class="kpi-val" id="treasuryTotalOut" style="color: #f87171;">EGP 0.00</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: rgba(56,189,248,0.16); color: #38bdf8;">🛒</div>
+        <div class="kpi-body">
+          <div class="kpi-label">مبيعات كاش</div>
+          <div class="kpi-val" id="treasurySalesCash">EGP 0.00</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: rgba(244,63,94,0.16); color: #fb7185;">↩️</div>
+        <div class="kpi-body">
+          <div class="kpi-label">مرتجعات ومصروفات</div>
+          <div class="kpi-val" id="treasuryReturnsExpenses">EGP 0.00</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: rgba(168,85,247,0.16); color: #c084fc;">💳</div>
+        <div class="kpi-body">
+          <div class="kpi-label">تحويل / فيزا (خارج الدرج)</div>
+          <div class="kpi-val" id="treasuryElectronic">EGP 0.00</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: rgba(245,158,11,0.16); color: #fbbf24;">⏳</div>
+        <div class="kpi-body">
+          <div class="kpi-label">متبقي آجل (لم يُحصَّل)</div>
+          <div class="kpi-val" id="treasuryCreditPending">EGP 0.00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filter & Search Bar -->
+    <div class="mgmt-toolbar" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+      <div class="filter-pills" id="treasuryFilterPills">
+        <button type="button" class="filter-pill active" data-filter="all" onclick="setTreasuryFilter('all')">الكل</button>
+        <button type="button" class="filter-pill" data-filter="in" onclick="setTreasuryFilter('in')">داخل الدرج (+)</button>
+        <button type="button" class="filter-pill" data-filter="out" onclick="setTreasuryFilter('out')">خارج الدرج (−)</button>
+        <button type="button" class="filter-pill" data-filter="card" onclick="setTreasuryFilter('card')">إلكتروني / فيزا</button>
+        <button type="button" class="filter-pill" data-filter="expense" onclick="setTreasuryFilter('expense')">مصروفات نثرية</button>
+      </div>
+      <input type="text" id="treasurySearchInput" class="mgmt-search" placeholder="🔍 بحث برقم الفاتورة أو العميل أو البيان..." oninput="filterTreasuryTable()" style="min-width: 260px;">
+    </div>
+
+    <!-- Transactions Table -->
+    <div class="table-container">
+      <table class="mgmt-table">
+        <thead>
+          <tr>
+            <th>الوقت</th>
+            <th>نوع الحركة</th>
+            <th>المرجع / الفاتورة</th>
+            <th>الطرف / البيان</th>
+            <th>طريقة الدفع</th>
+            <th>المبلغ</th>
+            <th>رصيد الدرج بعد الحركة</th>
+          </tr>
+        </thead>
+        <tbody id="treasuryTableBody">
+          <tr>
+            <td colspan="7" style="text-align:center; color:#94a3b8; padding:24px;">جاري تحميل حركة الخزنة...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Treasury Quick Expense Modal -->
+  <div id="treasuryExpenseModal" class="modal-backdrop" style="display:none; z-index: 2600;">
+    <div class="modal-dialog" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3>💸 تسجيل مصروف / نقدية خارجة من الدرج</h3>
+        <button type="button" class="modal-close" onclick="closeTreasuryExpenseModal()">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <label style="display:block; margin-bottom:6px; color:#cbd5e1; font-size:0.88rem;">التصنيف</label>
+          <select id="treasuryExpenseCategory" class="form-control" style="width:100%;">
+            <option value="نثريات">نثريات عامة</option>
+            <option value="مواصلات / شحن">مواصلات / شحن</option>
+            <option value="كهرباء / إنترنت / مرافق">كهرباء / إنترنت / مرافق</option>
+            <option value="رواتب / سُلف">رواتب / سُلف</option>
+            <option value="صيانة / مستلزمات">صيانة / مستلزمات</option>
+            <option value="سحب شخصي">سحب من الدرج</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block; margin-bottom:6px; color:#cbd5e1; font-size:0.88rem;">المبلغ (EGP)</label>
+          <input type="number" id="treasuryExpenseAmount" class="form-control" min="0.01" step="0.01" placeholder="0.00" style="width:100%;">
+        </div>
+        <div>
+          <label style="display:block; margin-bottom:6px; color:#cbd5e1; font-size:0.88rem;">السبب / البيان</label>
+          <input type="text" id="treasuryExpenseReason" class="form-control" placeholder="مثال: فاتورة كهرباء / شحن طلب / مستلزمات محل" style="width:100%;">
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-secondary" onclick="closeTreasuryExpenseModal()">إلغاء</button>
+        <button type="button" class="btn-primary" onclick="submitTreasuryExpense()">💾 حفظ وخصم من الدرج</button>
+      </div>
+    </div>
+  </div>
 
   <!-- VIEW 6: Settings, Licensing & Modular Platform Engine -->
   <section class="mgmt-view app-view" id="settingsView">
@@ -3401,6 +3565,13 @@
           <span class="smart-sb-item-text">
             <span class="smart-sb-item-label">فواتير البيع</span>
             <span class="smart-sb-item-desc">سجل المبيعات والمرتجعات وصافي النقدية</span>
+          </span>
+        </button>
+        <button type="button" class="smart-sb-item" data-view="treasuryView" data-search="الخزنة الدرج حركة اليوم مصروفات فلوس كاش جرد treasury cash drawer daily" onclick="smartNavView('treasuryView')">
+          <span class="smart-sb-item-icon">🏦</span>
+          <span class="smart-sb-item-text">
+            <span class="smart-sb-item-label">الخزنة والدرج</span>
+            <span class="smart-sb-item-desc">حركة اليوم والرصيد الفعلي في الدرج</span>
           </span>
         </button>
         <button type="button" class="smart-sb-item" data-view="purchasesView" data-search="فواتير الشراء المشتريات توريد موردين purchases" onclick="smartNavView('purchasesView')">

@@ -7969,5 +7969,191 @@ input[type="number"] {
   animation: pulse 0.9s infinite;
 }
 
+/* =====================================================================
+   TREASURY & REAL-TIME CASH DRAWER VIEW (#treasuryView)
+   ===================================================================== */
+.treasury-scope-pills {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  gap: 2px;
+}
+
+.treasury-scope-btn {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.treasury-scope-btn.active {
+  background: linear-gradient(135deg, #06b6d4, #10b981);
+  color: #020617;
+  font-weight: 800;
+}
+
+.treasury-date-input {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e2e8f0;
+  border-radius: 9px;
+  padding: 5px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.76rem;
+}
+
+.treasury-hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .treasury-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.treasury-hero-card {
+  border-radius: 16px;
+  padding: 18px 22px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(6, 182, 212, 0.1) 60%, rgba(15, 23, 42, 0.9) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.treasury-hero-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.treasury-hero-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #d1fae5;
+}
+
+.treasury-shift-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.6);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #6ee7b7;
+}
+
+.treasury-hero-amount {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 2.15rem;
+  font-weight: 900;
+  color: #34d399;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+
+.treasury-hero-amount span {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #a7f3d0;
+}
+
+.treasury-hero-formula {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.treasury-count-card {
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+}
+
+.treasury-count-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+
+.treasury-count-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.treasury-count-row input {
+  flex: 1;
+  min-width: 150px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #f8fafc;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.treasury-diff-pill {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.treasury-diff-pill.neutral {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+}
+
+.treasury-diff-pill.match {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+}
+
+.treasury-diff-pill.over {
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+}
+
+.treasury-diff-pill.short {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
+
+.treasury-count-note {
+  font-size: 0.69rem;
+  color: #64748b;
+}
+
 
 
