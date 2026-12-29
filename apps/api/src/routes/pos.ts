@@ -252,11 +252,11 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تحكم كامل بعناصر الفاتورة وتعدد أرقام الهاتف)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تحكم كامل بعناصر الفاتورة + تعدد أرقام الموبايل ✨)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — الخزنة والدرج + ربط الأتمتة السحابية)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (الخزنة والدرج + ربط الأتمتة السحابية 🚀)`;
 
-    // Always upgrade <= 1.4.18 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.19') >= 0;
+    // Always upgrade <= 1.4.19 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.20') >= 0;
 
     res.json({
       success: true,
