@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.29";
+export const POS_LATEST_VERSION = "1.4.30";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-31";
-export const POS_RELEASE_NOTES = `• إصلاح فتح نوافذ التعديل الثلاثة (.tr-modal-overlay.active): تعديل وحذف السندات بالخزنة + محرر الشريط العلوي + محرر اختصارات الكاشير.
-• إخفاء نافذة PowerShell / CMD السوداء بالكامل أثناء تثبيت التحديث التلقائي.
-• دمج نفس الـ Smart Command Sidebar الأصلي كشريط أيقونات يفتح بالـ Hover بسلاسة داخل صفحة الإعدادات فقط.`;
+export const POS_RELEASE_NOTES = `• إصلاح تحديث شاشة الخزنة فوراً بعد تعديل أو حذف أي سند (loadTreasury()).
+• إعادة تصميم نافذة تعديل السند بالكامل بأيقونات SVG احترافية وتنسيق متوازن للمبلغ وطريقة الدفع والفوتر.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,13 +24,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73271727 : 74720236;
-  const portableFileSize = isLegacyWin ? 72938326 : 74389536;
+  const setupFileSize = isLegacyWin ? 73271727 : 74720599;
+  const portableFileSize = isLegacyWin ? 72938326 : 74389466;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.28 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.29") >= 0;
+  // Always upgrade <= 1.4.29 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.30") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");

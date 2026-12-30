@@ -9,11 +9,10 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.29';
+export const POS_LATEST_VERSION = '1.4.30';
 export const POS_RELEASE_DATE = '2026-12-31';
-export const POS_RELEASE_NOTES = `• إصلاح فتح نوافذ التعديل الثلاثة (.tr-modal-overlay.active): تعديل وحذف السندات بالخزنة + محرر الشريط العلوي + محرر اختصارات الكاشير.
-• إخفاء نافذة PowerShell / CMD السوداء بالكامل أثناء تثبيت التحديث التلقائي.
-• دمج نفس الـ Smart Command Sidebar الأصلي كشريط أيقونات يفتح بالـ Hover بسلاسة داخل صفحة الإعدادات فقط.`;
+export const POS_RELEASE_NOTES = `• إصلاح تحديث شاشة الخزنة فوراً بعد تعديل أو حذف أي سند (loadTreasury()).
+• إعادة تصميم نافذة تعديل السند بالكامل بأيقونات SVG احترافية وتنسيق متوازن للمبلغ وطريقة الدفع والفوتر.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -255,8 +254,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — شريط الأيقونات الزجاجي)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (Floating Glass Icon Dock ✨)`;
 
-    // Always upgrade <= 1.4.28 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.29') >= 0;
+    // Always upgrade <= 1.4.29 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.30') >= 0;
 
     res.json({
       success: true,
@@ -274,8 +273,8 @@ router.get('/updates', async (req: Request, res: Response) => {
             patchSize: 1252105,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74720236,
-      portableSize: isLegacyWin ? 73676907 : 74389536,
+      assetSize: isLegacyWin ? 74014934 : 74720599,
+      portableSize: isLegacyWin ? 73676907 : 74389466,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,
