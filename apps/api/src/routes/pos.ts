@@ -9,11 +9,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.22';
+export const POS_LATEST_VERSION = '1.4.23';
 export const POS_RELEASE_DATE = '2026-12-30';
-export const POS_RELEASE_NOTES = `• نظام تسجيل الدخول والربط التلقائي عبر المتصفح (OAuth-style): زر واحد (تسجيل الدخول والربط عبر المتصفح) يفتح app.quazlink.site/pos-connect للتحقق من الاشتراك والربط تلقائياً بدون كتابة كلمة مرور أو نسخ API Key.
-• Popup احترافية في منتصف الشاشة بروح QuazLink Dark-Glass داخل الخزنة مع 3 تبويبات: (سند قبض عميل | دفعة لمورد | مصروف / خارج) وزر (+) في عمود الوارد وعمود المنصرف.
-• ربط السندات تلقائياً بحساب العميل/المورد وبالفواتير المفتوحة داخل معاملة ACID بدون أي ازدواج حسابي، وتنسيق أزرار هيدر الخزنة بالكامل.`;
+export const POS_RELEASE_NOTES = `• إصلاح فتح المتصفح التلقائي على Windows في ربط OAuth (استخدام electron.shell.openExternal / rundll32 FileProtocolHandler بدلاً من cmd.exe /c start + رابط يدوي احتياطي).
+• عرض إيميل الحساب المربوط أعلى القائمة الجانبية مكان QuazLink Command والضغط عليه يفتح صفحة المزامنة السحابية وكارت الأتمتة مباشرة.
+• تغيير الاسم إلى (سند دفع عميل) + بحث ذكي بالاسم والموبايل (Arabic Fuzzy Search) + تسميع جميع طرق الدفع (تحويل/إنستاباي/فيزا/محفظة/نقداً) داخل الخزنة مع بادج طريقة الدفع + أرقام إنجليزية واضحة للتاريخ والوقت.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -252,11 +252,11 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — ربط المتصفح + سندات الخزنة)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (ربط المتصفح التلقائي + سندات الخزنة ✨)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — بحث ذكي + إصلاح ربط المتصفح)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (بحث ذكي + ربط المتصفح + أرقام إنجليزية ✨)`;
 
-    // Always upgrade <= 1.4.21 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.22') >= 0;
+    // Always upgrade <= 1.4.22 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.23') >= 0;
 
     res.json({
       success: true,
