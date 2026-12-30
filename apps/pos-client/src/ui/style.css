@@ -9075,5 +9075,142 @@ input[type="number"] {
   font-size: 0.78rem;
 }
 
+/* =====================================================================
+   QUAZLINK FLOATING GLASS ICON DOCK (macOS-style Top Nav Bar)
+   ===================================================================== */
+.nav-tabs.ql-icon-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px);
+  position: relative;
+  overflow: visible !important;
+  flex-wrap: nowrap;
+}
+
+.nav-tabs.ql-icon-dock .nav-tab {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 41, 59, 0.68) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+  color: #cbd5e1 !important;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+              background 0.18s ease,
+              border-color 0.18s ease,
+              color 0.18s ease,
+              box-shadow 0.22s ease;
+  z-index: 1;
+}
+
+.nav-tabs.ql-icon-dock .nav-tab svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Smooth magnification hover + subtle neighbor feel */
+.nav-tabs.ql-icon-dock .nav-tab:hover {
+  transform: translateY(-2px) scale(1.18);
+  background: rgba(6, 182, 212, 0.16) !important;
+  border-color: rgba(34, 211, 238, 0.65) !important;
+  color: #67e8f9 !important;
+  box-shadow: 0 0 18px rgba(6, 182, 212, 0.35), 0 8px 18px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.nav-tabs.ql-icon-dock .nav-tab:active {
+  transform: scale(1.06);
+}
+
+/* Active glowing ring (QuazLink emerald/cyan spirit) */
+.nav-tabs.ql-icon-dock .nav-tab.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(6, 182, 212, 0.22)) !important;
+  border-color: rgba(52, 211, 153, 0.8) !important;
+  color: #6ee7b7 !important;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+/* Floating Tooltip Label under icon on hover */
+.nav-tabs.ql-icon-dock .nav-tab::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  background: rgba(10, 15, 29, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.16s ease, transform 0.18s ease;
+  z-index: 9999;
+}
+
+.nav-tabs.ql-icon-dock .nav-tab:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Low Stock Numeric Badge */
+.ql-dock-badge.amber {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #020617;
+  font-size: 0.64rem;
+  font-weight: 900;
+  font-family: 'JetBrains Mono', monospace;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #0b1120;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+}
+
+/* Update Available Pulsing Green Dot */
+.ql-dock-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 1.5px solid #0b1120;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
+  animation: qlDockPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes qlDockPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.28); opacity: 0.7; }
+}
+
 
 
