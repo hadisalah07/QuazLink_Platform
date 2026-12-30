@@ -8,7 +8,7 @@
 
 ### Mandatory Post-Update Release Pipeline (ALL 6 Steps Required — Never Skip Any Step):
 1. **Sync All Version References Across the Monorepo:**
-   - Update version numbers and download links in the app itself (`package.json` / `build.gradle.kts`, UI badges), `apps/api/src/routes/downloads.ts`, `apps/web/src/app/(dashboard)/download/page.tsx`, `apps/web/src/app/(marketing)/page.tsx`, `apps/web/src/app/downloads/[filename]/route.ts`, and any product-specific update endpoints (`/api/pos/updates`, `/api/tv/...`).
+   - Update version numbers and download links in the app itself (`package.json` / `build.gradle.kts`, UI badges), `apps/api/src/routes/downloads.ts`, `apps/web/src/app/(dashboard)/download/page.tsx`, `apps/web/src/app/(marketing)/page.tsx`, `apps/web/src/app/downloads/[filename]/route.ts`, **AND BOTH POS update endpoints**: `apps/api/src/routes/pos.ts` (`api.quazlink.site`) **AND `apps/web/src/app/api/pos/updates/route.ts` (`app.quazlink.site` — primary endpoint polled by desktop POS clients!)** including exact `setupFileSize`, `portableFileSize`, `POS_RELEASE_DATE`, `POS_RELEASE_NOTES`, and `supportsSafeFastPatch`.
 2. **Commit & Push to `main`:**
    - Commit and push all updated source & route files to `origin/main`.
 3. **Publish GitHub Release (with Both Versioned & Canonical Filenames):**
@@ -23,6 +23,7 @@
 6. **End-to-End Live Verification on `https://app.quazlink.site`:**
    - Verify live marketing/download pages render the **new version string** (`curl -s https://app.quazlink.site/ | grep vX.Y.Z`).
    - Verify direct download URL returns **`HTTP 200 OK`** with exact matching `Content-Length` (`curl -sI https://app.quazlink.site/downloads/<filename>`).
-   - Verify OTA update endpoint detects `hasUpdate: true` for older versions and `hasUpdate: false` for the new version.
+   - Verify OTA update endpoint on **BOTH** `https://app.quazlink.site/api/pos/updates?currentVersion=<prev>` (the primary endpoint polled by desktop POS clients) **AND** `https://api.quazlink.site/api/pos/updates?currentVersion=<prev>` detects `hasUpdate: true` for older versions and `hasUpdate: false` for the new version with matching `latestVersion` and exact `assetSize`.
+   - If the OTA JSON includes `patchUrl`, verify `curl -sI https://app.quazlink.site<patchUrl>` returns **`HTTP 200 OK`**; otherwise raise `supportsSafeFastPatch` threshold to the new version so older clients download the full sealed `Setup.exe`.
 
 **VIOLATION POLICY:** Never tell the user an update/release is published until Step 4, Step 5, and Step 6 have succeeded on the live production platform `https://app.quazlink.site`.
