@@ -729,19 +729,34 @@ export class PosServer {
       const callbackUrl = `http://127.0.0.1:${this.port}/api/automation/oauth-callback`;
       const authUrl = `${webBase}/pos-connect?callback=${encodeURIComponent(callbackUrl)}&state=${encodeURIComponent(state)}`;
 
-      // Open default OS browser safely
+      // Open default OS browser safely (NEVER use cmd.exe /c start with URLs containing '&'!)
+      let openedByServer = false;
       try {
-        const { execFile } = await import('node:child_process');
-        if (process.platform === 'win32') {
-          execFile('cmd.exe', ['/c', 'start', '', authUrl], { windowsHide: true }, () => {});
-        } else if (process.platform === 'darwin') {
-          execFile('open', [authUrl], () => {});
-        } else {
-          execFile('xdg-open', [authUrl], () => {});
+        const electron = await import('electron').catch(() => null);
+        if (electron?.shell?.openExternal) {
+          await electron.shell.openExternal(authUrl);
+          openedByServer = true;
         }
       } catch {}
 
-      this.sendJson(res, { success: true, authUrl, state });
+      if (!openedByServer) {
+        try {
+          const { execFile } = await import('node:child_process');
+          if (process.platform === 'win32') {
+            // rundll32 FileProtocolHandler invokes Windows ShellExecute directly with zero '&' escaping bugs
+            execFile('rundll32.exe', ['url.dll,FileProtocolHandler', authUrl], { windowsHide: true }, () => {});
+            openedByServer = true;
+          } else if (process.platform === 'darwin') {
+            execFile('open', [authUrl], () => {});
+            openedByServer = true;
+          } else {
+            execFile('xdg-open', [authUrl], () => {});
+            openedByServer = true;
+          }
+        } catch {}
+      }
+
+      this.sendJson(res, { success: true, authUrl, state, openedByServer });
       return;
     }
 

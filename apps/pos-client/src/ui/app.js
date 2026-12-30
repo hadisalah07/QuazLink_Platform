@@ -9887,6 +9887,16 @@ async function startBrowserSignInConnect() {
     const res = await fetch('/api/automation/browser-auth/start', { method: 'POST' });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'تعذر بدء الربط عبر المتصفح');
+    const manualLink = document.getElementById('autoBrowserManualLink');
+    if (manualLink && data.authUrl) {
+      manualLink.href = data.authUrl;
+    }
+    // Guarantee fallback opening via renderer if backend couldn't invoke shell
+    if (data.authUrl && !data.openedByServer) {
+      try {
+        window.open(data.authUrl, '_blank', 'noopener');
+      } catch {}
+    }
     showToast('تم فتح المتصفح — سجّل دخولك واضغط موافقة ليتم الربط تلقائياً ✅', 'info');
 
     // Poll local status every 2s for up to 3 minutes so UI auto-switches to Connected
