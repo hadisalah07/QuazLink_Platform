@@ -9527,6 +9527,84 @@ input[type="number"] {
   cursor: not-allowed;
 }
 
+/* Polished Treasury Edit Modal Layout & SVG Icons */
+.tr-edit-card {
+  max-width: 540px;
+}
+
+.tr-edit-head-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tr-edit-head-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(16, 185, 129, 0.16));
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  color: #67e8f9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tr-edit-head-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.tr-edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.tr-edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: end;
+}
+
+.tr-edit-grid .auto-field {
+  margin: 0;
+}
+
+.tr-edit-amount-input {
+  font-family: 'Cairo', system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 1rem !important;
+  font-weight: 800;
+  color: #6ee7b7 !important;
+  direction: ltr;
+  text-align: center;
+}
+
+.tr-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.tr-btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.tr-btn-with-icon svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
 /* =====================================================================
    SETTINGS-ONLY: EXISTING SMART COMMAND SIDEBAR AS HOVER-EXPANDABLE RAIL
    ===================================================================== */

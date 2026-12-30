@@ -865,24 +865,31 @@
 
   <!-- Centered Dark-Glass Treasury Entry Edit & Safe Delete Modal -->
   <div id="treasuryEditModal" class="tr-modal-overlay" onclick="if(event.target===this) closeTreasuryEditModal()">
-    <div class="tr-modal-card" dir="rtl">
+    <div class="tr-modal-card tr-edit-card" dir="rtl">
       <div class="tr-modal-header">
-        <h3 id="trEditModalTitle">✏️ تعديل حركة الخزنة</h3>
-        <button type="button" class="tr-modal-close" onclick="closeTreasuryEditModal()">✕</button>
+        <div class="tr-edit-head-group">
+          <span class="tr-edit-head-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </span>
+          <h3 id="trEditModalTitle">تعديل حركة الخزنة</h3>
+        </div>
+        <button type="button" class="tr-modal-close" onclick="closeTreasuryEditModal()" aria-label="إغلاق">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
-      <div class="tr-modal-body">
+      <div class="tr-modal-body tr-edit-body">
         <div id="trEditInvoiceWarning" class="tr-invoice-badge-note" style="display:none;">
-          🧾 هذه الحركة أصلها فاتورة (<b id="trEditRefText"></b>). أي تعديل هنا سينعكس على الفاتورة والخزنة.
+          هذه الحركة أصلها فاتورة (<b id="trEditRefText"></b>). أي تعديل هنا سينعكس على الفاتورة والخزنة.
         </div>
 
-        <div class="auto-fields-grid">
+        <div class="tr-edit-grid">
           <div class="auto-field">
-            <label>المبلغ (EGP)</label>
-            <input type="number" id="trEditAmount" class="auto-input" min="0.01" step="0.01" placeholder="0.00">
+            <label for="trEditAmount">المبلغ (EGP)</label>
+            <input type="number" id="trEditAmount" class="auto-input tr-edit-amount-input" min="0.01" step="0.01" placeholder="0.00">
           </div>
           <div class="auto-field" id="trEditMethodWrap">
-            <label>طريقة الدفع</label>
+            <label for="trEditMethod">طريقة الدفع</label>
             <select id="trEditMethod" class="auto-input">
               <option value="cash">نقداً (داخل الدرج)</option>
               <option value="transfer">تحويل / إنستاباي</option>
@@ -891,7 +898,7 @@
             </select>
           </div>
           <div class="auto-field" id="trEditCategoryWrap" style="display:none;">
-            <label>التصنيف</label>
+            <label for="trEditCategory">التصنيف</label>
             <select id="trEditCategory" class="auto-input">
               <option value="نثريات">نثريات عامة</option>
               <option value="مواصلات / شحن">مواصلات / شحن</option>
@@ -904,7 +911,7 @@
         </div>
 
         <div class="auto-field">
-          <label>البيان / الملاحظات</label>
+          <label for="trEditNotes">البيان / الملاحظات</label>
           <input type="text" id="trEditNotes" class="auto-input" placeholder="ملاحظات أو سبب الحركة...">
         </div>
 
@@ -919,16 +926,25 @@
           </div>
           <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:10px;">
             <button type="button" class="tr-btn" onclick="cancelTreasuryDeleteBox()">تراجع</button>
-            <button type="button" id="trEditFinalDeleteBtn" class="tr-btn tr-btn-danger" onclick="confirmTreasuryDelete()">🗑️ تأكيد الحذف النهائي</button>
+            <button type="button" id="trEditFinalDeleteBtn" class="tr-btn tr-btn-danger tr-btn-with-icon" onclick="confirmTreasuryDelete()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>تأكيد الحذف النهائي</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <div class="tr-modal-footer" style="justify-content:space-between;">
-        <button type="button" id="trEditDeleteTriggerBtn" class="tr-btn tr-btn-danger-outline" onclick="requestTreasuryDelete()">🗑️ حذف السند</button>
-        <div style="display:flex; gap:8px;">
+      <div class="tr-modal-footer tr-edit-footer">
+        <button type="button" id="trEditDeleteTriggerBtn" class="tr-btn tr-btn-danger-outline tr-btn-with-icon" onclick="requestTreasuryDelete()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          <span>حذف السند</span>
+        </button>
+        <div style="display:flex; gap:8px; align-items:center;">
           <button type="button" class="tr-btn" onclick="closeTreasuryEditModal()">إلغاء</button>
-          <button type="button" id="trEditSaveBtn" class="tr-btn tr-btn-primary" onclick="saveTreasuryEdit()">💾 حفظ التعديلات</button>
+          <button type="button" id="trEditSaveBtn" class="tr-btn tr-btn-primary tr-btn-with-icon" onclick="saveTreasuryEdit()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>حفظ التعديلات</span>
+          </button>
         </div>
       </div>
     </div>

@@ -9388,10 +9388,10 @@ function openTreasuryEditModal(txId) {
   const titleEl = document.getElementById('trEditModalTitle');
   if (titleEl) {
     titleEl.textContent = isInv
-      ? `✏️ تعديل حركة فاتورة (${tx.reference || ''})`
+      ? `تعديل حركة فاتورة (${tx.reference || ''})`
       : isExp
-        ? '✏️ تعديل مصروف / خارج'
-        : `✏️ تعديل ${tx.typeLabel || 'السند'}`;
+        ? 'تعديل مصروف / خارج'
+        : `تعديل ${tx.typeLabel || 'السند'}`;
   }
 
   const invWarn = document.getElementById('trEditInvoiceWarning');
