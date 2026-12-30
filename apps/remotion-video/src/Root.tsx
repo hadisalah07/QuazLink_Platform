@@ -7,11 +7,21 @@ import { Scene4InventorySecurity } from "./QuazLinkPromo/scenes/Scene4InventoryS
 import { Scene5SmartEcosystem } from "./QuazLinkPromo/scenes/Scene5SmartEcosystem";
 import { Scene6ClimaxCTA } from "./QuazLinkPromo/scenes/Scene6ClimaxCTA";
 import { AnniversaryVideo } from "./AnniversaryEdit/AnniversaryVideo";
+import { ProductAd10s } from "./ProductAd10s/ProductAd10s";
 import { HelloWorld } from "./HelloWorld";
 
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+      {/* 🎬 10-Second Vertical Product Ad Demo (9:16 Reel/Story, 1080x1920, 300 frames) */}
+      <Composition
+        id="ProductAd10s"
+        component={ProductAd10s}
+        durationInFrames={300}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
       {/* 💍 1st Engagement Anniversary Cinematic Video (9:16 Vertical Reel, 1080x1920, 28s with Black Screen Outro) */}
       <Composition
         id="AnniversaryVideo"

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import prisma from '../prisma';
 import { fetchProducts } from './catalog/fetchProducts';
 import { generateAdCopyForProduct, type AdCopyOptions } from '../routes/ai';
+import { generateAndRenderVideoAd } from '../services/videoAdService';
 import { dispatchJobToLocalRunner } from '../ws/gateway';
 import { liveHub } from '../ws/liveHub';
 import { telegramService } from '../services/telegramService';
@@ -480,6 +481,32 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     }
     if (mediaUrls.length === 0 && typeof selectedProduct.imageUrl === 'string' && selectedProduct.imageUrl.trim()) {
       mediaUrls.push(selectedProduct.imageUrl.trim());
+    }
+
+    // Optional AI 10s Vertical Reel Video Generation inside Workflow
+    if (copyOptions.videoOptions?.enabled) {
+      try {
+        const videoRes = await generateAndRenderVideoAd(
+          {
+            title: selectedProduct.title || 'منتج مميز',
+            description: selectedProduct.description || undefined,
+            price: selectedProduct.price ?? null,
+            compareAtPrice: selectedProduct.compareAtPrice ?? null,
+            currency: selectedProduct.currency || 'EGP',
+            imageUrl: mediaUrls[0] || undefined,
+          },
+          {
+            ...copyOptions.videoOptions,
+            website: copyOptions.videoOptions.website || copyOptions.websiteUrl || undefined,
+          }
+        );
+        if (videoRes.rendered && videoRes.videoUrl) {
+          // Publish rendered MP4 Reel as primary media attachment
+          mediaUrls.unshift(videoRes.videoUrl);
+        }
+      } catch (videoErr: any) {
+        console.warn(`[WorkflowEngine] Video generation skipped: ${videoErr?.message || videoErr}`);
+      }
     }
 
     // Find or create workflow campaign

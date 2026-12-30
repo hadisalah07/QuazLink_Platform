@@ -55,6 +55,21 @@ type BooleanCopyOptionKey =
   | "includeWhatsappChannel"
   | "includeCustomLink";
 
+const DEFAULT_VIDEO_OPTIONS = {
+  enabled: false,
+  showBadge: true,
+  showBrandHeader: true,
+  showPrice: true,
+  showDiscount: true,
+  showFeatures: true,
+  showCtaButton: true,
+  showWebsite: true,
+  brandName: "",
+  ctaText: "",
+  website: "",
+  accentColor: "auto",
+};
+
 const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   includePrice: true,
   includeHashtags: true,
@@ -72,6 +87,7 @@ const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   whatsappChannelUrl: "",
   customLinkLabel: "",
   customLinkUrl: "",
+  videoOptions: DEFAULT_VIDEO_OPTIONS,
 };
 
 const PRESET_OPTIONS = [
@@ -412,7 +428,14 @@ export default function WorkflowsPage() {
       setFormRandomEnd("22:00");
     }
     setFormIntervalHours(Math.max(1, Math.round((wf.intervalMinutes || 360) / 60)));
-    setFormCopyOptions({ ...DEFAULT_COPY_OPTIONS, ...(wf.copyOptions || {}) });
+    setFormCopyOptions({
+      ...DEFAULT_COPY_OPTIONS,
+      ...(wf.copyOptions || {}),
+      videoOptions: {
+        ...DEFAULT_VIDEO_OPTIONS,
+        ...(wf.copyOptions?.videoOptions || {}),
+      },
+    });
     setModalOpen(true);
   };
 
@@ -1686,6 +1709,144 @@ export default function WorkflowsPage() {
                         </button>
                       );
                     })}
+                  </div>
+
+                  {/* 🎬 AI 10s Reel Video Options */}
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                          <span>🎬</span>
+                          <span>{isAr ? "توليد فيديو إعلان Reel (10 ثواني بالذكاء الاصطناعي)" : "Generate 10s AI Reel Video"}</span>
+                        </div>
+                        <p className="text-[10px] text-amber-200/70 mt-0.5">
+                          {isAr
+                            ? "Gemini يكتب الهوك والمميزات ويختار اللون، وRemotion ينتج فيديو 1080×1920 عمودي تلقائياً"
+                            : "Gemini writes hook, features & color; Remotion renders 1080×1920 MP4"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormCopyOptions((prev) => ({
+                            ...prev,
+                            videoOptions: {
+                              ...DEFAULT_VIDEO_OPTIONS,
+                              ...(prev.videoOptions || {}),
+                              enabled: !prev.videoOptions?.enabled,
+                            },
+                          }))
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+                          formCopyOptions.videoOptions?.enabled
+                            ? "bg-amber-500 text-black border-amber-400"
+                            : "bg-white/[0.04] text-gray-300 border-white/15"
+                        }`}
+                      >
+                        {formCopyOptions.videoOptions?.enabled
+                          ? isAr ? "مفعّل ✓" : "ON ✓"
+                          : isAr ? "تفعيل" : "Enable"}
+                      </button>
+                    </div>
+
+                    {formCopyOptions.videoOptions?.enabled && (
+                      <div className="space-y-2.5 pt-2 border-t border-amber-500/20">
+                        <div className="text-[10px] font-semibold text-amber-200/90">
+                          {isAr ? "تحكم في العناصر التي تظهر داخل الفيديو:" : "Toggle elements inside the video:"}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {([
+                            { key: "showPrice", icon: "💰", ar: "إظهار السعر", en: "Show Price" },
+                            { key: "showDiscount", icon: "🏷️", ar: "الخصم والسعر القديم", en: "Discount & Old Price" },
+                            { key: "showFeatures", icon: "✨", ar: "شرائح المميزات", en: "Feature Chips" },
+                            { key: "showBadge", icon: "🔥", ar: "الشارة العلوية", en: "Top Badge" },
+                            { key: "showBrandHeader", icon: "🏬", ar: "اللوجو واسم المتجر", en: "Brand Header" },
+                            { key: "showCtaButton", icon: "📩", ar: "زر الطلب (CTA)", en: "CTA Button" },
+                            { key: "showWebsite", icon: "🌐", ar: "رابط الموقع", en: "Website URL" },
+                          ] as const).map((opt) => {
+                            const isOn = formCopyOptions.videoOptions?.[opt.key] !== false;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() =>
+                                  setFormCopyOptions((prev) => ({
+                                    ...prev,
+                                    videoOptions: {
+                                      ...DEFAULT_VIDEO_OPTIONS,
+                                      ...(prev.videoOptions || {}),
+                                      [opt.key]: !isOn,
+                                    },
+                                  }))
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all flex items-center gap-1 cursor-pointer ${
+                                  isOn
+                                    ? "bg-amber-500/20 border-amber-400/60 text-amber-100"
+                                    : "bg-white/[0.03] border-white/10 text-gray-400"
+                                }`}
+                              >
+                                <span>{opt.icon}</span>
+                                <span>{isAr ? opt.ar : opt.en}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            value={formCopyOptions.videoOptions?.brandName || ""}
+                            onChange={(e) =>
+                              setFormCopyOptions((prev) => ({
+                                ...prev,
+                                videoOptions: {
+                                  ...DEFAULT_VIDEO_OPTIONS,
+                                  ...(prev.videoOptions || {}),
+                                  brandName: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder={isAr ? "اسم المتجر (اختياري)" : "Brand name (optional)"}
+                            className="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-gray-500"
+                          />
+                          <input
+                            value={formCopyOptions.videoOptions?.ctaText || ""}
+                            onChange={(e) =>
+                              setFormCopyOptions((prev) => ({
+                                ...prev,
+                                videoOptions: {
+                                  ...DEFAULT_VIDEO_OPTIONS,
+                                  ...(prev.videoOptions || {}),
+                                  ctaText: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder={isAr ? "نص زر الطلب (اختياري)" : "CTA button text (optional)"}
+                            className="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-gray-500"
+                          />
+                          <select
+                            value={formCopyOptions.videoOptions?.accentColor || "auto"}
+                            onChange={(e) =>
+                              setFormCopyOptions((prev) => ({
+                                ...prev,
+                                videoOptions: {
+                                  ...DEFAULT_VIDEO_OPTIONS,
+                                  ...(prev.videoOptions || {}),
+                                  accentColor: e.target.value,
+                                },
+                              }))
+                            }
+                            className="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                          >
+                            <option value="auto">{isAr ? "لون تلقائي بالذكاء الاصطناعي" : "AI Auto Accent Color"}</option>
+                            <option value="#f59e0b">{isAr ? "ذهبي دافئ (#f59e0b)" : "Warm Gold"}</option>
+                            <option value="#10b981">{isAr ? "أخضر زمردي (#10b981)" : "Emerald"}</option>
+                            <option value="#06b6d4">{isAr ? "أزرق سماوي (#06b6d4)" : "Cyan"}</option>
+                            <option value="#ef4444">{isAr ? "أحمر عروض (#ef4444)" : "Sale Red"}</option>
+                            <option value="#a855f7">{isAr ? "بنفسجي فاخر (#a855f7)" : "Luxury Purple"}</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1">

@@ -295,6 +295,21 @@ export interface AiAdPreset {
   isCustomized?: boolean;
 }
 
+export interface VideoAdOptions {
+  enabled?: boolean;
+  showBadge?: boolean;
+  showBrandHeader?: boolean;
+  showPrice?: boolean;
+  showDiscount?: boolean;
+  showFeatures?: boolean;
+  showCtaButton?: boolean;
+  showWebsite?: boolean;
+  brandName?: string;
+  ctaText?: string;
+  website?: string;
+  accentColor?: string;
+}
+
 export interface AdCopyOptions {
   includePrice?: boolean;
   includeHashtags?: boolean;
@@ -312,6 +327,7 @@ export interface AdCopyOptions {
   whatsappChannelUrl?: string;
   customLinkLabel?: string;
   customLinkUrl?: string;
+  videoOptions?: VideoAdOptions;
 }
 
 export interface GenerateAdInput {

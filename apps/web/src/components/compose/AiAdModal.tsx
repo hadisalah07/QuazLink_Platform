@@ -69,6 +69,7 @@ const DEFAULT_COPY_OPTIONS: Required<AdCopyOptions> = {
   whatsappChannelUrl: "",
   customLinkLabel: "",
   customLinkUrl: "",
+  videoOptions: { enabled: false },
 };
 
 const COPY_OPTIONS_STORAGE_KEY = "quazlink_ai_ad_copy_options_v1";

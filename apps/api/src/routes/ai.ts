@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { generateAndRenderVideoAd, type VideoAdOptions } from '../services/videoAdService';
 import prisma from '../prisma';
 
 const router = Router();
@@ -191,6 +192,7 @@ export interface AdCopyOptions {
   fixedHashtags?: string;
   websiteUrl?: string;
   whatsappChannelUrl?: string;
+  videoOptions?: VideoAdOptions;
   customLinkLabel?: string;
   customLinkUrl?: string;
 }
@@ -216,6 +218,7 @@ export function normalizeCopyOptions(raw?: AdCopyOptions): Required<AdCopyOption
     whatsappChannelUrl: typeof raw?.whatsappChannelUrl === 'string' ? raw.whatsappChannelUrl.trim() : '',
     customLinkLabel: typeof raw?.customLinkLabel === 'string' ? raw.customLinkLabel.trim() : '',
     customLinkUrl: typeof raw?.customLinkUrl === 'string' ? raw.customLinkUrl.trim() : '',
+    videoOptions: raw?.videoOptions || { enabled: false },
   };
 }
 
@@ -749,6 +752,37 @@ Requirements:
     res.json({ copy: fallbackCopy });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/ai/video-ad
+ * Generates a 10-second vertical AI Reel Ad (script via gemini-3.8-flash + optional Remotion MP4 render).
+ * Protected by requireAuth + requireSubscription via routes/index.ts.
+ */
+router.post('/video-ad', async (req, res) => {
+  try {
+    const { product, videoOptions } = req.body ?? {};
+    if (!product || !product.title) {
+      return res.status(400).json({ success: false, error: 'product.title is required.' });
+    }
+    const result = await generateAndRenderVideoAd(
+      {
+        title: String(product.title),
+        description: product.description ? String(product.description) : undefined,
+        price: product.price ?? null,
+        compareAtPrice: product.compareAtPrice ?? null,
+        currency: product.currency || 'EGP',
+        imageUrl:
+          (Array.isArray(product.images) && product.images[0]) ||
+          product.imageUrl ||
+          undefined,
+      },
+      (videoOptions || {}) as VideoAdOptions
+    );
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed to generate video ad.' });
   }
 });
 
