@@ -399,7 +399,7 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (user) {
-      const token = createPasswordResetToken(user.email, user.passwordHash);
+      const token = createPasswordResetToken(user.email, user.passwordHash || 'oauth');
       const webOrigin = (process.env.WEB_APP_URL || process.env.FRONTEND_URL || 'https://app.quazlink.site').replace(/\/+$/, '');
       const resetUrl = `${webOrigin}/reset-password?email=${encodeURIComponent(user.email)}&token=${encodeURIComponent(token)}`;
       await sendPasswordResetEmail({
@@ -436,7 +436,7 @@ router.post('/reset-password', async (req: Request, res: Response) => {
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || !verifyPasswordResetToken(user.email, user.passwordHash, token)) {
+    if (!user || !verifyPasswordResetToken(user.email, user.passwordHash || 'oauth', token)) {
       return res.status(400).json({ error: 'This reset link is invalid or has expired. Please request a new one.' });
     }
 
