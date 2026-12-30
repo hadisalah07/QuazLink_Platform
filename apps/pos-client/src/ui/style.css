@@ -8845,6 +8845,10 @@ input[type="number"] {
   padding: 16px;
 }
 
+.tr-modal-overlay.active {
+  display: flex !important;
+}
+
 .tr-modal-card {
   width: 100%;
   max-width: 500px;

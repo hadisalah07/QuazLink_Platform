@@ -418,6 +418,7 @@ export class PosUpdaterService {
               const splash = spawn('powershell.exe', [
                 '-ExecutionPolicy', 'Bypass',
                 '-NoProfile',
+                '-WindowStyle', 'Hidden',
                 '-File', finalSplashPath,
                 '-SetupProcessName', setupBase,
                 '-TargetExe', currentExe || '',
@@ -425,6 +426,7 @@ export class PosUpdaterService {
               ], {
                 detached: true,
                 stdio: 'ignore',
+                windowsHide: true,
               });
               splash.unref();
             }
@@ -613,6 +615,7 @@ export class PosUpdaterService {
             const splash = spawn('powershell.exe', [
               '-ExecutionPolicy', 'Bypass',
               '-NoProfile',
+              '-WindowStyle', 'Hidden',
               '-File', finalSplashPath,
               '-SetupProcessName', setupBase,
               '-TargetExe', currentExe || '',
@@ -620,6 +623,7 @@ export class PosUpdaterService {
             ], {
               detached: true,
               stdio: 'ignore',
+              windowsHide: true,
             });
             splash.unref();
           }
