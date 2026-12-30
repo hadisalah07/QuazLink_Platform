@@ -9345,7 +9345,12 @@ function renderTreasuryCard(tx, isIn) {
     <div class="tr-tx-item">
       <div class="tr-tx-top">
         <span class="tr-tx-name">${escapeHtml(title)}</span>
-        <span class="tr-tx-amount ${isIn ? 'in' : 'out'}">${formatMoneyAr(tx.amount)} ج.م</span>
+        <span style="display:inline-flex; align-items:center; gap:7px; flex-shrink:0;">
+          <span class="tr-tx-amount ${isIn ? 'in' : 'out'}">${formatMoneyAr(tx.amount)} ج.م</span>
+          <button type="button" class="tr-tx-edit-btn" onclick="openTreasuryEditModal('${escapeHtml(tx.id)}')" title="تعديل / حذف" aria-label="تعديل أو حذف السند">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+        </span>
       </div>
       ${isIn && remVal > 0 ? `<div class="tr-tx-rem"><span>المتبقي</span><span>${formatMoneyAr(remVal)} ج.م</span></div>` : ''}
       <div class="tr-tx-meta">
@@ -9358,6 +9363,182 @@ function renderTreasuryCard(tx, isIn) {
       ${noteText ? `<div class="tr-tx-note">${escapeHtml(noteText)}</div>` : ''}
     </div>
   `;
+}
+
+let activeTreasuryEditTx = null;
+
+function openTreasuryEditModal(txId) {
+  const tx = (treasuryState.transactions || []).find((t) => String(t.id) === String(txId));
+  if (!tx) return;
+  activeTreasuryEditTx = tx;
+
+  const isInv = String(tx.id).startsWith('inv_');
+  const isExp = String(tx.id).startsWith('exp_');
+
+  const titleEl = document.getElementById('trEditModalTitle');
+  if (titleEl) {
+    titleEl.textContent = isInv
+      ? `✏️ تعديل حركة فاتورة (${tx.reference || ''})`
+      : isExp
+        ? '✏️ تعديل مصروف / خارج'
+        : `✏️ تعديل ${tx.typeLabel || 'السند'}`;
+  }
+
+  const invWarn = document.getElementById('trEditInvoiceWarning');
+  const invRef = document.getElementById('trEditRefText');
+  if (invWarn) invWarn.style.display = isInv ? 'block' : 'none';
+  if (invRef) invRef.textContent = tx.reference || tx.id;
+
+  const amtEl = document.getElementById('trEditAmount');
+  if (amtEl) amtEl.value = String(Math.abs(Number(tx.amount || 0)));
+
+  const methodWrap = document.getElementById('trEditMethodWrap');
+  const methodEl = document.getElementById('trEditMethod');
+  if (methodWrap) methodWrap.style.display = isExp ? 'none' : 'flex';
+  if (methodEl) methodEl.value = String(tx.method || 'cash').toLowerCase() === 'partial' ? 'cash' : String(tx.method || 'cash').toLowerCase();
+
+  const catWrap = document.getElementById('trEditCategoryWrap');
+  const catEl = document.getElementById('trEditCategory');
+  if (catWrap) catWrap.style.display = isExp ? 'flex' : 'none';
+  if (catEl && isExp) {
+    const m = String(tx.typeLabel || '').match(/\(([^)]+)\)/);
+    catEl.value = m ? m[1] : 'نثريات';
+  }
+
+  const notesEl = document.getElementById('trEditNotes');
+  if (notesEl) {
+    const rawNote = String(tx.notes || '').replace(/^فاتورة\s+\S+\s*—\s*/i, '').replace(/\[سند خزنة\]\s*/g, '').trim();
+    notesEl.value = rawNote;
+  }
+
+  cancelTreasuryDeleteBox();
+  const modal = document.getElementById('treasuryEditModal');
+  if (modal) modal.classList.add('active');
+}
+
+function closeTreasuryEditModal() {
+  const modal = document.getElementById('treasuryEditModal');
+  if (modal) modal.classList.remove('active');
+  activeTreasuryEditTx = null;
+  cancelTreasuryDeleteBox();
+}
+
+function cancelTreasuryDeleteBox() {
+  const box = document.getElementById('trEditDeleteBox');
+  const inp = document.getElementById('trEditDeleteConfirmInput');
+  const wrap = document.getElementById('trEditDeleteConfirmWrap');
+  const btn = document.getElementById('trEditFinalDeleteBtn');
+  if (box) box.style.display = 'none';
+  if (wrap) wrap.style.display = 'none';
+  if (inp) inp.value = '';
+  if (btn) btn.disabled = false;
+}
+
+function requestTreasuryDelete() {
+  if (!activeTreasuryEditTx) return;
+  const isInv = String(activeTreasuryEditTx.id).startsWith('inv_');
+  const box = document.getElementById('trEditDeleteBox');
+  const msg = document.getElementById('trEditDeleteWarningText');
+  const wrap = document.getElementById('trEditDeleteConfirmWrap');
+  const inp = document.getElementById('trEditDeleteConfirmInput');
+  const btn = document.getElementById('trEditFinalDeleteBtn');
+
+  if (!box || !msg) return;
+  box.style.display = 'block';
+
+  if (isInv) {
+    msg.innerHTML = `⚠️ <b>تحذير صارم:</b> هذه الحركة أصلها <b>فاتورة رسمية (${escapeHtml(activeTreasuryEditTx.reference || '')})</b>!<br>ممنوع مسحها مباشرة من الخزنة لأن ذلك سيحذف الفاتورة ويؤثر على التقارير والأرباح. لو مصمّم تمسحها اكتب <b>DELETE</b> بالأسفل للتأكيد.`;
+    if (wrap) wrap.style.display = 'block';
+    if (inp) {
+      inp.value = '';
+      setTimeout(() => inp.focus(), 50);
+    }
+    if (btn) btn.disabled = true;
+  } else {
+    msg.innerHTML = `هل أنت متأكد من حذف <b>${escapeHtml(activeTreasuryEditTx.typeLabel || 'هذا السند')}</b> بمبلغ <b>${formatMoneyAr(activeTreasuryEditTx.amount)} ج.م</b>؟ سيتم تحديث الخزنة ورصيد الطرف تلقائياً.`;
+    if (wrap) wrap.style.display = 'none';
+    if (btn) btn.disabled = false;
+  }
+}
+
+function onTreasuryDeleteConfirmInput() {
+  const inp = document.getElementById('trEditDeleteConfirmInput');
+  const btn = document.getElementById('trEditFinalDeleteBtn');
+  if (!btn || !inp) return;
+  btn.disabled = String(inp.value || '').trim() !== 'DELETE';
+}
+
+async function saveTreasuryEdit() {
+  if (!activeTreasuryEditTx) return;
+  const amount = Number(document.getElementById('trEditAmount')?.value || 0);
+  const method = String(document.getElementById('trEditMethod')?.value || 'cash');
+  const category = String(document.getElementById('trEditCategory')?.value || 'نثريات');
+  const notes = String(document.getElementById('trEditNotes')?.value || '').trim();
+
+  if (!amount || amount <= 0) {
+    showToast('⚠️ أدخل مبلغاً صحيحاً أكبر من صفر', 'warning');
+    return;
+  }
+
+  const saveBtn = document.getElementById('trEditSaveBtn');
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const res = await fetch('/api/treasury/entry', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: activeTreasuryEditTx.id,
+        amount,
+        method,
+        category,
+        notes,
+      }),
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'تعذر حفظ التعديلات');
+    showToast('✅ تم تعديل الحركة وتحديث الخزنة بنجاح', 'success');
+    closeTreasuryEditModal();
+    await loadTreasuryData();
+  } catch (err) {
+    showToast('❌ ' + (err.message || 'خطأ أثناء الحفظ'), 'error');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+async function confirmTreasuryDelete() {
+  if (!activeTreasuryEditTx) return;
+  const isInv = String(activeTreasuryEditTx.id).startsWith('inv_');
+  const confirmText = isInv
+    ? String(document.getElementById('trEditDeleteConfirmInput')?.value || '').trim()
+    : '';
+
+  if (isInv && confirmText !== 'DELETE') {
+    showToast('⚠️ اكتب DELETE بالضبط لتأكيد حذف الفاتورة', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('trEditFinalDeleteBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/treasury/entry', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: activeTreasuryEditTx.id,
+        confirmText,
+      }),
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'تعذر حذف الحركة');
+    showToast('🗑️ تم حذف الحركة وتحديث الخزنة بنجاح', 'success');
+    closeTreasuryEditModal();
+    await loadTreasuryData();
+  } catch (err) {
+    showToast('❌ ' + (err.message || 'خطأ أثناء الحذف'), 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 function renderTreasurySplit() {

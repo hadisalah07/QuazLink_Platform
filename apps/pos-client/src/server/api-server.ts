@@ -1543,6 +1543,195 @@ export class PosServer {
       return;
     }
 
+    // 29f. PUT /api/treasury/entry (تعديل سند / مصروف / ملاحظات أو طريقة دفع فاتورة داخل معاملة ACID)
+    if (pathname === '/api/treasury/entry' && req.method === 'PUT') {
+      try {
+        const body = await this.readBody(req);
+        const rawId = String(body.id || '').trim();
+        const newAmount = Math.abs(Number(body.amount || 0));
+        const method = String(body.method || 'cash').trim().toLowerCase();
+        const notes = String(body.notes || '').trim();
+        const category = String(body.category || 'نثريات').trim();
+
+        if (!rawId) {
+          this.sendJson(res, { success: false, error: 'معرّف الحركة مفقود.' }, 400);
+          return;
+        }
+        if (isNaN(newAmount) || newAmount <= 0) {
+          this.sendJson(res, { success: false, error: 'يجب إدخال مبلغ صحيح أكبر من صفر.' }, 400);
+          return;
+        }
+
+        if (rawId.startsWith('pay_')) {
+          const pid = rawId.slice(4);
+          const row = this.db.queryOne<any>('SELECT * FROM payments WHERE id = ?', [pid]);
+          if (!row) {
+            this.sendJson(res, { success: false, error: 'السند غير موجود.' }, 404);
+            return;
+          }
+          const oldAmount = Math.abs(Number(row.amount || 0));
+          const delta = Math.round((newAmount - oldAmount) * 100) / 100;
+          const cleanNote = notes.replace(/\[سند خزنة\]\s*/g, '').trim();
+          const taggedNote = `[سند خزنة] ${cleanNote || (row.type === 'receipt' ? 'سداد دفعة من عميل' : 'دفعة سداد لمورد')}`;
+
+          this.db.transaction(() => {
+            this.db.run(
+              `UPDATE payments SET amount = ?, method = ?, notes = ? WHERE id = ?`,
+              [newAmount, method || 'cash', taggedNote, pid]
+            );
+            if (delta !== 0 && row.contact_id) {
+              this.db.run(
+                `UPDATE contacts SET balance = ROUND(balance - ?, 2), updated_at = datetime('now') WHERE id = ?`,
+                [delta, row.contact_id]
+              );
+            }
+            if (delta !== 0 && row.invoice_id) {
+              const inv = this.db.queryOne<any>('SELECT * FROM invoices WHERE id = ?', [row.invoice_id]);
+              if (inv) {
+                const updatedPaid = Math.max(0, Math.round((Number(inv.paid_amount || 0) + delta) * 100) / 100);
+                const updatedRem = Math.max(0, Math.round((Number(inv.final_amount || 0) - updatedPaid) * 100) / 100);
+                this.db.run(
+                  `UPDATE invoices SET paid_amount = ?, remaining_amount = ?, updated_at = datetime('now') WHERE id = ?`,
+                  [updatedPaid, updatedRem, row.invoice_id]
+                );
+              }
+            }
+          });
+          this.sendJson(res, { success: true, id: rawId, kind: 'payment' });
+          return;
+        }
+
+        if (rawId.startsWith('exp_')) {
+          const eid = rawId.slice(4);
+          const row = this.db.queryOne<any>('SELECT * FROM petty_expenses WHERE id = ?', [eid]);
+          if (!row) {
+            this.sendJson(res, { success: false, error: 'المصروف غير موجود.' }, 404);
+            return;
+          }
+          if (!notes) {
+            this.sendJson(res, { success: false, error: 'يرجى كتابة سبب المصروف أو البيان.' }, 400);
+            return;
+          }
+          this.db.run(
+            `UPDATE petty_expenses SET amount = ?, category = ?, reason = ? WHERE id = ?`,
+            [newAmount, category || 'نثريات', notes, eid]
+          );
+          this.sendJson(res, { success: true, id: rawId, kind: 'expense' });
+          return;
+        }
+
+        if (rawId.startsWith('inv_')) {
+          const iid = rawId.slice(4);
+          const inv = this.db.queryOne<any>('SELECT * FROM invoices WHERE id = ?', [iid]);
+          if (!inv) {
+            this.sendJson(res, { success: false, error: 'الفاتورة غير موجودة.' }, 404);
+            return;
+          }
+          const finalAmt = Math.max(0, Number(inv.final_amount || 0));
+          const cappedPaid = Math.min(newAmount, finalAmt > 0 ? finalAmt : newAmount);
+          const newRem = Math.max(0, Math.round((finalAmt - cappedPaid) * 100) / 100);
+          this.db.run(
+            `UPDATE invoices SET paid_amount = ?, remaining_amount = ?, payment_method = ?, notes = ?, updated_at = datetime('now') WHERE id = ?`,
+            [cappedPaid, newRem, method || inv.payment_method || 'cash', notes, iid]
+          );
+          this.sendJson(res, { success: true, id: rawId, kind: 'invoice' });
+          return;
+        }
+
+        this.sendJson(res, { success: false, error: 'نوع الحركة غير مدعوم للتعديل.' }, 400);
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
+      return;
+    }
+
+    // 29g. DELETE /api/treasury/entry (حذف سند / مصروف — وحماية صارمة على الفواتير تتطلب كتابة DELETE)
+    if (pathname === '/api/treasury/entry' && req.method === 'DELETE') {
+      try {
+        const body = await this.readBody(req);
+        const rawId = String(body.id || '').trim();
+        const confirmText = String(body.confirmText || '').trim();
+
+        if (!rawId) {
+          this.sendJson(res, { success: false, error: 'معرّف الحركة مفقود.' }, 400);
+          return;
+        }
+
+        if (rawId.startsWith('pay_')) {
+          const pid = rawId.slice(4);
+          const row = this.db.queryOne<any>('SELECT * FROM payments WHERE id = ?', [pid]);
+          if (!row) {
+            this.sendJson(res, { success: false, error: 'السند غير موجود.' }, 404);
+            return;
+          }
+          const oldAmount = Math.abs(Number(row.amount || 0));
+          this.db.transaction(() => {
+            if (row.contact_id && oldAmount > 0) {
+              this.db.run(
+                `UPDATE contacts SET balance = ROUND(balance + ?, 2), updated_at = datetime('now') WHERE id = ?`,
+                [oldAmount, row.contact_id]
+              );
+            }
+            if (row.invoice_id && oldAmount > 0) {
+              const inv = this.db.queryOne<any>('SELECT * FROM invoices WHERE id = ?', [row.invoice_id]);
+              if (inv) {
+                const updatedPaid = Math.max(0, Math.round((Number(inv.paid_amount || 0) - oldAmount) * 100) / 100);
+                const updatedRem = Math.max(0, Math.round((Number(inv.final_amount || 0) - updatedPaid) * 100) / 100);
+                this.db.run(
+                  `UPDATE invoices SET paid_amount = ?, remaining_amount = ?, updated_at = datetime('now') WHERE id = ?`,
+                  [updatedPaid, updatedRem, row.invoice_id]
+                );
+              }
+            }
+            this.db.run('DELETE FROM payments WHERE id = ?', [pid]);
+          });
+          this.sendJson(res, { success: true, id: rawId, kind: 'payment' });
+          return;
+        }
+
+        if (rawId.startsWith('exp_')) {
+          const eid = rawId.slice(4);
+          const row = this.db.queryOne<any>('SELECT * FROM petty_expenses WHERE id = ?', [eid]);
+          if (!row) {
+            this.sendJson(res, { success: false, error: 'المصروف غير موجود.' }, 404);
+            return;
+          }
+          this.db.run('DELETE FROM petty_expenses WHERE id = ?', [eid]);
+          this.sendJson(res, { success: true, id: rawId, kind: 'expense' });
+          return;
+        }
+
+        if (rawId.startsWith('inv_')) {
+          if (confirmText !== 'DELETE') {
+            this.sendJson(res, {
+              success: false,
+              requiresDeleteConfirm: true,
+              error: 'هذه الحركة أصلها فاتورة! ممنوع حذفها مباشرة من الخزنة — اكتب DELETE بالضبط للتأكيد.',
+            }, 400);
+            return;
+          }
+          const iid = rawId.slice(4);
+          const inv = this.db.queryOne<any>('SELECT * FROM invoices WHERE id = ?', [iid]);
+          if (!inv) {
+            this.sendJson(res, { success: false, error: 'الفاتورة غير موجودة.' }, 404);
+            return;
+          }
+          this.db.transaction(() => {
+            this.db.run('DELETE FROM invoice_items WHERE invoice_id = ?', [iid]);
+            this.db.run('DELETE FROM payments WHERE invoice_id = ?', [iid]);
+            this.db.run('DELETE FROM invoices WHERE id = ?', [iid]);
+          });
+          this.sendJson(res, { success: true, id: rawId, kind: 'invoice' });
+          return;
+        }
+
+        this.sendJson(res, { success: false, error: 'نوع الحركة غير مدعوم للحذف.' }, 400);
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
+      return;
+    }
+
     // 30. GET /api/sync/status (حالة المزامنة السحابية والعمليات المعلقة)
     if (pathname === '/api/sync/status' && req.method === 'GET') {
       const status = await this.syncService.getSyncStatus();

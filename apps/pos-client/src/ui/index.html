@@ -839,6 +839,77 @@
     </div>
   </div>
 
+  <!-- Centered Dark-Glass Treasury Entry Edit & Safe Delete Modal -->
+  <div id="treasuryEditModal" class="tr-modal-overlay" onclick="if(event.target===this) closeTreasuryEditModal()">
+    <div class="tr-modal-card" dir="rtl">
+      <div class="tr-modal-header">
+        <h3 id="trEditModalTitle">✏️ تعديل حركة الخزنة</h3>
+        <button type="button" class="tr-modal-close" onclick="closeTreasuryEditModal()">✕</button>
+      </div>
+
+      <div class="tr-modal-body">
+        <div id="trEditInvoiceWarning" class="tr-invoice-badge-note" style="display:none;">
+          🧾 هذه الحركة أصلها فاتورة (<b id="trEditRefText"></b>). أي تعديل هنا سينعكس على الفاتورة والخزنة.
+        </div>
+
+        <div class="auto-fields-grid">
+          <div class="auto-field">
+            <label>المبلغ (EGP)</label>
+            <input type="number" id="trEditAmount" class="auto-input" min="0.01" step="0.01" placeholder="0.00">
+          </div>
+          <div class="auto-field" id="trEditMethodWrap">
+            <label>طريقة الدفع</label>
+            <select id="trEditMethod" class="auto-input">
+              <option value="cash">نقداً (داخل الدرج)</option>
+              <option value="transfer">تحويل / إنستاباي</option>
+              <option value="card">فيزا / بطاقة</option>
+              <option value="wallet">محفظة إلكترونية</option>
+            </select>
+          </div>
+          <div class="auto-field" id="trEditCategoryWrap" style="display:none;">
+            <label>التصنيف</label>
+            <select id="trEditCategory" class="auto-input">
+              <option value="نثريات">نثريات عامة</option>
+              <option value="مواصلات / شحن">مواصلات / شحن</option>
+              <option value="كهرباء / إنترنت / مرافق">كهرباء / إنترنت / مرافق</option>
+              <option value="رواتب / سُلف">رواتب / سُلف</option>
+              <option value="صيانة / مستلزمات">صيانة / مستلزمات</option>
+              <option value="سحب شخصي">سحب من الدرج</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="auto-field">
+          <label>البيان / الملاحظات</label>
+          <input type="text" id="trEditNotes" class="auto-input" placeholder="ملاحظات أو سبب الحركة...">
+        </div>
+
+        <!-- Inline Safe Delete Confirmation Box -->
+        <div id="trEditDeleteBox" class="tr-delete-guard-box" style="display:none;">
+          <div id="trEditDeleteWarningText" class="tr-delete-guard-msg"></div>
+          <div id="trEditDeleteConfirmWrap" style="display:none; margin-top:8px;">
+            <label style="display:block; font-size:0.74rem; color:#fca5a5; margin-bottom:5px; font-weight:700;">
+              للتأكيد النهائي اكتب <code style="color:#fff; background:rgba(239,68,68,0.28); padding:1px 6px; border-radius:4px;">DELETE</code> بالظبط:
+            </label>
+            <input type="text" id="trEditDeleteConfirmInput" class="auto-input" placeholder="اكتب DELETE للتأكيد" oninput="onTreasuryDeleteConfirmInput()" autocomplete="off" style="border-color:rgba(239,68,68,0.55); direction:ltr; text-align:left; font-family:'JetBrains Mono',monospace;">
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:10px;">
+            <button type="button" class="tr-btn" onclick="cancelTreasuryDeleteBox()">تراجع</button>
+            <button type="button" id="trEditFinalDeleteBtn" class="tr-btn tr-btn-danger" onclick="confirmTreasuryDelete()">🗑️ تأكيد الحذف النهائي</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tr-modal-footer" style="justify-content:space-between;">
+        <button type="button" id="trEditDeleteTriggerBtn" class="tr-btn tr-btn-danger-outline" onclick="requestTreasuryDelete()">🗑️ حذف السند</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="tr-btn" onclick="closeTreasuryEditModal()">إلغاء</button>
+          <button type="button" id="trEditSaveBtn" class="tr-btn tr-btn-primary" onclick="saveTreasuryEdit()">💾 حفظ التعديلات</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- VIEW 6: Settings, Licensing & Modular Platform Engine -->
   <section class="mgmt-view app-view" id="settingsView">
     <div class="mgmt-header settings-main-header">
