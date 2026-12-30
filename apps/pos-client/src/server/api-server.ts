@@ -1120,7 +1120,7 @@ export class PosServer {
         let totalElectronic = 0;
         let totalCreditPending = 0;
 
-        // Compute carried-forward balance strictly before the selected range
+        // Compute carried-forward balance strictly before the selected range (all payment methods included in Treasury)
         let carriedIn = 0;
         let carriedOut = 0;
         if (includeCarried && scope !== 'all') {
@@ -1129,17 +1129,14 @@ export class PosServer {
             const totalPaidOnInv = Math.abs(Number(inv.paid_amount || 0));
             const laterVouchers = voucherSumByInvoice.get(inv.id) || 0;
             const paid = Math.max(0, totalPaidOnInv - laterVouchers);
-            const method = String(inv.payment_method || 'cash').toLowerCase();
-            const isCash = method === 'cash' || method === 'partial' || method === '';
-            if (!isCash || paid <= 0) continue;
+            if (paid <= 0) continue;
             if (inv.type === 'sale' || inv.type === 'purchase_return') carriedIn += paid;
             else if (inv.type === 'sale_return' || inv.type === 'purchase') carriedOut += paid;
           }
           for (const p of payRows) {
             if (!isBeforeScope(p.created_at)) continue;
             const amt = Math.abs(Number(p.amount || 0));
-            const method = String(p.method || 'cash').toLowerCase();
-            if ((method === 'cash' || method === '') && amt > 0) {
+            if (amt > 0) {
               if (p.type === 'receipt') carriedIn += amt;
               else if (p.type === 'payment') carriedOut += amt;
             }
@@ -1294,37 +1291,23 @@ export class PosServer {
             : cleanNote;
 
           if (p.type === 'receipt') {
-            if (isCash) {
-              totalPaymentsInCash += amt;
-              transactions.push({
-                id: `pay_${p.id}`,
-                time: p.created_at,
-                type: 'receipt',
-                typeLabel: 'سند دفع عميل',
-                direction: 'in',
-                reference: refLabel,
-                partyName: party,
-                method: method || 'cash',
-                amount: amt,
-                notes: finalNote,
-              });
-            } else {
-              totalElectronic += amt;
-              transactions.push({
-                id: `pay_${p.id}`,
-                time: p.created_at,
-                type: 'receipt_card',
-                typeLabel: 'تحصيل إلكتروني',
-                direction: 'card',
-                reference: refLabel,
-                partyName: party,
-                method,
-                amount: amt,
-                notes: finalNote,
-              });
-            }
-          } else if (p.type === 'payment' && isCash) {
+            totalPaymentsInCash += amt;
+            if (!isCash) totalElectronic += amt;
+            transactions.push({
+              id: `pay_${p.id}`,
+              time: p.created_at,
+              type: 'receipt',
+              typeLabel: 'سند دفع عميل',
+              direction: 'in',
+              reference: refLabel,
+              partyName: party,
+              method: method || 'cash',
+              amount: amt,
+              notes: finalNote,
+            });
+          } else if (p.type === 'payment') {
             totalPaymentsOutCash += amt;
+            if (!isCash) totalElectronic += amt;
             transactions.push({
               id: `pay_${p.id}`,
               time: p.created_at,

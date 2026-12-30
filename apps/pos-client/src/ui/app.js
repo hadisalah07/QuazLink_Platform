@@ -9318,11 +9318,23 @@ function updateTreasuryCashDiff() {
   }
 }
 
+function formatTreasuryMethodLabel(method) {
+  const m = String(method || 'cash').toLowerCase();
+  if (m === 'transfer' || m === 'bank' || m === 'instapay') return 'تحويل / إنستاباي';
+  if (m === 'card' || m === 'visa') return 'فيزا / بطاقة';
+  if (m === 'wallet' || m === 'vodafone_cash') return 'محفظة إلكترونية';
+  if (m === 'partial') return 'جزئي';
+  return 'نقداً';
+}
+
 function renderTreasuryCard(tx, isIn) {
   const remVal = Number(tx.remainingAmount || 0);
   const title = tx.type === 'expense' ? (tx.notes || tx.typeLabel) : (tx.partyName || tx.typeLabel);
   const noteText = tx.type === 'expense' ? (tx.partyName && tx.partyName !== 'الخزنة' ? tx.partyName : '') : (tx.notes || '');
   const badgeCls = getTreasuryBadgeClass(tx.type);
+  const methodNorm = String(tx.method || 'cash').toLowerCase();
+  const isNonCash = methodNorm && methodNorm !== 'cash' && methodNorm !== 'partial';
+  const methodBadge = `<span class="tr-method-badge ${isNonCash ? 'elec' : 'cash'}">${escapeHtml(formatTreasuryMethodLabel(methodNorm))}</span>`;
   return `
     <div class="tr-tx-item">
       <div class="tr-tx-top">
@@ -9332,7 +9344,10 @@ function renderTreasuryCard(tx, isIn) {
       ${isIn && remVal > 0 ? `<div class="tr-tx-rem"><span>المتبقي</span><span>${formatMoneyAr(remVal)} ج.م</span></div>` : ''}
       <div class="tr-tx-meta">
         <span class="tr-tx-date">📅 ${escapeHtml(formatTreasuryTime(tx.time))}</span>
-        <span class="tr-tx-badge ${badgeCls}">${escapeHtml(tx.typeLabel || tx.type)}</span>
+        <span style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          ${methodBadge}
+          <span class="tr-tx-badge ${badgeCls}">${escapeHtml(tx.typeLabel || tx.type)}</span>
+        </span>
       </div>
       ${noteText ? `<div class="tr-tx-note">${escapeHtml(noteText)}</div>` : ''}
     </div>
