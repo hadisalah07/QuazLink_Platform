@@ -10501,3 +10501,247 @@ function saveDockEditorChanges() {
   closeDockEditorModal();
   showToast('تم حفظ وتطبيق تخصيص شريط الأيقونات ✅', 'success');
 }
+
+/* =====================================================================
+   POS MINI SHORTCUT ICON DOCK — CUSTOM EDITOR & KEYBOARD BINDINGS
+   ===================================================================== */
+const POS_SHORTCUT_STORAGE_KEY = 'quazlink_pos_shortcut_dock_v1';
+const DEFAULT_POS_SHORTCUT_ITEMS = [
+  { id: 'search', label: 'بحث / باركود', icon: 'search', hotkey: 'F1', visible: true, btnId: '', action: 'focusSearch' },
+  { id: 'toggleType', label: 'تبديل بيع / شراء', icon: 'swap', hotkey: 'F2', visible: true, btnId: 'posInvoiceTypeShortcutBtn', action: 'toggleInvoiceType' },
+  { id: 'customer', label: 'العميل / المورد', icon: 'users', hotkey: 'F3', visible: true, btnId: 'posContactShortcutBtn', action: 'openCustomerModal' },
+  { id: 'shift', label: 'الخزينة والوردية', icon: 'bank', hotkey: 'F8', visible: true, btnId: 'posShiftShortcutBtn', action: 'openShiftControlModal' },
+  { id: 'discount', label: 'خصم فوري', icon: 'tag', hotkey: 'F9', visible: true, btnId: '', action: 'openDiscountModal' },
+  { id: 'checkout', label: 'دفع وطباعة', icon: 'printer', hotkey: 'F12', visible: true, btnId: 'posPrintCheckoutShortcutBtn', action: 'handleCheckout' },
+];
+
+let posShortcutDraftItems = [];
+let recordingShortcutIdx = -1;
+
+function loadPosShortcutDockConfig() {
+  try {
+    const raw = localStorage.getItem(POS_SHORTCUT_STORAGE_KEY);
+    if (!raw) return DEFAULT_POS_SHORTCUT_ITEMS.map((x) => ({ ...x }));
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.length) return DEFAULT_POS_SHORTCUT_ITEMS.map((x) => ({ ...x }));
+    const byId = new Map(DEFAULT_POS_SHORTCUT_ITEMS.map((d) => [d.id, d]));
+    const merged = parsed
+      .filter((x) => x && byId.has(x.id))
+      .map((x) => ({ ...byId.get(x.id), ...x }));
+    DEFAULT_POS_SHORTCUT_ITEMS.forEach((d) => {
+      if (!merged.some((m) => m.id === d.id)) merged.push({ ...d });
+    });
+    return merged;
+  } catch {
+    return DEFAULT_POS_SHORTCUT_ITEMS.map((x) => ({ ...x }));
+  }
+}
+
+function triggerPosShortcutAction(action) {
+  if (action === 'focusSearch' && typeof focusSearch === 'function') focusSearch();
+  else if (action === 'toggleInvoiceType' && typeof toggleInvoiceType === 'function') toggleInvoiceType();
+  else if (action === 'openCustomerModal' && typeof openCustomerModal === 'function') openCustomerModal();
+  else if (action === 'openShiftControlModal' && typeof openShiftControlModal === 'function') openShiftControlModal();
+  else if (action === 'openDiscountModal' && typeof openDiscountModal === 'function') openDiscountModal();
+  else if (action === 'handleCheckout' && typeof handleCheckout === 'function') handleCheckout(true);
+}
+
+function renderPosShortcutDock() {
+  const group = document.querySelector('#posShortcutsBar .shortcuts-group');
+  if (!group) return;
+  const switcher = document.getElementById('invoiceModeSwitcher');
+  const printPill = document.getElementById('posPrintTypeSelectorPill');
+  const editBtn = document.getElementById('posShortcutEditDockBtn');
+
+  // Preserve JS-referenced inner spans inside their buttons
+  const items = loadPosShortcutDockConfig();
+  items.forEach((item) => {
+    let btn = item.btnId ? document.getElementById(item.btnId) : group.querySelector(`[data-shortcut-id="${item.id}"]`);
+    if (!btn) {
+      btn = group.querySelector(`button[onclick*="${item.action}"]`);
+    }
+    if (!btn) return;
+    btn.setAttribute('data-shortcut-id', item.id);
+    const tip = item.hotkey ? `${item.label} (${item.hotkey})` : item.label;
+    btn.setAttribute('data-tooltip', tip);
+    btn.setAttribute('aria-label', tip);
+    btn.style.display = item.visible === false ? 'none' : '';
+    const iconSvg = (typeof DOCK_ICON_LIBRARY !== 'undefined' && DOCK_ICON_LIBRARY[item.icon]) ? DOCK_ICON_LIBRARY[item.icon] : null;
+    if (iconSvg) {
+      const existingSvg = btn.querySelector('svg');
+      if (existingSvg) {
+        const tmp = document.createElement('span');
+        tmp.innerHTML = iconSvg;
+        const newSvg = tmp.querySelector('svg');
+        if (newSvg) existingSvg.replaceWith(newSvg);
+      }
+    }
+    // Reorder cleanly before the edit button / print dropdown
+    if (editBtn) group.insertBefore(btn, editBtn);
+    else if (printPill) group.insertBefore(btn, printPill);
+  });
+
+  if (switcher && group.firstElementChild !== switcher) {
+    group.insertBefore(switcher, group.firstElementChild);
+  }
+}
+
+function openPosShortcutDockEditor() {
+  posShortcutDraftItems = loadPosShortcutDockConfig().map((x) => ({ ...x }));
+  recordingShortcutIdx = -1;
+  renderPosShortcutEditorList();
+  const modal = document.getElementById('posShortcutDockEditorModal');
+  if (modal) modal.classList.add('active');
+}
+
+function closePosShortcutDockEditor() {
+  recordingShortcutIdx = -1;
+  const modal = document.getElementById('posShortcutDockEditorModal');
+  if (modal) modal.classList.remove('active');
+}
+
+function renderPosShortcutEditorList() {
+  const list = document.getElementById('posShortcutEditorList');
+  if (!list) return;
+  const iconKeys = Object.keys(DOCK_ICON_LIBRARY || {}).filter((k) => k !== 'pencil');
+  list.innerHTML = posShortcutDraftItems
+    .map((item, idx) => {
+      const isRec = recordingShortcutIdx === idx;
+      const previewSvg = (DOCK_ICON_LIBRARY && DOCK_ICON_LIBRARY[item.icon]) || '';
+      const iconButtons = iconKeys
+        .map(
+          (k) => `<button type="button" class="dock-icon-choice ${item.icon === k ? 'active' : ''}" onclick="setPosShortcutDraftIcon(${idx}, '${k}')" title="${k}">${DOCK_ICON_LIBRARY[k]}</button>`
+        )
+        .join('');
+      return `
+        <div class="dock-editor-row">
+          <div class="dock-editor-top">
+            <span class="dock-editor-preview">${previewSvg}</span>
+            <input type="text" class="dock-editor-label" value="${escapeHtml(item.label)}" oninput="posShortcutDraftItems[${idx}].label = this.value" placeholder="اسم الاختصار">
+            <button type="button" class="ql-mini-hotkey-btn ${isRec ? 'recording' : ''}" onclick="startCapturePosShortcutHotkey(${idx})" title="اضغط ثم اضغط أي زر من الكيبورد">
+              ${isRec ? 'اضغط مفتاح…' : escapeHtml(item.hotkey || 'بدون مفتاح')}
+            </button>
+            <button type="button" class="tr-btn" style="padding:4px 8px;" onclick="movePosShortcutDraft(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="tr-btn" style="padding:4px 8px;" onclick="movePosShortcutDraft(${idx}, 1)" ${idx === posShortcutDraftItems.length - 1 ? 'disabled' : ''}>↓</button>
+            <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.74rem; color:#cbd5e1; cursor:pointer;">
+              <input type="checkbox" ${item.visible !== false ? 'checked' : ''} onchange="posShortcutDraftItems[${idx}].visible = this.checked">
+              إظهار
+            </label>
+          </div>
+          <div class="dock-icon-grid">${iconButtons}</div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function movePosShortcutDraft(idx, dir) {
+  const next = idx + dir;
+  if (next < 0 || next >= posShortcutDraftItems.length) return;
+  const tmp = posShortcutDraftItems[idx];
+  posShortcutDraftItems[idx] = posShortcutDraftItems[next];
+  posShortcutDraftItems[next] = tmp;
+  renderPosShortcutEditorList();
+}
+
+function setPosShortcutDraftIcon(idx, iconKey) {
+  if (!posShortcutDraftItems[idx]) return;
+  posShortcutDraftItems[idx].icon = iconKey;
+  renderPosShortcutEditorList();
+}
+
+function startCapturePosShortcutHotkey(idx) {
+  recordingShortcutIdx = idx;
+  renderPosShortcutEditorList();
+}
+
+function formatHotkeyFromEvent(e) {
+  const rawKey = String(e.key || '');
+  if (!rawKey || ['Control', 'Shift', 'Alt', 'Meta'].includes(rawKey)) return null;
+  const parts = [];
+  if (e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  let k = rawKey;
+  if (/^F\d{1,2}$/i.test(k)) k = k.toUpperCase();
+  else if (k === ' ') k = 'Space';
+  else if (k.length === 1) k = k.toUpperCase();
+  parts.push(k);
+  return parts.join('+');
+}
+
+function resetPosShortcutDockDefaults() {
+  posShortcutDraftItems = DEFAULT_POS_SHORTCUT_ITEMS.map((x) => ({ ...x }));
+  recordingShortcutIdx = -1;
+  renderPosShortcutEditorList();
+}
+
+function savePosShortcutDockEditor() {
+  recordingShortcutIdx = -1;
+  try {
+    localStorage.setItem(POS_SHORTCUT_STORAGE_KEY, JSON.stringify(posShortcutDraftItems));
+  } catch {}
+  renderPosShortcutDock();
+  closePosShortcutDockEditor();
+  showToast('تم حفظ وتطبيق اختصارات الأيقونات والكيبورد ✅', 'success');
+}
+
+// Capture-phase listener: records hotkeys in Editor, or executes custom POS icon bindings
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (recordingShortcutIdx >= 0 && document.getElementById('posShortcutDockEditorModal')?.classList.contains('active')) {
+      if (e.key === 'Escape') {
+        recordingShortcutIdx = -1;
+        renderPosShortcutEditorList();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        posShortcutDraftItems[recordingShortcutIdx].hotkey = '';
+        recordingShortcutIdx = -1;
+        renderPosShortcutEditorList();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const combo = formatHotkeyFromEvent(e);
+      if (combo) {
+        posShortcutDraftItems[recordingShortcutIdx].hotkey = combo;
+        recordingShortcutIdx = -1;
+        renderPosShortcutEditorList();
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+
+    // Active execution only inside POS Cashier View
+    if (typeof currentView !== 'undefined' && currentView !== 'posView') return;
+    if (document.querySelector('.tr-modal-overlay.active, .modal-overlay.active')) return;
+    const combo = formatHotkeyFromEvent(e);
+    if (!combo) return;
+
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+    const isFunctionOrMod = /^F\d{1,2}$/i.test(e.key) || e.ctrlKey || e.altKey;
+    if (isTyping && !isFunctionOrMod) return;
+
+    const items = loadPosShortcutDockConfig();
+    const matched = items.find((x) => x.hotkey && x.hotkey.toLowerCase() === combo.toLowerCase());
+    if (matched) {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerPosShortcutAction(matched.action);
+    }
+  },
+  true
+);
+
+// Initialize POS shortcut dock once DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => setTimeout(renderPosShortcutDock, 80));
+} else {
+  setTimeout(renderPosShortcutDock, 80);
+}

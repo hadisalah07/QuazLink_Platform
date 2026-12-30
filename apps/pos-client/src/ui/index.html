@@ -170,6 +170,9 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
               <span class="ql-sr-only"><kbd>F12</kbd> <span id="posPrintShortcutLabel">دفع وطباعة حرارية</span></span>
             </button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn ql-mini-edit-btn" id="posShortcutEditDockBtn" onclick="openPosShortcutDockEditor()" data-tooltip="تخصيص الأيقونات والكيبورد" aria-label="تخصيص الأيقونات ومفاتيح الكيبورد">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
             <div class="shortcut-pill print-type-pill" id="posPrintTypeSelectorPill" title="النموذج الافتراضي للطباعة (اضغط للتغيير السريع)">
               <span class="print-pill-icon" id="posActivePrintIcon">🧾</span>
               <span class="print-pill-label">الطباعة:</span>
@@ -728,6 +731,27 @@
         <div style="display:flex; gap:8px;">
           <button type="button" class="tr-btn" onclick="closeDockEditorModal()">إغلاق</button>
           <button type="button" class="tr-btn tr-btn-primary" onclick="saveDockEditorChanges()">💾 حفظ وتطبيق</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- POS Quick-Actions Shortcut Dock & Custom Keyboard Binding Editor -->
+  <div id="posShortcutDockEditorModal" class="tr-modal-overlay" onclick="if(event.target===this) closePosShortcutDockEditor()">
+    <div class="tr-modal-card" style="max-width: 700px;" dir="rtl">
+      <div class="tr-modal-header">
+        <h3>⌨️ تخصيص أيقونات الكاشير ومفاتيح الكيبورد</h3>
+        <button type="button" class="tr-modal-close" onclick="closePosShortcutDockEditor()">✕</button>
+      </div>
+      <div class="tr-modal-body" style="max-height: 62vh; overflow-y: auto; gap: 10px;">
+        <div style="font-size:0.78rem; color:#94a3b8;">رتّب الأيقونات، غيّر الاسم أو الشكل، واضغط على مربع الاختصار ثم اضغط أي زر من الكيبورد (مثل <b>F1–F12</b> أو <b>Ctrl+D</b> أو <b>Alt+P</b>) لربطه مباشرة بالأيقونة!</div>
+        <div id="posShortcutEditorList" class="dock-editor-list"></div>
+      </div>
+      <div class="tr-modal-footer" style="justify-content: space-between;">
+        <button type="button" class="tr-btn tr-btn-danger" onclick="resetPosShortcutDockDefaults()">↺ إعادة ضبط الافتراضي</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="tr-btn" onclick="closePosShortcutDockEditor()">إغلاق</button>
+          <button type="button" class="tr-btn tr-btn-primary" onclick="savePosShortcutDockEditor()">💾 حفظ وتطبيق</button>
         </div>
       </div>
     </div>
