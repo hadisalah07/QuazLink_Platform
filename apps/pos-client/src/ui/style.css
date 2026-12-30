@@ -9296,6 +9296,8 @@ input[type="number"] {
   border-radius: 999px;
   background: #f59e0b;
   color: #020617;
+  font-family: 'Cairo', system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
   font-size: 0.62rem;
   font-weight: 900;
   font-family: 'JetBrains Mono', monospace;

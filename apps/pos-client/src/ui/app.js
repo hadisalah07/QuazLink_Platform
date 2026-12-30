@@ -2726,7 +2726,11 @@ async function refreshLowStockCount() {
     const data = await res.json();
     if (data.success && data.lowStock) {
       const badge = document.getElementById('lowStockCountBadge');
-      if (badge) badge.textContent = data.lowStock.length;
+      if (badge) {
+        const cnt = Number(data.lowStock.length || 0);
+        badge.textContent = String(cnt);
+        badge.style.display = cnt > 0 ? 'inline-flex' : 'none';
+      }
     }
   } catch (e) {}
 }
@@ -5914,7 +5918,12 @@ async function loadLowStock() {
     if (data.success && data.lowStock) {
       const tbody = document.getElementById('lowStockTableBody');
       tbody.innerHTML = '';
-      document.getElementById('lowStockCountBadge').textContent = data.lowStock.length;
+      const lowBadge = document.getElementById('lowStockCountBadge');
+      if (lowBadge) {
+        const cnt = Number(data.lowStock.length || 0);
+        lowBadge.textContent = String(cnt);
+        lowBadge.style.display = cnt > 0 ? 'inline-flex' : 'none';
+      }
 
       if (data.lowStock.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:var(--accent-emerald)">🎉 ممتاز! لا توجد نواقص في المخزن، جميع الأرصدة فوق حد الأمان.</td></tr>';
@@ -10378,7 +10387,7 @@ function renderIconDock() {
       const svg = DOCK_ICON_LIBRARY[item.icon] || DOCK_ICON_LIBRARY.star;
       const badgeHtml =
         item.target === 'lowStockView'
-          ? `<span id="lowStockCountBadge" class="ql-dock-badge amber">${escapeHtml(existingLowCount)}</span>`
+          ? `<span id="lowStockCountBadge" class="ql-dock-badge amber" style="display: ${Number(existingLowCount) > 0 ? 'inline-flex' : 'none'};">${escapeHtml(existingLowCount)}</span>`
           : item.target === 'settingsView'
             ? `<span id="navUpdateBadge" class="ql-dock-dot" style="display: ${hadUpdateDot ? 'block' : 'none'};"></span>`
             : '';
