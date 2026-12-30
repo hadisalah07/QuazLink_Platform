@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.28";
+export const POS_LATEST_VERSION = "1.4.29";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-31";
-export const POS_RELEASE_NOTES = `• شريط أيقونات جانبي ذكي داخل صفحة الإعدادات فقط (Hover-Expandable Icon Rail): يظهر أيقونات فقط ويفتح تلقائياً بالقائمة الكاملة عند تمرير الماوس.
-• زر تعديل (✎) داخل شريط اختصارات الكاشير لتخصيص الترتيب والأيقونات والأسماء وربط مفاتيح الكيبورد المخصصة (F1–F12 / Ctrl / Alt) لكل أيقونة مباشرة.`;
+export const POS_RELEASE_NOTES = `• إصلاح فتح نوافذ التعديل الثلاثة (.tr-modal-overlay.active): تعديل وحذف السندات بالخزنة + محرر الشريط العلوي + محرر اختصارات الكاشير.
+• إخفاء نافذة PowerShell / CMD السوداء بالكامل أثناء تثبيت التحديث التلقائي.
+• دمج نفس الـ Smart Command Sidebar الأصلي كشريط أيقونات يفتح بالـ Hover بسلاسة داخل صفحة الإعدادات فقط.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -24,13 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73271727 : 74721400;
-  const portableFileSize = isLegacyWin ? 72938326 : 74390444;
+  const setupFileSize = isLegacyWin ? 73271727 : 74720236;
+  const portableFileSize = isLegacyWin ? 72938326 : 74389536;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.27 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.28") >= 0;
+  // Always upgrade <= 1.4.28 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.29") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
