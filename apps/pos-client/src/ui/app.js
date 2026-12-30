@@ -9112,12 +9112,12 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // =========================================================================
-// TREASURY & REAL CASH DRAWER CONTROLLER (الخزنة والدرج)
+// TREASURY & REAL CASH DRAWER CONTROLLER (الخزنة والدرج — Executive Split Layout)
 // =========================================================================
 let treasuryState = {
   scope: 'today',
-  date: '',
-  filter: 'all',
+  fromDate: '',
+  toDate: '',
   expectedCash: 0,
   transactions: [],
 };
@@ -9135,32 +9135,34 @@ function setTreasuryScope(scope) {
   document.querySelectorAll('.treasury-scope-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.scope === scope);
   });
-  const dateInput = document.getElementById('treasuryDateInput');
-  if (dateInput) {
-    dateInput.disabled = scope !== 'today';
-    dateInput.style.opacity = scope === 'today' ? '1' : '0.45';
+  const fromEl = document.getElementById('treasuryFromDateInput');
+  const toEl = document.getElementById('treasuryToDateInput');
+  const disabled = scope !== 'today';
+  if (fromEl) {
+    fromEl.disabled = disabled;
+    fromEl.style.opacity = disabled ? '0.45' : '1';
+  }
+  if (toEl) {
+    toEl.disabled = disabled;
+    toEl.style.opacity = disabled ? '0.45' : '1';
   }
   loadTreasury();
 }
 
 function onTreasuryDateChange() {
-  const dateInput = document.getElementById('treasuryDateInput');
-  if (dateInput && dateInput.value) {
-    treasuryState.date = dateInput.value;
-    if (treasuryState.scope !== 'today') {
-      setTreasuryScope('today');
-      return;
-    }
+  const fromEl = document.getElementById('treasuryFromDateInput');
+  const toEl = document.getElementById('treasuryToDateInput');
+  if (fromEl && fromEl.value) treasuryState.fromDate = fromEl.value;
+  if (toEl && toEl.value) treasuryState.toDate = toEl.value;
+  if (treasuryState.fromDate && treasuryState.toDate && treasuryState.toDate < treasuryState.fromDate) {
+    treasuryState.toDate = treasuryState.fromDate;
+    if (toEl) toEl.value = treasuryState.toDate;
+  }
+  if (treasuryState.scope !== 'today') {
+    setTreasuryScope('today');
+    return;
   }
   loadTreasury();
-}
-
-function setTreasuryFilter(filter) {
-  treasuryState.filter = filter;
-  document.querySelectorAll('#treasuryFilterPills .filter-pill').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.filter === filter);
-  });
-  renderTreasuryTable();
 }
 
 function formatTreasuryTime(val) {
@@ -9169,45 +9171,53 @@ function formatTreasuryTime(val) {
   const dt = new Date(raw);
   if (isNaN(dt.getTime())) return String(val);
   return dt.toLocaleString('ar-EG', {
-    hour: '2-digit',
-    minute: '2-digit',
     day: '2-digit',
     month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
-function formatTreasuryMethod(method) {
-  const m = String(method || 'cash').toLowerCase();
-  if (m === 'cash' || m === '') return 'نقداً';
-  if (m === 'card' || m === 'visa') return 'فيزا / بطاقة';
-  if (m === 'transfer' || m === 'bank' || m === 'instapay') return 'تحويل / إنستاباي';
-  if (m === 'wallet' || m === 'vodafone_cash') return 'محفظة إلكترونية';
-  if (m === 'partial') return 'جزئي (نقداً)';
-  return m;
+function formatMoneyAr(n) {
+  const val = Number(n || 0);
+  return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function getTreasuryBadgeClass(type) {
+  if (type === 'sale' || type === 'purchase_return') return 'sale';
+  if (type === 'receipt' || type === 'payment') return 'receipt';
+  if (type === 'purchase') return 'purchase';
+  if (type === 'sale_return') return 'return';
+  return 'expense';
 }
 
 async function loadTreasury() {
-  const dateInput = document.getElementById('treasuryDateInput');
-  if (!treasuryState.date) {
-    treasuryState.date = getTodayIsoLocal();
-  }
-  if (dateInput && !dateInput.value) {
-    dateInput.value = treasuryState.date;
-  }
+  const fromEl = document.getElementById('treasuryFromDateInput');
+  const toEl = document.getElementById('treasuryToDateInput');
+  if (!treasuryState.fromDate) treasuryState.fromDate = getTodayIsoLocal();
+  if (!treasuryState.toDate) treasuryState.toDate = treasuryState.fromDate;
+  if (fromEl && !fromEl.value) fromEl.value = treasuryState.fromDate;
+  if (toEl && !toEl.value) toEl.value = treasuryState.toDate;
 
-  const tbody = document.getElementById('treasuryTableBody');
+  const includeCarried = Boolean(document.getElementById('treasuryIncludeCarriedChk')?.checked);
+  const inList = document.getElementById('treasuryInList');
+  const outList = document.getElementById('treasuryOutList');
+
   try {
     const qs = new URLSearchParams({
       scope: treasuryState.scope,
-      date: treasuryState.date || getTodayIsoLocal(),
+      date: treasuryState.fromDate,
+      fromDate: treasuryState.fromDate,
+      toDate: treasuryState.toDate,
+      includeCarried: includeCarried ? 'true' : 'false',
     });
     const res = await fetch(`/api/treasury?${qs.toString()}`);
     const data = await res.json();
-    if (!data.success) {
-      throw new Error(data.error || 'تعذر تحميل بيانات الخزنة');
-    }
+    if (!data.success) throw new Error(data.error || 'تعذر تحميل بيانات الخزنة');
 
     const s = data.summary || {};
+    const cf = data.carriedForward || {};
     treasuryState.expectedCash = Number(s.expectedCashInDrawer || 0);
     treasuryState.transactions = Array.isArray(data.transactions) ? data.transactions : [];
 
@@ -9216,12 +9226,36 @@ async function loadTreasury() {
       if (el) el.textContent = text;
     };
 
-    setText('treasuryExpectedCash', treasuryState.expectedCash.toFixed(2));
+    // Carried forward card
+    const carriedCard = document.getElementById('treasuryCarriedCard');
+    if (carriedCard) {
+      carriedCard.style.display = includeCarried ? 'flex' : 'none';
+    }
+    setText('treasuryCarriedUntil', `قبل ${cf.untilDate || treasuryState.fromDate}`);
+    setText('treasuryCarriedIn', formatMoneyAr(cf.in));
+    setText('treasuryCarriedOut', formatMoneyAr(cf.out));
+    setText('treasuryCarriedBalance', formatMoneyAr(cf.balance));
+
+    // KPI Cards
+    setText('treasuryTotalIn', `${formatMoneyAr(s.totalIn)} ج.م`);
     setText(
-      'treasuryFormulaText',
-      `افتتاحي ${Number(s.openingBalance || 0).toFixed(2)} + داخل ${Number(s.totalIn || 0).toFixed(2)} − خارج ${Number(s.totalOut || 0).toFixed(2)}`
+      'treasuryInBreakdown',
+      `مبيعات كاش: ${formatMoneyAr(s.totalSalesCash)} | تحصيل: ${formatMoneyAr(s.totalPaymentsInCash)}`
     );
 
+    setText('treasuryTotalOut', `${formatMoneyAr(s.totalOut)} ج.م`);
+    setText(
+      'treasuryOutBreakdown',
+      `مصروفات: ${formatMoneyAr(s.totalExpenses)} | مشتريات: ${formatMoneyAr(s.totalPurchasesCash)} | مرتجعات: ${formatMoneyAr(s.totalSaleReturnsCash)}`
+    );
+
+    setText('treasuryExpectedCash', `${formatMoneyAr(treasuryState.expectedCash)} ج.م`);
+    setText(
+      'treasuryFormulaText',
+      `افتتاحي ${formatMoneyAr((s.openingBalance || 0) + (includeCarried ? (cf.balance || 0) : 0))} + وارد ${formatMoneyAr(s.totalIn)} − منصرف ${formatMoneyAr(s.totalOut)}`
+    );
+
+    // Shift Pill
     const shiftPill = document.getElementById('treasuryShiftPill');
     if (shiftPill) {
       if (data.hasActiveShift && data.activeShift) {
@@ -9237,20 +9271,16 @@ async function loadTreasury() {
       }
     }
 
-    setText('treasuryTotalIn', `EGP ${Number(s.totalIn || 0).toFixed(2)}`);
-    setText('treasuryTotalOut', `EGP ${Number(s.totalOut || 0).toFixed(2)}`);
-    setText('treasurySalesCash', `EGP ${Number(s.totalSalesCash || 0).toFixed(2)}`);
-    const retExp = Number(s.totalSaleReturnsCash || 0) + Number(s.totalExpenses || 0);
-    setText('treasuryReturnsExpenses', `EGP ${retExp.toFixed(2)}`);
-    setText('treasuryElectronic', `EGP ${Number(s.totalElectronic || 0).toFixed(2)}`);
-    setText('treasuryCreditPending', `EGP ${Number(s.totalCreditPending || 0).toFixed(2)}`);
+    // Footer non-cash summary
+    setText('treasuryElectronic', `${formatMoneyAr(s.totalElectronic)} ج.م`);
+    setText('treasuryCreditPending', `${formatMoneyAr(s.totalCreditPending)} ج.م`);
 
     updateTreasuryCashDiff();
-    renderTreasuryTable();
+    renderTreasurySplit();
   } catch (err) {
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#f87171; padding:24px;">حدث خطأ: ${escapeHtml(err.message || String(err))}</td></tr>`;
-    }
+    const msg = `<div class="tr-empty" style="color:#f87171;">حدث خطأ: ${escapeHtml(err.message || String(err))}</div>`;
+    if (inList) inList.innerHTML = msg;
+    if (outList) outList.innerHTML = msg;
   }
 }
 
@@ -9279,69 +9309,64 @@ function updateTreasuryCashDiff() {
     pill.textContent = 'مطابق تماماً (0.00)';
   } else if (diff > 0) {
     pill.className = 'treasury-diff-pill over';
-    pill.textContent = `زيادة +${diff.toFixed(2)} ج`;
+    pill.textContent = `زيادة +${formatMoneyAr(diff)} ج`;
   } else {
     pill.className = 'treasury-diff-pill short';
-    pill.textContent = `عجز ${diff.toFixed(2)} ج`;
+    pill.textContent = `عجز ${formatMoneyAr(diff)} ج`;
   }
 }
 
-function filterTreasuryTable() {
-  renderTreasuryTable();
+function renderTreasuryCard(tx, isIn) {
+  const remVal = Number(tx.remainingAmount || 0);
+  const title = tx.type === 'expense' ? (tx.notes || tx.typeLabel) : (tx.partyName || tx.typeLabel);
+  const noteText = tx.type === 'expense' ? (tx.partyName && tx.partyName !== 'الخزنة' ? tx.partyName : '') : (tx.notes || '');
+  const badgeCls = getTreasuryBadgeClass(tx.type);
+  return `
+    <div class="tr-tx-item">
+      <div class="tr-tx-top">
+        <span class="tr-tx-name">${escapeHtml(title)}</span>
+        <span class="tr-tx-amount ${isIn ? 'in' : 'out'}">${formatMoneyAr(tx.amount)} ج.م</span>
+      </div>
+      ${isIn && remVal > 0 ? `<div class="tr-tx-rem"><span>المتبقي</span><span>${formatMoneyAr(remVal)} ج.م</span></div>` : ''}
+      <div class="tr-tx-meta">
+        <span class="tr-tx-date">📅 ${escapeHtml(formatTreasuryTime(tx.time))}</span>
+        <span class="tr-tx-badge ${badgeCls}">${escapeHtml(tx.typeLabel || tx.type)}</span>
+      </div>
+      ${noteText ? `<div class="tr-tx-note">${escapeHtml(noteText)}</div>` : ''}
+    </div>
+  `;
 }
 
-function renderTreasuryTable() {
-  const tbody = document.getElementById('treasuryTableBody');
-  if (!tbody) return;
+function renderTreasurySplit() {
+  const inList = document.getElementById('treasuryInList');
+  const outList = document.getElementById('treasuryOutList');
+  const qIn = (document.getElementById('treasurySearchIn')?.value || '').trim().toLowerCase();
+  const qOut = (document.getElementById('treasurySearchOut')?.value || '').trim().toLowerCase();
 
-  const q = (document.getElementById('treasurySearchInput')?.value || '').trim().toLowerCase();
-  const filter = treasuryState.filter || 'all';
+  const matches = (tx, q) => {
+    if (!q) return true;
+    const hay = `${tx.typeLabel || ''} ${tx.reference || ''} ${tx.partyName || ''} ${tx.notes || ''}`.toLowerCase();
+    return hay.includes(q);
+  };
 
-  const rows = treasuryState.transactions.filter((tx) => {
-    if (filter === 'in' && tx.direction !== 'in') return false;
-    if (filter === 'out' && tx.direction !== 'out') return false;
-    if (filter === 'card' && tx.direction !== 'card') return false;
-    if (filter === 'expense' && tx.type !== 'expense') return false;
+  const inRows = treasuryState.transactions.filter((tx) => tx.direction === 'in' && matches(tx, qIn));
+  const outRows = treasuryState.transactions.filter((tx) => tx.direction === 'out' && matches(tx, qOut));
 
-    if (q) {
-      const hay = `${tx.typeLabel || ''} ${tx.reference || ''} ${tx.partyName || ''} ${tx.notes || ''} ${tx.method || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
+  const inCount = document.getElementById('treasuryInCount');
+  const outCount = document.getElementById('treasuryOutCount');
+  if (inCount) inCount.textContent = `${inRows.length} عملية`;
+  if (outCount) outCount.textContent = `${outRows.length} عملية`;
 
-  if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:26px;">لا توجد حركات مطابقة في هذا النطاق.</td></tr>';
-    return;
+  if (inList) {
+    inList.innerHTML = inRows.length
+      ? inRows.map((tx) => renderTreasuryCard(tx, true)).join('')
+      : '<div class="tr-empty">لا توجد حركات واردة في هذه الفترة.</div>';
   }
-
-  tbody.innerHTML = rows
-    .map((tx) => {
-      const isIn = tx.direction === 'in';
-      const isOut = tx.direction === 'out';
-      const amountColor = isIn ? '#34d399' : isOut ? '#f87171' : '#c084fc';
-      const sign = isIn ? '+' : isOut ? '−' : '';
-      const badgeBg = isIn
-        ? 'rgba(16,185,129,0.16)'
-        : isOut
-          ? 'rgba(239,68,68,0.16)'
-          : 'rgba(168,85,247,0.16)';
-      const badgeColor = isIn ? '#6ee7b7' : isOut ? '#fca5a5' : '#d8b4fe';
-      const partyAndNote = [tx.partyName, tx.notes].filter(Boolean).join(' — ') || '-';
-
-      return `
-        <tr>
-          <td style="white-space:nowrap; color:#cbd5e1;">${escapeHtml(formatTreasuryTime(tx.time))}</td>
-          <td><span style="display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.78rem; font-weight:700; background:${badgeBg}; color:${badgeColor};">${escapeHtml(tx.typeLabel || tx.type)}</span></td>
-          <td style="font-family:monospace; color:#e2e8f0;">${escapeHtml(tx.reference || '-')}</td>
-          <td>${escapeHtml(partyAndNote)}</td>
-          <td>${escapeHtml(formatTreasuryMethod(tx.method))}</td>
-          <td style="font-weight:800; color:${amountColor}; direction:ltr; text-align:right;">${sign}${Number(tx.amount || 0).toFixed(2)} EGP</td>
-          <td style="font-weight:700; color:#e2e8f0; direction:ltr; text-align:right;">${Number(tx.runningBalance || 0).toFixed(2)} EGP</td>
-        </tr>
-      `;
-    })
-    .join('');
+  if (outList) {
+    outList.innerHTML = outRows.length
+      ? outRows.map((tx) => renderTreasuryCard(tx, false)).join('')
+      : '<div class="tr-empty">لا توجد حركات منصرفة في هذه الفترة.</div>';
+  }
 }
 
 function openTreasuryExpenseModal() {

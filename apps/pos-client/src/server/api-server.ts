@@ -922,6 +922,18 @@ export class PosServer {
         const now = new Date();
         const defaultDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const dateParam = String(url.searchParams.get('date') || defaultDate).trim();
+        const fromDate = String(url.searchParams.get('fromDate') || dateParam).trim();
+        const toDate = String(url.searchParams.get('toDate') || fromDate).trim();
+        const includeCarried = String(url.searchParams.get('includeCarried') || 'false') === 'true';
+
+        const toLocalDateStr = (isoStr: string | null | undefined): string => {
+          if (!isoStr) return '';
+          const d = new Date(isoStr);
+          if (!isNaN(d.getTime())) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          }
+          return String(isoStr).slice(0, 10);
+        };
 
         const activeShift = this.shiftService.getCurrentShift();
         let openingBalance = 0;
@@ -930,7 +942,7 @@ export class PosServer {
         if (scope === 'shift' && activeShift) {
           openingBalance = Number(activeShift.openingAmount || 0);
           shiftFilterStart = activeShift.openedAt || null;
-        } else if (scope === 'today' && activeShift && activeShift.openedAt && String(activeShift.openedAt).slice(0, 10) === dateParam) {
+        } else if (scope === 'today' && activeShift && activeShift.openedAt && toLocalDateStr(activeShift.openedAt) === fromDate) {
           openingBalance = Number(activeShift.openingAmount || 0);
         }
 
@@ -938,16 +950,21 @@ export class PosServer {
           if (scope === 'all') return true;
           if (!isoStr) return false;
           if (scope === 'shift') {
-            if (!shiftFilterStart) return String(isoStr).slice(0, 10) === dateParam;
+            if (!shiftFilterStart) return toLocalDateStr(isoStr) === fromDate;
             return new Date(isoStr).getTime() >= new Date(shiftFilterStart).getTime();
           }
-          // 'today' or specific date: match local YYYY-MM-DD
-          const d = new Date(isoStr);
-          if (!isNaN(d.getTime())) {
-            const localStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            if (localStr === dateParam) return true;
+          const ds = toLocalDateStr(isoStr);
+          if (!ds) return false;
+          return ds >= fromDate && ds <= toDate;
+        };
+
+        const isBeforeScope = (isoStr: string | null | undefined): boolean => {
+          if (scope === 'all' || !isoStr) return false;
+          if (scope === 'shift' && shiftFilterStart) {
+            return new Date(isoStr).getTime() < new Date(shiftFilterStart).getTime();
           }
-          return String(isoStr).slice(0, 10) === dateParam;
+          const ds = toLocalDateStr(isoStr);
+          return Boolean(ds) && ds < fromDate;
         };
 
         // 1. Load invoices with contact names
@@ -986,6 +1003,35 @@ export class PosServer {
         let totalElectronic = 0;
         let totalCreditPending = 0;
 
+        // Compute carried-forward balance strictly before the selected range
+        let carriedIn = 0;
+        let carriedOut = 0;
+        if (includeCarried && scope !== 'all') {
+          for (const inv of invRows) {
+            if (!isBeforeScope(inv.created_at)) continue;
+            const paid = Math.abs(Number(inv.paid_amount || 0));
+            const method = String(inv.payment_method || 'cash').toLowerCase();
+            const isCash = method === 'cash' || method === 'partial' || method === '';
+            if (!isCash || paid <= 0) continue;
+            if (inv.type === 'sale' || inv.type === 'purchase_return') carriedIn += paid;
+            else if (inv.type === 'sale_return' || inv.type === 'purchase') carriedOut += paid;
+          }
+          for (const p of payRows) {
+            if (!isBeforeScope(p.created_at)) continue;
+            const amt = Math.abs(Number(p.amount || 0));
+            const method = String(p.method || 'cash').toLowerCase();
+            if ((method === 'cash' || method === '') && amt > 0) {
+              if (p.type === 'receipt') carriedIn += amt;
+              else if (p.type === 'payment') carriedOut += amt;
+            }
+          }
+          for (const ex of expRows) {
+            if (!isBeforeScope(ex.created_at)) continue;
+            carriedOut += Math.abs(Number(ex.amount || 0));
+          }
+        }
+        const carriedBalance = carriedIn - carriedOut;
+
         const transactions: Array<{
           id: string;
           time: string;
@@ -996,6 +1042,7 @@ export class PosServer {
           partyName: string;
           method: string;
           amount: number;
+          remainingAmount?: number;
           notes: string;
         }> = [];
 
@@ -1022,6 +1069,7 @@ export class PosServer {
                   partyName: party,
                   method: method || 'cash',
                   amount: paid,
+                  remainingAmount: rem > 0 ? rem : 0,
                   notes: inv.notes || '',
                 });
               } else {
@@ -1036,6 +1084,7 @@ export class PosServer {
                   partyName: party,
                   method,
                   amount: paid,
+                  remainingAmount: rem > 0 ? rem : 0,
                   notes: inv.notes || '',
                 });
               }
@@ -1054,6 +1103,7 @@ export class PosServer {
                   partyName: party,
                   method: method || 'cash',
                   amount: paid,
+                  remainingAmount: rem > 0 ? rem : 0,
                   notes: inv.notes || '',
                 });
               } else {
@@ -1192,12 +1242,22 @@ export class PosServer {
 
         const totalIn = totalSalesCash + totalPaymentsInCash + totalPurchaseReturnsCash;
         const totalOut = totalSaleReturnsCash + totalPurchasesCash + totalPaymentsOutCash + totalExpenses;
-        const expectedCashInDrawer = openingBalance + totalIn - totalOut;
+        const effectiveOpening = openingBalance + (includeCarried ? carriedBalance : 0);
+        const expectedCashInDrawer = effectiveOpening + totalIn - totalOut;
 
         this.sendJson(res, {
           success: true,
           date: dateParam,
+          fromDate,
+          toDate,
           scope,
+          includeCarried,
+          carriedForward: {
+            in: Math.round(carriedIn * 100) / 100,
+            out: Math.round(carriedOut * 100) / 100,
+            balance: Math.round(carriedBalance * 100) / 100,
+            untilDate: fromDate,
+          },
           hasActiveShift: Boolean(activeShift),
           activeShift: activeShift
             ? {
