@@ -9369,15 +9369,183 @@ function renderTreasurySplit() {
   }
 }
 
+let treasuryModalTab = 'expense';
+let treasuryContactsCache = [];
+
 function openTreasuryExpenseModal() {
+  openTreasuryVoucherModal('expense');
+}
+
+function openTreasuryVoucherModal(tab = 'receipt') {
   const modal = document.getElementById('treasuryExpenseModal');
   if (!modal) return;
-  const amountEl = document.getElementById('treasuryExpenseAmount');
-  const reasonEl = document.getElementById('treasuryExpenseReason');
-  if (amountEl) amountEl.value = '';
-  if (reasonEl) reasonEl.value = '';
   modal.style.display = 'flex';
-  setTimeout(() => amountEl?.focus(), 60);
+  switchTreasuryModalTab(tab);
+}
+
+function switchTreasuryModalTab(tab) {
+  treasuryModalTab = tab;
+  document.querySelectorAll('.tr-modal-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+
+  const voucherBody = document.getElementById('trModalVoucherBody');
+  const expenseBody = document.getElementById('trModalExpenseBody');
+  const titleEl = document.getElementById('trModalTitle');
+  const submitBtn = document.getElementById('trModalSubmitBtn');
+  const contactLabel = document.getElementById('trVoucherContactLabel');
+  const invLabel = document.getElementById('trVoucherInvoiceLabel');
+
+  if (tab === 'expense') {
+    if (voucherBody) voucherBody.style.display = 'none';
+    if (expenseBody) expenseBody.style.display = 'flex';
+    if (titleEl) titleEl.textContent = '💸 تسجيل مصروف / خارج من الدرج';
+    if (submitBtn) submitBtn.textContent = '💾 حفظ وخصم من الدرج';
+    const amt = document.getElementById('treasuryExpenseAmount');
+    const rsn = document.getElementById('treasuryExpenseReason');
+    if (amt) amt.value = '';
+    if (rsn) rsn.value = '';
+    setTimeout(() => amt?.focus(), 60);
+    return;
+  }
+
+  if (voucherBody) voucherBody.style.display = 'flex';
+  if (expenseBody) expenseBody.style.display = 'none';
+  if (tab === 'receipt') {
+    if (titleEl) titleEl.textContent = '↓ سند قبض / سداد عميل';
+    if (contactLabel) contactLabel.textContent = 'اختر العميل';
+    if (invLabel) invLabel.textContent = 'ربط بفاتورة بيع مفتوحة (اختياري)';
+    if (submitBtn) submitBtn.textContent = '💾 حفظ السند وإضافة للدرج';
+  } else {
+    if (titleEl) titleEl.textContent = '↑ دفعة لمورد (سداد مشتريات)';
+    if (contactLabel) contactLabel.textContent = 'اختر المورد';
+    if (invLabel) invLabel.textContent = 'ربط بفاتورة شراء مفتوحة (اختياري)';
+    if (submitBtn) submitBtn.textContent = '💾 حفظ الدفعة وخصم من الدرج';
+  }
+
+  const vAmt = document.getElementById('trVoucherAmount');
+  const vNotes = document.getElementById('trVoucherNotes');
+  const balEl = document.getElementById('trVoucherContactBalance');
+  const invSel = document.getElementById('trVoucherInvoiceSelect');
+  if (vAmt) vAmt.value = '';
+  if (vNotes) vNotes.value = '';
+  if (balEl) balEl.style.display = 'none';
+  if (invSel) invSel.innerHTML = '<option value="">بدون ربط بفاتورة محددة (على الحساب العام)</option>';
+
+  loadTreasuryContacts(tab === 'receipt' ? 'customer' : 'supplier');
+}
+
+async function loadTreasuryContacts(type) {
+  const sel = document.getElementById('trVoucherContactSelect');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">جاري التحميل...</option>';
+  try {
+    const res = await fetch(`/api/contacts?type=${encodeURIComponent(type)}`);
+    const data = await res.json();
+    const list = Array.isArray(data.contacts) ? data.contacts : Array.isArray(data) ? data : [];
+    treasuryContactsCache = list;
+    if (!list.length) {
+      sel.innerHTML = `<option value="">لا يوجد ${type === 'customer' ? 'عملاء' : 'موردون'} مسجلون بعد</option>`;
+      return;
+    }
+    sel.innerHTML =
+      `<option value="">-- اختر ${type === 'customer' ? 'العميل' : 'المورد'} --</option>` +
+      list
+        .map((c) => {
+          const bal = Number(c.balance || 0);
+          const balTag = bal > 0 ? ` — متبقي: ${formatMoneyAr(bal)} ج` : '';
+          return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${escapeHtml(balTag)}</option>`;
+        })
+        .join('');
+  } catch {
+    sel.innerHTML = '<option value="">تعذر تحميل القائمة</option>';
+  }
+}
+
+async function onTreasuryVoucherContactChange() {
+  const contactId = document.getElementById('trVoucherContactSelect')?.value || '';
+  const balEl = document.getElementById('trVoucherContactBalance');
+  const invSel = document.getElementById('trVoucherInvoiceSelect');
+  if (!invSel) return;
+
+  invSel.innerHTML = '<option value="">بدون ربط بفاتورة محددة (على الحساب العام)</option>';
+  if (!contactId) {
+    if (balEl) balEl.style.display = 'none';
+    return;
+  }
+
+  const c = treasuryContactsCache.find((x) => x.id === contactId);
+  if (balEl && c) {
+    const bal = Number(c.balance || 0);
+    balEl.style.display = 'block';
+    balEl.innerHTML = `الرصيد الحالي على حساب <strong>${escapeHtml(c.name)}</strong>: <strong style="color:${bal > 0 ? '#fca5a5' : '#6ee7b7'}; font-family:'JetBrains Mono',monospace;">${formatMoneyAr(bal)} ج.م</strong>`;
+  }
+
+  try {
+    const invType = treasuryModalTab === 'receipt' ? 'sale' : 'purchase';
+    const res = await fetch(
+      `/api/treasury/open-invoices?contactId=${encodeURIComponent(contactId)}&type=${invType}`
+    );
+    const data = await res.json();
+    const invs = Array.isArray(data.invoices) ? data.invoices : [];
+    for (const inv of invs) {
+      const opt = document.createElement('option');
+      opt.value = inv.id;
+      opt.textContent = `${inv.invoice_number} — المتبقي: ${formatMoneyAr(inv.remaining_amount)} ج.م`;
+      invSel.appendChild(opt);
+    }
+  } catch {}
+}
+
+function submitTreasuryModal() {
+  if (treasuryModalTab === 'expense') {
+    return submitTreasuryExpense();
+  }
+  return submitTreasuryVoucher();
+}
+
+async function submitTreasuryVoucher() {
+  const contactId = document.getElementById('trVoucherContactSelect')?.value || '';
+  const invoiceId = document.getElementById('trVoucherInvoiceSelect')?.value || '';
+  const amount = Number(document.getElementById('trVoucherAmount')?.value || 0);
+  const method = document.getElementById('trVoucherMethod')?.value || 'cash';
+  const notes = (document.getElementById('trVoucherNotes')?.value || '').trim();
+
+  if (!contactId) {
+    showToast(treasuryModalTab === 'receipt' ? 'يرجى اختيار العميل' : 'يرجى اختيار المورد', 'error');
+    return;
+  }
+  if (!amount || amount <= 0) {
+    showToast('يرجى إدخال مبلغ صحيح أكبر من صفر', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/treasury/voucher', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: treasuryModalTab,
+        contactId,
+        invoiceId: invoiceId || null,
+        amount,
+        method,
+        notes,
+      }),
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'تعذر حفظ السند');
+    showToast(
+      treasuryModalTab === 'receipt'
+        ? `تم تسجيل سند قبض بقيمة ${formatMoneyAr(amount)} ج من ${data.contactName} ✅`
+        : `تم تسجيل دفعة مورد بقيمة ${formatMoneyAr(amount)} ج إلى ${data.contactName} ✅`,
+      'success'
+    );
+    closeTreasuryExpenseModal();
+    loadTreasury();
+  } catch (err) {
+    showToast(err.message || 'حدث خطأ أثناء حفظ السند', 'error');
+  }
 }
 
 function closeTreasuryExpenseModal() {

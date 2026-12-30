@@ -560,9 +560,9 @@
           <p>متابعة الوارد والمنصرف والرصيد الفعلي بالدرج ومراجعة العجز والزيادة لحظة بلحظة</p>
         </div>
         <div class="tr-actions-bar">
-          <button type="button" class="btn-secondary" onclick="loadTreasury()">🔄 تحديث</button>
-          <button type="button" class="btn-secondary" onclick="sendTreasuryWhatsAppReport()" style="background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4);">📤 تقرير واتساب</button>
-          <button type="button" class="btn-danger" onclick="openTreasuryExpenseModal()" style="background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45);">💸 مصروف / خارج</button>
+          <button type="button" class="tr-btn" onclick="loadTreasury()">🔄 تحديث</button>
+          <button type="button" class="tr-btn tr-btn-emerald" onclick="sendTreasuryWhatsAppReport()">📤 تقرير واتساب</button>
+          <button type="button" class="tr-btn tr-btn-danger" onclick="openTreasuryVoucherModal('expense')">💸 مصروف / خارج</button>
         </div>
       </div>
 
@@ -658,6 +658,7 @@
           <div class="tr-col-actions">
             <input type="text" id="treasurySearchIn" placeholder="🔍 بحث..." oninput="renderTreasurySplit()" style="width:125px; padding:4px 8px; border-radius:7px; background:rgba(2,6,23,0.65); border:1px solid rgba(16,185,129,0.28); color:#e2e8f0; font-size:0.73rem;">
             <span class="tr-count-pill" id="treasuryInCount">0 عملية</span>
+            <button type="button" class="tr-add-btn in" onclick="openTreasuryVoucherModal('receipt')" title="سند قبض / سداد عميل">+</button>
           </div>
         </div>
         <div class="tr-col-list" id="treasuryInList">
@@ -675,7 +676,7 @@
           <div class="tr-col-actions">
             <input type="text" id="treasurySearchOut" placeholder="🔍 بحث..." oninput="renderTreasurySplit()" style="width:125px; padding:4px 8px; border-radius:7px; background:rgba(2,6,23,0.65); border:1px solid rgba(239,68,68,0.28); color:#e2e8f0; font-size:0.73rem;">
             <span class="tr-count-pill" id="treasuryOutCount">0 عملية</span>
-            <button type="button" class="tr-add-btn" onclick="openTreasuryExpenseModal()" title="تسجيل مصروف جديد">+</button>
+            <button type="button" class="tr-add-btn" onclick="openTreasuryVoucherModal('expense')" title="تسجيل مصروف أو دفعة مورد">+</button>
           </div>
         </div>
         <div class="tr-col-list" id="treasuryOutList">
@@ -692,17 +693,65 @@
     </div>
   </section>
 
-  <!-- Treasury Quick Expense Modal -->
-  <div id="treasuryExpenseModal" class="modal-backdrop" style="display:none; z-index: 2600;">
-    <div class="modal-dialog" style="max-width: 460px;">
-      <div class="modal-header">
-        <h3>💸 تسجيل مصروف / نقدية خارجة من الدرج</h3>
-        <button type="button" class="modal-close" onclick="closeTreasuryExpenseModal()">✕</button>
+  <!-- Centered Dark-Glass Treasury Action Modal (سند قبض عميل / دفعة مورد / مصروف) -->
+  <div id="treasuryExpenseModal" class="tr-modal-overlay" onclick="if(event.target===this) closeTreasuryExpenseModal()">
+    <div class="tr-modal-card" dir="rtl">
+      <div class="tr-modal-header">
+        <h3 id="trModalTitle">🏦 حركة خزنة جديدة</h3>
+        <button type="button" class="tr-modal-close" onclick="closeTreasuryExpenseModal()">✕</button>
       </div>
-      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
-        <div>
-          <label style="display:block; margin-bottom:6px; color:#cbd5e1; font-size:0.88rem;">التصنيف</label>
-          <select id="treasuryExpenseCategory" class="form-control" style="width:100%;">
+
+      <div class="tr-modal-tabs">
+        <button type="button" class="tr-modal-tab receipt" data-tab="receipt" onclick="switchTreasuryModalTab('receipt')">↓ سند قبض عميل</button>
+        <button type="button" class="tr-modal-tab payment" data-tab="payment" onclick="switchTreasuryModalTab('payment')">↑ دفعة لمورد</button>
+        <button type="button" class="tr-modal-tab expense active" data-tab="expense" onclick="switchTreasuryModalTab('expense')">💸 مصروف / خارج</button>
+      </div>
+
+      <!-- TAB: Customer Receipt / Supplier Payment Voucher -->
+      <div class="tr-modal-body" id="trModalVoucherBody" style="display:none;">
+        <div class="auto-field">
+          <label id="trVoucherContactLabel">اختر العميل</label>
+          <select id="trVoucherContactSelect" class="auto-input" onchange="onTreasuryVoucherContactChange()">
+            <option value="">-- اختر من القائمة --</option>
+          </select>
+        </div>
+
+        <div id="trVoucherContactBalance" class="tr-contact-balance"></div>
+
+        <div class="auto-field">
+          <label id="trVoucherInvoiceLabel">ربط بفاتورة مفتوحة (اختياري)</label>
+          <select id="trVoucherInvoiceSelect" class="auto-input">
+            <option value="">بدون ربط بفاتورة محددة (على الحساب العام)</option>
+          </select>
+        </div>
+
+        <div class="auto-fields-grid">
+          <div class="auto-field">
+            <label>المبلغ (EGP)</label>
+            <input type="number" id="trVoucherAmount" class="auto-input" min="0.01" step="0.01" placeholder="0.00">
+          </div>
+          <div class="auto-field">
+            <label>طريقة الدفع</label>
+            <select id="trVoucherMethod" class="auto-input">
+              <option value="cash">نقداً (داخل الدرج)</option>
+              <option value="transfer">تحويل / إنستاباي</option>
+              <option value="card">فيزا / بطاقة</option>
+              <option value="wallet">محفظة إلكترونية</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="auto-field">
+          <label>ملاحظات / بيان السند</label>
+          <input type="text" id="trVoucherNotes" class="auto-input" placeholder="مثال: سداد باقي الفاتورة / دفعة على الحساب">
+        </div>
+      </div>
+
+      <!-- TAB: Petty Expense -->
+      <div class="tr-modal-body" id="trModalExpenseBody">
+        <div class="auto-field">
+          <label>التصنيف</label>
+          <select id="treasuryExpenseCategory" class="auto-input">
             <option value="نثريات">نثريات عامة</option>
             <option value="مواصلات / شحن">مواصلات / شحن</option>
             <option value="كهرباء / إنترنت / مرافق">كهرباء / إنترنت / مرافق</option>
@@ -711,18 +760,19 @@
             <option value="سحب شخصي">سحب من الدرج</option>
           </select>
         </div>
-        <div>
-          <label style="display:block; margin-bottom:6px; color:#cbd5e1; font-size:0.88rem;">المبلغ (EGP)</label>
-          <input type="number" id="treasuryExpenseAmount" class="form-control" min="0.01" step="0.01" placeholder="0.00" style="width:100%;">
+        <div class="auto-field">
+          <label>المبلغ (EGP)</label>
+          <input type="number" id="treasuryExpenseAmount" class="auto-input" min="0.01" step="0.01" placeholder="0.00">
         </div>
-        <div>
-          <label style="display:block; margin-bottom:6px; color:#cbd5e1; font-size:0.88rem;">السبب / البيان</label>
-          <input type="text" id="treasuryExpenseReason" class="form-control" placeholder="مثال: فاتورة كهرباء / شحن طلب / مستلزمات محل" style="width:100%;">
+        <div class="auto-field">
+          <label>السبب / البيان</label>
+          <input type="text" id="treasuryExpenseReason" class="auto-input" placeholder="مثال: فاتورة كهرباء / شحن طلب / مستلزمات محل">
         </div>
       </div>
-      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn-secondary" onclick="closeTreasuryExpenseModal()">إلغاء</button>
-        <button type="button" class="btn-primary" onclick="submitTreasuryExpense()">💾 حفظ وخصم من الدرج</button>
+
+      <div class="tr-modal-footer">
+        <button type="button" class="tr-btn" onclick="closeTreasuryExpenseModal()">إلغاء</button>
+        <button type="button" id="trModalSubmitBtn" class="tr-btn tr-btn-primary" onclick="submitTreasuryModal()">💾 حفظ وخصم من الدرج</button>
       </div>
     </div>
   </div>

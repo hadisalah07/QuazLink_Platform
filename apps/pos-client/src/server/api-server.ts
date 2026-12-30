@@ -992,15 +992,26 @@ export class PosServer {
           ORDER BY i.created_at DESC
         `);
 
-        // 2. Load standalone payments (exclude any linked to invoice_id to prevent double-counting!)
+        // 2. Load standalone payments + tagged [سند خزنة] vouchers (avoiding double-counting checkout rows)
         const payRows = this.db.queryAll<any>(`
           SELECT p.id, p.invoice_id, p.amount, p.type, p.method, p.notes, p.created_at,
-                 c.name AS contact_name
+                 c.name AS contact_name,
+                 i.invoice_number AS invoice_number
           FROM payments p
           LEFT JOIN contacts c ON c.id = p.contact_id
-          WHERE p.invoice_id IS NULL OR p.invoice_id = ''
+          LEFT JOIN invoices i ON i.id = p.invoice_id
+          WHERE p.invoice_id IS NULL OR p.invoice_id = '' OR p.notes LIKE '%[سند خزنة]%'
           ORDER BY p.created_at DESC
         `);
+
+        // Map sum of linked [سند خزنة] vouchers per invoice_id so each invoice shows ONLY its original checkout cash
+        const voucherSumByInvoice = new Map<string, number>();
+        for (const p of payRows) {
+          if (p.invoice_id && String(p.notes || '').includes('[سند خزنة]')) {
+            const prev = voucherSumByInvoice.get(p.invoice_id) || 0;
+            voucherSumByInvoice.set(p.invoice_id, prev + Math.abs(Number(p.amount || 0)));
+          }
+        }
 
         // 3. Load petty expenses
         const expRows = this.db.queryAll<any>(`
@@ -1025,7 +1036,9 @@ export class PosServer {
         if (includeCarried && scope !== 'all') {
           for (const inv of invRows) {
             if (!isBeforeScope(inv.created_at)) continue;
-            const paid = Math.abs(Number(inv.paid_amount || 0));
+            const totalPaidOnInv = Math.abs(Number(inv.paid_amount || 0));
+            const laterVouchers = voucherSumByInvoice.get(inv.id) || 0;
+            const paid = Math.max(0, totalPaidOnInv - laterVouchers);
             const method = String(inv.payment_method || 'cash').toLowerCase();
             const isCash = method === 'cash' || method === 'partial' || method === '';
             if (!isCash || paid <= 0) continue;
@@ -1064,7 +1077,9 @@ export class PosServer {
 
         for (const inv of invRows) {
           if (!inScope(inv.created_at)) continue;
-          const paid = Math.abs(Number(inv.paid_amount || 0));
+          const totalPaidOnInv = Math.abs(Number(inv.paid_amount || 0));
+          const laterVouchers = voucherSumByInvoice.get(inv.id) || 0;
+          const paid = Math.max(0, totalPaidOnInv - laterVouchers);
           const rem = Math.max(0, Number(inv.remaining_amount || 0));
           const method = String(inv.payment_method || 'cash').toLowerCase();
           const isCash = method === 'cash' || method === 'partial' || method === '';
@@ -1180,6 +1195,14 @@ export class PosServer {
           const isCash = method === 'cash' || method === '';
           const party = p.contact_name || 'طرف خارجي';
 
+          const refLabel = p.invoice_number
+            ? p.invoice_number
+            : `${p.type === 'receipt' ? 'REC' : 'PAY'}-${String(p.id).slice(0, 6).toUpperCase()}`;
+          const cleanNote = String(p.notes || '').replace(/\[سند خزنة\]\s*/g, '').trim();
+          const finalNote = p.invoice_number
+            ? (cleanNote ? `فاتورة ${p.invoice_number} — ${cleanNote}` : `فاتورة ${p.invoice_number}`)
+            : cleanNote;
+
           if (p.type === 'receipt') {
             if (isCash) {
               totalPaymentsInCash += amt;
@@ -1187,13 +1210,13 @@ export class PosServer {
                 id: `pay_${p.id}`,
                 time: p.created_at,
                 type: 'receipt',
-                typeLabel: 'سند قبض / تحصيل',
+                typeLabel: 'سند قبض / سداد عميل',
                 direction: 'in',
-                reference: `REC-${String(p.id).slice(0, 6).toUpperCase()}`,
+                reference: refLabel,
                 partyName: party,
                 method: method || 'cash',
                 amount: amt,
-                notes: p.notes || '',
+                notes: finalNote,
               });
             } else {
               totalElectronic += amt;
@@ -1203,11 +1226,11 @@ export class PosServer {
                 type: 'receipt_card',
                 typeLabel: 'تحصيل إلكتروني',
                 direction: 'card',
-                reference: `REC-${String(p.id).slice(0, 6).toUpperCase()}`,
+                reference: refLabel,
                 partyName: party,
                 method,
                 amount: amt,
-                notes: p.notes || '',
+                notes: finalNote,
               });
             }
           } else if (p.type === 'payment' && isCash) {
@@ -1216,13 +1239,13 @@ export class PosServer {
               id: `pay_${p.id}`,
               time: p.created_at,
               type: 'payment',
-              typeLabel: 'سند صرف لمورد',
+              typeLabel: 'دفعة مورد',
               direction: 'out',
-              reference: `PAY-${String(p.id).slice(0, 6).toUpperCase()}`,
+              reference: refLabel,
               partyName: party,
               method: method || 'cash',
               amount: amt,
-              notes: p.notes || '',
+              notes: finalNote,
             });
           }
         }
@@ -1307,7 +1330,103 @@ export class PosServer {
       return;
     }
 
-    // 29c. POST /api/treasury/expense (تسجيل مصروف نثري / خارج نقدي مباشرة حتى لو مفيش وردية مفتوحة)
+    // 29c. GET /api/treasury/open-invoices?contactId=...&type=sale|purchase (الفواتير المفتوحة/المتبقية لربطها بالسند)
+    if (pathname === '/api/treasury/open-invoices' && req.method === 'GET') {
+      try {
+        const contactId = String(url.searchParams.get('contactId') || '').trim();
+        const invType = String(url.searchParams.get('type') || 'sale').trim();
+        if (!contactId) {
+          this.sendJson(res, { success: true, invoices: [] });
+          return;
+        }
+        const rows = this.db.queryAll<any>(
+          `SELECT id, invoice_number, type, final_amount, paid_amount, remaining_amount, created_at
+           FROM invoices
+           WHERE contact_id = ? AND type = ? AND remaining_amount > 0.009
+           ORDER BY created_at DESC`,
+          [contactId, invType]
+        );
+        this.sendJson(res, { success: true, invoices: rows });
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
+      return;
+    }
+
+    // 29d. POST /api/treasury/voucher (سند قبض عميل / دفعة مورد — مربوط بحساب الطرف وبالفاتورة داخل معاملة ACID)
+    if (pathname === '/api/treasury/voucher' && req.method === 'POST') {
+      try {
+        const body = await this.readBody(req);
+        const voucherType = body.type === 'payment' ? 'payment' : 'receipt'; // receipt=customer, payment=supplier
+        const contactId = String(body.contactId || '').trim();
+        const invoiceId = body.invoiceId ? String(body.invoiceId).trim() : null;
+        const amount = Math.abs(Number(body.amount || 0));
+        const method = String(body.method || 'cash').trim().toLowerCase();
+        const userNote = String(body.notes || '').trim();
+
+        if (!contactId) {
+          this.sendJson(res, { success: false, error: voucherType === 'receipt' ? 'يرجى اختيار العميل.' : 'يرجى اختيار المورد.' }, 400);
+          return;
+        }
+        if (!amount || isNaN(amount) || amount <= 0) {
+          this.sendJson(res, { success: false, error: 'يجب إدخال مبلغ صحيح أكبر من صفر.' }, 400);
+          return;
+        }
+
+        const contact = this.db.queryOne<any>('SELECT * FROM contacts WHERE id = ?', [contactId]);
+        if (!contact) {
+          this.sendJson(res, { success: false, error: 'العميل / المورد غير موجود.' }, 404);
+          return;
+        }
+
+        const taggedNote = `[سند خزنة] ${userNote || (voucherType === 'receipt' ? 'سداد دفعة من عميل' : 'دفعة سداد لمورد')}`.trim();
+        const paymentId = crypto.randomUUID();
+        let linkedInvoiceNumber: string | null = null;
+
+        this.db.transaction(() => {
+          // 1. Insert tagged voucher payment
+          this.db.run(
+            `INSERT INTO payments (id, contact_id, invoice_id, amount, type, method, notes, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+            [paymentId, contactId, invoiceId, amount, voucherType, method || 'cash', taggedNote]
+          );
+
+          // 2. Update contact balance (customer receipt reduces debt, supplier payment reduces payable)
+          this.db.run(
+            `UPDATE contacts SET balance = ROUND(balance - ?, 2), updated_at = datetime('now') WHERE id = ?`,
+            [amount, contactId]
+          );
+
+          // 3. If linked to an invoice, update paid_amount & remaining_amount atomically
+          if (invoiceId) {
+            const inv = this.db.queryOne<any>('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
+            if (inv) {
+              linkedInvoiceNumber = inv.invoice_number;
+              const newPaid = Math.round((Number(inv.paid_amount || 0) + amount) * 100) / 100;
+              const newRem = Math.max(0, Math.round((Number(inv.final_amount || 0) - newPaid) * 100) / 100);
+              this.db.run(
+                `UPDATE invoices SET paid_amount = ?, remaining_amount = ?, updated_at = datetime('now') WHERE id = ?`,
+                [newPaid, newRem, invoiceId]
+              );
+            }
+          }
+        });
+
+        this.sendJson(res, {
+          success: true,
+          id: paymentId,
+          type: voucherType,
+          amount,
+          contactName: contact.name,
+          invoiceNumber: linkedInvoiceNumber,
+        });
+      } catch (err: any) {
+        this.sendJson(res, { success: false, error: err.message }, 500);
+      }
+      return;
+    }
+
+    // 29e. POST /api/treasury/expense (تسجيل مصروف نثري / خارج نقدي مباشرة حتى لو مفيش وردية مفتوحة)
     if (pathname === '/api/treasury/expense' && req.method === 'POST') {
       try {
         const body = await this.readBody(req);
