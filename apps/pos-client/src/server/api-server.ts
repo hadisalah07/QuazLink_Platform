@@ -45,6 +45,7 @@ export class PosServer {
   private updaterService: PosUpdaterService;
   private googleDriveService: GoogleDriveService;
   private automationService: AutomationService;
+  private pendingOauthStates = new Map<string, number>();
   private uiDir: string;
   private telemetryTimer: NodeJS.Timeout | null = null;
 
@@ -707,6 +708,95 @@ export class PosServer {
     if (pathname === '/api/automation/disconnect' && req.method === 'POST') {
       this.automationService.disconnectAccount();
       this.sendJson(res, { success: true });
+      return;
+    }
+
+    // 19b-oauth-start. POST /api/automation/browser-auth/start (فتح المتصفح لتسجيل الدخول والربط التلقائي)
+    if (pathname === '/api/automation/browser-auth/start' && req.method === 'POST') {
+      const state = crypto.randomBytes(24).toString('hex');
+      const now = Date.now();
+      // Cleanup expired states
+      for (const [k, exp] of this.pendingOauthStates.entries()) {
+        if (exp < now) this.pendingOauthStates.delete(k);
+      }
+      this.pendingOauthStates.set(state, now + 5 * 60 * 1000);
+
+      const webBase = (
+        this.settingsService.getSetting('platform_url') ||
+        process.env.QUAZLINK_PLATFORM_URL ||
+        'https://app.quazlink.site'
+      ).replace(/\/+$/, '');
+      const callbackUrl = `http://127.0.0.1:${this.port}/api/automation/oauth-callback`;
+      const authUrl = `${webBase}/pos-connect?callback=${encodeURIComponent(callbackUrl)}&state=${encodeURIComponent(state)}`;
+
+      // Open default OS browser safely
+      try {
+        const { execFile } = await import('node:child_process');
+        if (process.platform === 'win32') {
+          execFile('cmd.exe', ['/c', 'start', '', authUrl], { windowsHide: true }, () => {});
+        } else if (process.platform === 'darwin') {
+          execFile('open', [authUrl], () => {});
+        } else {
+          execFile('xdg-open', [authUrl], () => {});
+        }
+      } catch {}
+
+      this.sendJson(res, { success: true, authUrl, state });
+      return;
+    }
+
+    // 19b-oauth-callback. GET /api/automation/oauth-callback (استقبال التوثيق من المتصفح وربط الحساب تلقائياً)
+    if (pathname === '/api/automation/oauth-callback' && req.method === 'GET') {
+      const state = String(url.searchParams.get('state') || '').trim();
+      const apiKey = String(url.searchParams.get('apiKey') || '').trim();
+      const email = String(url.searchParams.get('email') || '').trim();
+
+      const exp = this.pendingOauthStates.get(state);
+      this.pendingOauthStates.delete(state);
+
+      const renderResultPage = (ok: boolean, title: string, desc: string) => {
+        const color = ok ? '#34d399' : '#f87171';
+        const icon = ok ? '✅' : '⚠️';
+        const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${title}</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060b14;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;padding:20px}
+.card{max-width:440px;width:100%;background:rgba(15,23,42,.95);border:1px solid ${ok ? 'rgba(16,185,129,.45)' : 'rgba(239,68,68,.45)'};border-radius:18px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.icon{font-size:44px;margin-bottom:10px}h1{margin:0 0 10px;font-size:1.3rem;color:${color}}p{margin:0;color:#cbd5e1;line-height:1.6;font-size:.92rem}
+.hint{margin-top:16px;font-size:.78rem;color:#94a3b8}</style></head>
+<body><div class="card"><div class="icon">${icon}</div><h1>${title}</h1><p>${desc}</p><div class="hint">يمكنك إغلاق هذه الصفحة الآن والعودة إلى برنامج QuazLink POS.</div></div></body></html>`;
+        res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+      };
+
+      if (!state || !exp || exp < Date.now() || !apiKey) {
+        renderResultPage(
+          false,
+          'انتهت صلاحية جلسة الربط',
+          'الرابط غير صالح أو انتهت مدته (5 دقائق). يرجى الضغط على زر الربط من داخل برنامج QuazLink POS مرة أخرى.'
+        );
+        return;
+      }
+
+      // Save temporarily, then strictly verify against QuazLink Cloud API (Zero blind local trust!)
+      this.settingsService.setSetting('automation_api_key', apiKey);
+      this.settingsService.setSetting('automation_connected_email', email || 'QuazLink Account');
+      this.settingsService.setSetting('automation_enabled', 'true');
+
+      const verify = await this.automationService.checkStatus();
+      if (!verify.subscriptionActive) {
+        this.automationService.disconnectAccount();
+        renderResultPage(
+          false,
+          'الاشتراك غير مفعّل',
+          verify.error || 'هذا الحساب لا يملك اشتراك أتمتة نشط. يرجى الاشتراك أو التجديد من منصة QuazLink.'
+        );
+        return;
+      }
+
+      renderResultPage(
+        true,
+        'تم الربط بنجاح!',
+        `تم ربط برنامج QuazLink POS بحسابك <strong>${email || ''}</strong> وتفعيل الأتمتة السحابية تلقائياً.`
+      );
       return;
     }
 

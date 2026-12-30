@@ -993,22 +993,15 @@
           <button type="button" class="auto-btn auto-btn-danger" onclick="disconnectQuazLinkAccount()">🔌 فصل الحساب</button>
         </div>
 
-        <!-- 1-Click Plug & Play Login Panel (shown when NOT linked) -->
+        <!-- 1-Click Browser OAuth Sign-In Panel (shown when NOT linked) -->
         <div id="autoConnectPanel" class="auto-connect-panel">
-          <div class="auto-connect-panel-title">🔗 ربط حساب QuazLink بضغطة واحدة (تلقائي بدون نسخ مفاتيح)</div>
-          <div class="auto-fields-grid">
-            <div class="auto-field">
-              <label>البريد الإلكتروني لحسابك في QuazLink</label>
-              <input type="email" id="autoLoginEmail" class="auto-input" placeholder="name@example.com" autocomplete="username">
-            </div>
-            <div class="auto-field">
-              <label>كلمة المرور</label>
-              <input type="password" id="autoLoginPassword" class="auto-input" placeholder="••••••••" autocomplete="current-password">
-            </div>
-          </div>
+          <div class="auto-connect-panel-title">🌐 ربط حساب QuazLink تلقائياً عبر المتصفح</div>
+          <p style="margin:0; font-size:0.78rem; color:#94a3b8; line-height:1.5;">
+            اضغط الزر بالأسفل ليفتح المتصفح وتقوم بتسجيل الدخول لحسابك المشترك — بعدها سيرتبط البرنامج ويفعّل الأتمتة تلقائياً بدون إدخال كلمة مرور أو نسخ مفاتيح.
+          </p>
           <div class="auto-actions-row">
-            <button type="button" id="btnAutoConnect" class="auto-btn auto-btn-primary" onclick="connectQuazLinkAccount()">⚡ ربط وتفعيل الأتمتة الآن</button>
-            <span style="font-size:0.74rem; color:#94a3b8;">يتحقق السيرفر من الاشتراك النشط ويجلب مفتاح الربط تلقائياً.</span>
+            <button type="button" id="btnAutoConnect" class="auto-btn auto-btn-primary" onclick="startBrowserSignInConnect()" style="padding:10px 20px; font-size:0.86rem;">🌐 تسجيل الدخول والربط عبر المتصفح</button>
+            <span id="autoBrowserWaitHint" style="display:none; font-size:0.76rem; color:#7dd3fc;">⏳ في انتظار إتمام تسجيل الدخول في المتصفح...</span>
           </div>
         </div>
 

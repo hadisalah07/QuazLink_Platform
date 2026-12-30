@@ -9678,6 +9678,64 @@ async function loadAutomationRunnerStatus() {
   } catch {}
 }
 
+let autoBrowserPollTimer = null;
+
+async function startBrowserSignInConnect() {
+  const btn = document.getElementById('btnAutoConnect');
+  const hint = document.getElementById('autoBrowserWaitHint');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '🌐 تم فتح المتصفح...';
+  }
+  if (hint) hint.style.display = 'inline';
+
+  try {
+    const res = await fetch('/api/automation/browser-auth/start', { method: 'POST' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'تعذر بدء الربط عبر المتصفح');
+    showToast('تم فتح المتصفح — سجّل دخولك واضغط موافقة ليتم الربط تلقائياً ✅', 'info');
+
+    // Poll local status every 2s for up to 3 minutes so UI auto-switches to Connected
+    if (autoBrowserPollTimer) clearInterval(autoBrowserPollTimer);
+    let tries = 0;
+    autoBrowserPollTimer = setInterval(async () => {
+      tries++;
+      if (tries > 90) {
+        clearInterval(autoBrowserPollTimer);
+        autoBrowserPollTimer = null;
+        if (hint) hint.style.display = 'none';
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '🌐 تسجيل الدخول والربط عبر المتصفح';
+        }
+        return;
+      }
+      try {
+        const sr = await fetch('/api/automation/status');
+        const sd = await sr.json();
+        if (sd?.config?.hasApiKey) {
+          clearInterval(autoBrowserPollTimer);
+          autoBrowserPollTimer = null;
+          if (hint) hint.style.display = 'none';
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '🌐 تسجيل الدخول والربط عبر المتصفح';
+          }
+          showToast(`تم ربط حساب ${sd.config.connectedEmail || ''} تلقائياً! 🎉`, 'success');
+          loadAutomationRunnerStatus();
+        }
+      } catch {}
+    }, 2000);
+  } catch (err) {
+    if (hint) hint.style.display = 'none';
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🌐 تسجيل الدخول والربط عبر المتصفح';
+    }
+    showToast(err.message || 'تعذر فتح المتصفح', 'error');
+  }
+}
+
 async function connectQuazLinkAccount() {
   const email = (document.getElementById('autoLoginEmail')?.value || '').trim();
   const password = document.getElementById('autoLoginPassword')?.value || '';
