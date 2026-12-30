@@ -9170,13 +9170,15 @@ function formatTreasuryTime(val) {
   const raw = String(val).replace(' ', 'T');
   const dt = new Date(raw);
   if (isNaN(dt.getTime())) return String(val);
-  return dt.toLocaleString('ar-EG', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const yyyy = dt.getFullYear();
+  let hh = dt.getHours();
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+  const hhStr = String(hh).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} • ${hhStr}:${min} ${ampm}`;
 }
 
 function formatMoneyAr(n) {
