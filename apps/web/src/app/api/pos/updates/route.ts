@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.24";
+export const POS_LATEST_VERSION = "1.4.25";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-30";
-export const POS_RELEASE_NOTES = `• تحويل شريط التنقل العلوي إلى QuazLink Floating Glass Icon Dock احترافي بأيقونات SVG دائرية نظيفة لتوفير المساحة وإعطاء مظهر عصري أنيق.
-• أنيميشن تكبير ناعم (Spring Hover) وتوهج سماوي/زمردي للتاب النشط + Tooltip زجاجي عائم يظهر اسم القسم + Badge كهرماني للنواقص + نقطة خضراء نابضة عند توفر تحديث جديد.
-• يشمل كافة تحديثات v1.4.23 (إصلاح فتح المتصفح التلقائي، البحث الذكي بالاسم والموبايل، سند دفع عميل، تسميع كل طرق الدفع بالخزنة، والأرقام الإنجليزية الواضحة).`;
+export const POS_RELEASE_NOTES = `• تحسين شريط الأيقونات الزجاجي (Icon Dock): تباعد متناسق، حركة Hover ناعمة للأسفل (Drag-Down) مع ظهور اسم القسم تحت الأيقونة مباشرة بوضوح.
+• محرر مخصص كامل للـ Icon Dock (زر ✎): إعادة ترتيب الأيقونات، إخفاء/إظهار، تعديل الأسماء، اختيار من 17 أيقونة SVG، وإضافة أزرار اختصار مخصصة لأي صفحة أو إعدادات.
+• إصلاح فتح روابط ربط حساب QuazLink (/pos-connect) والروابط الخارجية تلقائياً في المتصفح الافتراضي (Chrome / Edge) بدلاً من نافذة Electron منفصلة لتسهيل تسجيل الدخول والربط بضغطة واحدة.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,13 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73271727 : 74707099;
-  const portableFileSize = isLegacyWin ? 72938326 : 74376413;
+  const setupFileSize = isLegacyWin ? 73271727 : 74708847;
+  const portableFileSize = isLegacyWin ? 72938326 : 74378192;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.23 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.24") >= 0;
+  // Always upgrade <= 1.4.24 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.25") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");

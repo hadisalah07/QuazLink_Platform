@@ -9,11 +9,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.24';
+export const POS_LATEST_VERSION = '1.4.25';
 export const POS_RELEASE_DATE = '2026-12-30';
-export const POS_RELEASE_NOTES = `• تحويل شريط التنقل العلوي إلى QuazLink Floating Glass Icon Dock احترافي بأيقونات SVG دائرية نظيفة لتوفير المساحة وإعطاء مظهر عصري أنيق.
-• أنيميشن تكبير ناعم (Spring Hover) وتوهج سماوي/زمردي للتاب النشط + Tooltip زجاجي عائم يظهر اسم القسم + Badge كهرماني للنواقص + نقطة خضراء نابضة عند توفر تحديث جديد.
-• يشمل كافة تحديثات v1.4.23 (إصلاح فتح المتصفح التلقائي، البحث الذكي بالاسم والموبايل، سند دفع عميل، تسميع كل طرق الدفع بالخزنة، والأرقام الإنجليزية الواضحة).`;
+export const POS_RELEASE_NOTES = `• تحسين شريط الأيقونات الزجاجي (Icon Dock): تباعد متناسق، حركة Hover ناعمة للأسفل (Drag-Down) مع ظهور اسم القسم تحت الأيقونة مباشرة بوضوح.
+• محرر مخصص كامل للـ Icon Dock (زر ✎): إعادة ترتيب الأيقونات، إخفاء/إظهار، تعديل الأسماء، اختيار من 17 أيقونة SVG، وإضافة أزرار اختصار مخصصة لأي صفحة أو إعدادات.
+• إصلاح فتح روابط ربط حساب QuazLink (/pos-connect) والروابط الخارجية تلقائياً في المتصفح الافتراضي (Chrome / Edge) بدلاً من نافذة Electron منفصلة لتسهيل تسجيل الدخول والربط بضغطة واحدة.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -255,8 +255,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — شريط الأيقونات الزجاجي)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (Floating Glass Icon Dock ✨)`;
 
-    // Always upgrade <= 1.4.23 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.24') >= 0;
+    // Always upgrade <= 1.4.24 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.25') >= 0;
 
     res.json({
       success: true,
@@ -274,8 +274,8 @@ router.get('/updates', async (req: Request, res: Response) => {
             patchSize: 1252105,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74284922,
-      portableSize: isLegacyWin ? 73676907 : 73954140,
+      assetSize: isLegacyWin ? 74014934 : 74708847,
+      portableSize: isLegacyWin ? 73676907 : 74378192,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,
