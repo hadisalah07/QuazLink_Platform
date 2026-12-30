@@ -6061,6 +6061,11 @@ function switchSettingsSubtab(tabName) {
     }
   });
 
+  // Sync Settings-only hover-expandable side icon rail
+  document.querySelectorAll('#settingsHoverRail .shr-item').forEach((el) => {
+    el.classList.toggle('active', el.getAttribute('data-tab') === tabName);
+  });
+
   if (tabName === 'credits') {
     loadCreditWallet();
   } else if (tabName === 'sync') {
