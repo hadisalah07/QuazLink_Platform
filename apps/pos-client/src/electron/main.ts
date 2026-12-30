@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeImage, NativeImage, ipcMain } from 'electron';
+import { app, BrowserWindow, Menu, nativeImage, NativeImage, ipcMain, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -228,6 +228,19 @@ function createMainWindow(): void {
   mainWindow.loadFile(htmlPath).catch((err) => {
     logToFile(`❌ [Window] loadFile error: ${err.message}, falling back to local server`);
     mainWindow?.loadURL(`http://localhost:${serverPort}`).catch(() => {});
+  });
+
+  // Always open external https:// links (e.g. OAuth /pos-connect, wa.me) in the user's REAL default browser (Chrome/Edge)
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      const isLocal = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !isLocal) {
+        shell.openExternal(url).catch(() => {});
+        return { action: 'deny' };
+      }
+    } catch {}
+    return { action: 'allow' };
   });
 
   // Smooth Reveal once DOM is painted and ready
