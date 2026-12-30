@@ -9,11 +9,10 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.27';
+export const POS_LATEST_VERSION = '1.4.28';
 export const POS_RELEASE_DATE = '2026-12-31';
-export const POS_RELEASE_NOTES = `• أيقونة تعديل وحذف (✎) على كل سند وحركة في الخزنة مع تحديث رصيد العميل/المورد والفاتورة داخل معاملة ACID.
-• حماية صارمة لحذف الفواتير من الخزنة: يظهر تحذير أحمر يمنع المسح المباشر ويشترط كتابة DELETE بالضبط للتأكيد.
-• إخفاء شارة النواقص تلقائياً لما يكون العدد 0 مع خط واضح للأرقام.`;
+export const POS_RELEASE_NOTES = `• شريط أيقونات جانبي ذكي داخل صفحة الإعدادات فقط (Hover-Expandable Icon Rail): يظهر أيقونات فقط ويفتح تلقائياً بالقائمة الكاملة عند تمرير الماوس.
+• زر تعديل (✎) داخل شريط اختصارات الكاشير لتخصيص الترتيب والأيقونات والأسماء وربط مفاتيح الكيبورد المخصصة (F1–F12 / Ctrl / Alt) لكل أيقونة مباشرة.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -255,8 +254,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — شريط الأيقونات الزجاجي)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (Floating Glass Icon Dock ✨)`;
 
-    // Always upgrade <= 1.4.26 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.27') >= 0;
+    // Always upgrade <= 1.4.27 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.28') >= 0;
 
     res.json({
       success: true,
@@ -274,8 +273,8 @@ router.get('/updates', async (req: Request, res: Response) => {
             patchSize: 1252105,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74719866,
-      portableSize: isLegacyWin ? 73676907 : 74388729,
+      assetSize: isLegacyWin ? 74014934 : 74721400,
+      portableSize: isLegacyWin ? 73676907 : 74390444,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,
