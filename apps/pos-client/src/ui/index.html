@@ -921,50 +921,83 @@
         </div>
       </div>
 
-      <!-- Cloud-Triggered Automation Runner Integration Card -->
-      <div class="settings-card" style="border: 1.5px solid rgba(16, 185, 129, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(6, 78, 59, 0.22)); border-radius: 10px; padding: 14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <!-- Cloud-Triggered Automation Runner Integration Card (Plug & Play 1-Click Connect) -->
+      <div class="auto-runner-card">
+        <div class="auto-runner-head">
           <div>
-            <h3 style="margin:0; font-size:1rem; color:#ecfdf5;">⚡ ربط الأتمتة السحابية (QuazLink Automation Runner)</h3>
-            <p style="margin:4px 0 0 0; font-size:0.8rem; color:#94a3b8;">إرسال الفواتير وتقارير الخزنة أوتوماتيك عبر واتساب من خلال حسابك المشترك في منصة QuazLink — محمي بالكامل بالسيرفر ولا يفتح أي بورت محلي.</p>
+            <h3 class="auto-runner-title">⚡ ربط الأتمتة السحابية (QuazLink Automation Runner)</h3>
+            <p class="auto-runner-sub">إرسال الفواتير وتقارير الخزنة أوتوماتيك عبر واتساب من خلال حسابك المشترك في منصة QuazLink — محمي بالكامل بالسيرفر بدون فتح أي بورت محلي.</p>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <span id="autoBadgeSub" style="font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(148,163,184,0.18); color:#cbd5e1;">الاشتراك: غير مفحوص</span>
-            <span id="autoBadgeRunner" style="font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(148,163,184,0.18); color:#cbd5e1;">الـ Runner: غير متصل</span>
-            <span id="autoBadgeWa" style="font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(148,163,184,0.18); color:#cbd5e1;">واتساب: غير متصل</span>
+          <div class="auto-badges-row">
+            <span id="autoBadgeSub" class="auto-badge">الاشتراك: غير مفحوص</span>
+            <span id="autoBadgeRunner" class="auto-badge">الـ Runner: غير متصل</span>
+            <span id="autoBadgeWa" class="auto-badge">واتساب: غير متصل</span>
           </div>
         </div>
 
-        <div id="autoStatusMsg" style="display:none; font-size:0.8rem; padding:8px 12px; border-radius:8px; margin-bottom:10px;"></div>
+        <div id="autoStatusMsg" class="auto-status-msg"></div>
 
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap:10px; margin-bottom:10px;">
-          <div>
-            <label style="display:block; font-size:0.8rem; color:#cbd5e1; margin-bottom:4px;">مفتاح الربط (API Key من صفحة Integrations)</label>
-            <input type="password" id="autoApiKeyInput" class="form-control" placeholder="أدخل API Key الخاص بحسابك..." style="width:100%;">
+        <!-- Connected Account Bar (shown when linked) -->
+        <div id="autoConnectedBar" class="auto-connected-bar" style="display:none;">
+          <span>✅ متصل بحساب QuazLink: <strong id="autoConnectedEmail">-</strong></span>
+          <button type="button" class="auto-btn auto-btn-danger" onclick="disconnectQuazLinkAccount()">🔌 فصل الحساب</button>
+        </div>
+
+        <!-- 1-Click Plug & Play Login Panel (shown when NOT linked) -->
+        <div id="autoConnectPanel" class="auto-connect-panel">
+          <div class="auto-connect-panel-title">🔗 ربط حساب QuazLink بضغطة واحدة (تلقائي بدون نسخ مفاتيح)</div>
+          <div class="auto-fields-grid">
+            <div class="auto-field">
+              <label>البريد الإلكتروني لحسابك في QuazLink</label>
+              <input type="email" id="autoLoginEmail" class="auto-input" placeholder="name@example.com" autocomplete="username">
+            </div>
+            <div class="auto-field">
+              <label>كلمة المرور</label>
+              <input type="password" id="autoLoginPassword" class="auto-input" placeholder="••••••••" autocomplete="current-password">
+            </div>
           </div>
-          <div>
-            <label style="display:block; font-size:0.8rem; color:#cbd5e1; margin-bottom:4px;">رقم واتساب صاحب المحل (للتقارير والتنبيهات)</label>
-            <input type="text" id="autoOwnerPhoneInput" class="form-control" placeholder="مثال: 01012345678" style="width:100%;">
+          <div class="auto-actions-row">
+            <button type="button" id="btnAutoConnect" class="auto-btn auto-btn-primary" onclick="connectQuazLinkAccount()">⚡ ربط وتفعيل الأتمتة الآن</button>
+            <span style="font-size:0.74rem; color:#94a3b8;">يتحقق السيرفر من الاشتراك النشط ويجلب مفتاح الربط تلقائياً.</span>
           </div>
         </div>
 
-        <div style="display:flex; flex-wrap:wrap; gap:16px; margin-bottom:12px; font-size:0.85rem; color:#e2e8f0;">
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+        <!-- Owner Phone & Automation Toggles -->
+        <div class="auto-fields-grid">
+          <div class="auto-field">
+            <label>رقم واتساب صاحب المحل (لتقارير الخزنة والتنبيهات)</label>
+            <input type="text" id="autoOwnerPhoneInput" class="auto-input" placeholder="مثال: 01012345678" style="direction:ltr; text-align:right;">
+          </div>
+        </div>
+
+        <div class="auto-toggles-row">
+          <label class="auto-toggle-chip">
             <input type="checkbox" id="autoEnabledChk"> تفعيل الربط السحابي
           </label>
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <label class="auto-toggle-chip">
             <input type="checkbox" id="autoInvoiceWaChk"> إرسال الفاتورة واتساب أوتوماتيك بعد البيع
           </label>
-          <span id="autoOutboxPill" style="margin-right:auto; font-size:0.78rem; color:#94a3b8;">الطابور المحلي: 0 معلّق • 0 مرسل</span>
+          <span id="autoOutboxPill" class="auto-outbox-pill">الطابور المحلي: 0 معلّق • 0 مرسل</span>
         </div>
 
-        <div style="display:flex; flex-wrap:wrap; gap:8px;">
-          <button type="button" class="btn-checkout primary" style="width:auto; padding:7px 16px;" onclick="saveAutomationRunnerSettings()">💾 حفظ الإعدادات</button>
-          <button type="button" class="btn-secondary" onclick="loadAutomationRunnerStatus()">🔄 فحص الاتصال والاشتراك</button>
-          <button type="button" class="btn-secondary" onclick="sendAutomationTestMessage()">🧪 إرسال رسالة تجريبية</button>
-          <button type="button" class="btn-secondary" onclick="sendTreasuryWhatsAppReport()">🏦 إرسال تقرير الخزنة الآن</button>
-          <button type="button" class="btn-secondary" onclick="flushAutomationOutbox()">🔁 إعادة إرسال المعلّق</button>
+        <div class="auto-actions-row">
+          <button type="button" class="auto-btn auto-btn-primary" onclick="saveAutomationRunnerSettings()">💾 حفظ الإعدادات</button>
+          <button type="button" class="auto-btn" onclick="loadAutomationRunnerStatus()">🔄 فحص الاتصال والاشتراك</button>
+          <button type="button" class="auto-btn" onclick="sendAutomationTestMessage()">🧪 رسالة تجريبية</button>
+          <button type="button" class="auto-btn" onclick="sendTreasuryWhatsAppReport()">🏦 تقرير الخزنة الآن</button>
+          <button type="button" class="auto-btn" onclick="flushAutomationOutbox()">🔁 إعادة إرسال المعلّق</button>
         </div>
+
+        <!-- Optional Advanced Manual API Key Collapse -->
+        <details class="auto-adv-details">
+          <summary>⚙️ خيار متقدم: الربط يدوياً باستخدام API Key</summary>
+          <div class="auto-fields-grid" style="margin-top:8px;">
+            <div class="auto-field">
+              <label>مفتاح الربط (API Key من صفحة Integrations)</label>
+              <input type="password" id="autoApiKeyInput" class="auto-input" placeholder="أدخل API Key يدوياً إذا أردت...">
+            </div>
+          </div>
+        </details>
       </div>
 
       <!-- Cloud Sync Audit Log Table -->

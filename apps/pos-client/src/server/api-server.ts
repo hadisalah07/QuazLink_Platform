@@ -684,6 +684,7 @@ export class PosServer {
           enabled: cfg.enabled,
           apiUrl: cfg.apiUrl,
           hasApiKey: Boolean(cfg.apiKey),
+          connectedEmail: cfg.connectedEmail,
           autoInvoiceWhatsapp: cfg.autoInvoiceWhatsapp,
           lowStockAlert: cfg.lowStockAlert,
           ownerPhone: cfg.ownerPhone,
@@ -691,6 +692,21 @@ export class PosServer {
         status,
         recent,
       });
+      return;
+    }
+
+    // 19b-connect. POST /api/automation/connect (ربط الحساب بضغطة واحدة عبر السيرفر)
+    if (pathname === '/api/automation/connect' && req.method === 'POST') {
+      const body = await this.readBody(req);
+      const result = await this.automationService.connectWithCredentials(body.email, body.password);
+      this.sendJson(res, result, result.success ? 200 : result.code === 'SUBSCRIPTION_REQUIRED' ? 403 : 400);
+      return;
+    }
+
+    // 19b-disconnect. POST /api/automation/disconnect (فصل حساب QuazLink)
+    if (pathname === '/api/automation/disconnect' && req.method === 'POST') {
+      this.automationService.disconnectAccount();
+      this.sendJson(res, { success: true });
       return;
     }
 

@@ -16,6 +16,7 @@ export interface AutomationConfig {
   enabled: boolean;
   apiUrl: string;
   apiKey: string;
+  connectedEmail: string;
   autoInvoiceWhatsapp: boolean;
   lowStockAlert: boolean;
   ownerPhone: string;
@@ -86,6 +87,7 @@ export class AutomationService {
     ).replace(/\/+$/, '');
 
     const apiKey = String(this.settingsService.getSetting('automation_api_key') || '').trim();
+    const connectedEmail = String(this.settingsService.getSetting('automation_connected_email') || '').trim();
     const enabled = String(this.settingsService.getSetting('automation_enabled') || 'false') === 'true';
     const autoInvoiceWhatsapp =
       String(this.settingsService.getSetting('automation_auto_invoice_wa') || 'false') === 'true';
@@ -97,6 +99,7 @@ export class AutomationService {
       enabled,
       apiUrl,
       apiKey,
+      connectedEmail,
       autoInvoiceWhatsapp,
       lowStockAlert,
       ownerPhone,
@@ -224,6 +227,162 @@ export class AutomationService {
       }
       req.end();
     });
+  }
+
+  private httpJsonFull(
+    method: 'GET' | 'POST',
+    fullUrl: string,
+    extraHeaders: Record<string, string>,
+    body?: any,
+    timeoutMs = 15_000
+  ): Promise<{ status: number; data: any; headers: http.IncomingHttpHeaders }> {
+    return new Promise((resolve, reject) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(fullUrl);
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      const payload = body !== undefined ? JSON.stringify(body) : '';
+      const isHttps = parsed.protocol === 'https:';
+      const client = isHttps ? https : http;
+      const req = client.request(
+        {
+          hostname: parsed.hostname,
+          port: parsed.port || (isHttps ? 443 : 80),
+          path: parsed.pathname + parsed.search,
+          method,
+          timeout: timeoutMs,
+          headers: {
+            Accept: 'application/json',
+            ...extraHeaders,
+            ...(body !== undefined
+              ? {
+                  'Content-Type': 'application/json',
+                  'Content-Length': Buffer.byteLength(payload),
+                }
+              : {}),
+          },
+        },
+        (res) => {
+          let raw = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            raw += chunk;
+          });
+          res.on('end', () => {
+            let data: any = null;
+            try {
+              data = raw ? JSON.parse(raw) : {};
+            } catch {
+              data = { raw };
+            }
+            resolve({ status: res.statusCode || 0, data, headers: res.headers });
+          });
+        }
+      );
+      req.on('timeout', () => req.destroy(new Error('Request timed out')));
+      req.on('error', reject);
+      if (body !== undefined) req.write(payload);
+      req.end();
+    });
+  }
+
+  /**
+   * 1-Click Plug & Play account pairing:
+   * Authenticates directly against QuazLink Cloud API, verifies active subscription,
+   * retrieves the permanent integration API Key, and saves it locally.
+   */
+  public async connectWithCredentials(
+    email: string,
+    password: string
+  ): Promise<{ success: boolean; email?: string; apiKeySaved?: boolean; code?: string; error?: string }> {
+    const cleanEmail = String(email || '').trim();
+    const cleanPass = String(password || '');
+    if (!cleanEmail || !cleanPass) {
+      return { success: false, error: 'أدخل البريد الإلكتروني وكلمة المرور.' };
+    }
+
+    const cfg = this.getConfig();
+    try {
+      // 1. Login to QuazLink Cloud API
+      const loginResp = await this.httpJsonFull(
+        'POST',
+        `${cfg.apiUrl}/api/auth/login`,
+        {},
+        { email: cleanEmail, password: cleanPass }
+      );
+
+      if (loginResp.status === 401 || loginResp.status === 400) {
+        return {
+          success: false,
+          code: 'INVALID_CREDENTIALS',
+          error: loginResp.data?.error || 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+        };
+      }
+      if (loginResp.status === 403) {
+        return {
+          success: false,
+          code: loginResp.data?.code || 'VERIFICATION_REQUIRED',
+          error: loginResp.data?.error || 'يرجى تأكيد البريد الإلكتروني أولاً من منصة QuazLink.',
+        };
+      }
+      if (loginResp.status < 200 || loginResp.status >= 300) {
+        return {
+          success: false,
+          error: loginResp.data?.error || `تعذر تسجيل الدخول (HTTP ${loginResp.status}).`,
+        };
+      }
+
+      const authHeaders: Record<string, string> = {};
+      if (loginResp.data?.token) {
+        authHeaders['Authorization'] = `Bearer ${loginResp.data.token}`;
+      }
+      const setCookie = loginResp.headers['set-cookie'];
+      if (Array.isArray(setCookie) && setCookie.length > 0) {
+        authHeaders['Cookie'] = setCookie.map((c) => c.split(';')[0]).join('; ');
+      }
+
+      // 2. Fetch permanent API Key (STRICTLY guarded by requireAuth + requireSubscription!)
+      const intResp = await this.httpJsonFull(
+        'GET',
+        `${cfg.apiUrl}/api/integrations/config`,
+        authHeaders
+      );
+
+      if (intResp.status === 403) {
+        return {
+          success: false,
+          code: 'SUBSCRIPTION_REQUIRED',
+          error: 'هذا الحساب لا يملك اشتراك أتمتة فعّال حالياً. يرجى الاشتراك أو التجديد من منصة QuazLink.',
+        };
+      }
+      if (intResp.status < 200 || intResp.status >= 300 || !intResp.data?.apiKey) {
+        return {
+          success: false,
+          error: intResp.data?.error || 'تعذر الحصول على مفتاح الربط من السيرفر.',
+        };
+      }
+
+      const userEmail = loginResp.data?.user?.email || cleanEmail;
+      this.settingsService.setSetting('automation_api_key', String(intResp.data.apiKey));
+      this.settingsService.setSetting('automation_connected_email', String(userEmail));
+      this.settingsService.setSetting('automation_enabled', 'true');
+
+      return { success: true, email: userEmail, apiKeySaved: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: `تعذر الاتصال بمنصة QuazLink: ${err?.message || String(err)}`,
+      };
+    }
+  }
+
+  public disconnectAccount(): void {
+    this.settingsService.setSetting('automation_api_key', '');
+    this.settingsService.setSetting('automation_connected_email', '');
+    this.settingsService.setSetting('automation_enabled', 'false');
   }
 
   public async checkStatus(): Promise<AutomationStatusResponse> {

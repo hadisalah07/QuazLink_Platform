@@ -9460,6 +9460,19 @@ async function loadAutomationRunnerStatus() {
       keyInput.placeholder = '•••••••••••••••• (محفوظ مسبقاً — اتركه فارغاً للإبقاء عليه)';
     }
 
+    // Toggle 1-Click Connect Panel vs Connected Bar
+    const connectPanel = document.getElementById('autoConnectPanel');
+    const connectedBar = document.getElementById('autoConnectedBar');
+    const connectedEmailEl = document.getElementById('autoConnectedEmail');
+    if (cfg.hasApiKey) {
+      if (connectPanel) connectPanel.style.display = 'none';
+      if (connectedBar) connectedBar.style.display = 'flex';
+      if (connectedEmailEl) connectedEmailEl.textContent = cfg.connectedEmail || 'حساب QuazLink مربوط';
+    } else {
+      if (connectPanel) connectPanel.style.display = 'flex';
+      if (connectedBar) connectedBar.style.display = 'none';
+    }
+
     setAutoBadge(
       'autoBadgeSub',
       st.subscriptionActive ? `الاشتراك: فعّال (${st.plan || 'Pro'})` : 'الاشتراك: غير فعّال',
@@ -9495,6 +9508,58 @@ async function loadAutomationRunnerStatus() {
       }
     }
   } catch {}
+}
+
+async function connectQuazLinkAccount() {
+  const email = (document.getElementById('autoLoginEmail')?.value || '').trim();
+  const password = document.getElementById('autoLoginPassword')?.value || '';
+  const btn = document.getElementById('btnAutoConnect');
+
+  if (!email || !password) {
+    showToast('أدخل البريد الإلكتروني وكلمة المرور لحساب QuazLink', 'error');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ جاري التحقق والربط...';
+  }
+
+  try {
+    const res = await fetch('/api/automation/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'تعذر ربط الحساب');
+    }
+    const pwEl = document.getElementById('autoLoginPassword');
+    if (pwEl) pwEl.value = '';
+    showToast(`تم ربط حساب ${data.email || email} وتفعيل الأتمتة بنجاح! ✅`, 'success');
+    loadAutomationRunnerStatus();
+  } catch (err) {
+    showToast(err.message || 'فشل ربط الحساب', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '⚡ ربط وتفعيل الأتمتة الآن';
+    }
+  }
+}
+
+async function disconnectQuazLinkAccount() {
+  try {
+    const res = await fetch('/api/automation/disconnect', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      showToast('تم فصل حساب QuazLink', 'info');
+      loadAutomationRunnerStatus();
+    }
+  } catch (err) {
+    showToast(err.message || 'تعذر فصل الحساب', 'error');
+  }
 }
 
 async function saveAutomationRunnerSettings() {
