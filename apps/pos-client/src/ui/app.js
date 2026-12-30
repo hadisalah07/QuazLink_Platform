@@ -61,6 +61,10 @@ document.addEventListener('DOMContentLoaded', () => {
   renderInvoiceMetaHeader();
   focusSearch();
   setTimeout(autoCheckForUpdatesOnStartup, 1500);
+  // Also refresh connected QuazLink account email in Smart Sidebar header on startup
+  setTimeout(() => {
+    if (typeof loadAutomationRunnerStatus === 'function') loadAutomationRunnerStatus();
+  }, 1800);
   // Periodic background check every 15 minutes for live update notifications
   setInterval(autoCheckForUpdatesOnStartup, 15 * 60 * 1000);
 });
@@ -9822,17 +9826,36 @@ async function loadAutomationRunnerStatus() {
       keyInput.placeholder = '•••••••••••••••• (محفوظ مسبقاً — اتركه فارغاً للإبقاء عليه)';
     }
 
-    // Toggle 1-Click Connect Panel vs Connected Bar
+    // Toggle 1-Click Connect Panel vs Connected Bar + update Smart Command Sidebar header
     const connectPanel = document.getElementById('autoConnectPanel');
     const connectedBar = document.getElementById('autoConnectedBar');
     const connectedEmailEl = document.getElementById('autoConnectedEmail');
+    const sbTitle = document.getElementById('smartSbBrandTitle');
+    const sbSubtitle = document.getElementById('smartSbBrandSubtitle');
     if (cfg.hasApiKey) {
+      const displayEmail = cfg.connectedEmail || 'حساب QuazLink مربوط';
       if (connectPanel) connectPanel.style.display = 'none';
       if (connectedBar) connectedBar.style.display = 'flex';
-      if (connectedEmailEl) connectedEmailEl.textContent = cfg.connectedEmail || 'حساب QuazLink مربوط';
+      if (connectedEmailEl) connectedEmailEl.textContent = displayEmail;
+      if (sbTitle) {
+        sbTitle.textContent = displayEmail;
+        sbTitle.title = displayEmail;
+        sbTitle.style.color = '#6ee7b7';
+      }
+      if (sbSubtitle) {
+        sbSubtitle.textContent = st.subscriptionActive ? '🟢 متصل • اشتراك فعّال' : '✅ حساب QuazLink مربوط';
+      }
     } else {
       if (connectPanel) connectPanel.style.display = 'flex';
       if (connectedBar) connectedBar.style.display = 'none';
+      if (sbTitle) {
+        sbTitle.textContent = 'QuazLink Command';
+        sbTitle.title = 'QuazLink Command';
+        sbTitle.style.color = '';
+      }
+      if (sbSubtitle) {
+        sbSubtitle.textContent = 'انتقل لأي قسم أو إعداد أو أمر فوراً';
+      }
     }
 
     setAutoBadge(
