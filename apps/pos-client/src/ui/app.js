@@ -2679,6 +2679,7 @@ let currentCrmTab = 'customer';
 
 function switchView(viewId) {
   currentView = viewId;
+  document.body.classList.toggle('view-settings', viewId === 'settingsView');
 
   // Update nav tabs
   document.querySelectorAll('.nav-tab').forEach((tab) => {
@@ -6059,11 +6060,6 @@ function switchSettingsSubtab(tabName) {
         pane.scrollTop = 0;
       }
     }
-  });
-
-  // Sync Settings-only hover-expandable side icon rail
-  document.querySelectorAll('#settingsHoverRail .shr-item').forEach((el) => {
-    el.classList.toggle('active', el.getAttribute('data-tab') === tabName);
   });
 
   if (tabName === 'credits') {
