@@ -11,7 +11,7 @@ import { signup } from "@/lib/api";
 import { VerifyEmailForm } from "@/components/auth/VerifyEmailForm";
 
 const inputClass =
-  "w-full px-4 py-3 rounded-xl bg-white/[0.06] backdrop-blur-md border border-white/15 text-white placeholder:text-gray-400/70 focus:outline-none focus:ring-2 focus:ring-[var(--color-quaz-cyan)] focus:bg-white/[0.09] transition-all";
+  "w-full px-4 py-3 rounded-xl bg-white/[0.04] backdrop-blur-[2px] border border-white/20 text-white placeholder:text-gray-300/60 focus:outline-none focus:ring-2 focus:ring-[var(--color-quaz-cyan)] focus:bg-white/[0.08] transition-all";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -43,7 +43,7 @@ export default function SignupPage() {
   if (verifyEmailAddr) {
     return (
       <motion.div initial="initial" animate="animate" variants={fadeIn}>
-        <GlassCard className="flex flex-col p-8 space-y-6 bg-[#0B101D]/30 backdrop-blur-xl border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.14)]">
+        <GlassCard className="flex flex-col p-8 space-y-6 bg-white/[0.03] backdrop-blur-[3px] border-white/20 shadow-[0_12px_40px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]">
           <VerifyEmailForm
             email={verifyEmailAddr}
             onBack={() => setVerifyEmailAddr(null)}
@@ -55,7 +55,7 @@ export default function SignupPage() {
 
   return (
     <motion.div initial="initial" animate="animate" variants={fadeIn}>
-      <GlassCard className="flex flex-col p-8 space-y-6 bg-[#0B101D]/30 backdrop-blur-xl border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.14)]">
+      <GlassCard className="flex flex-col p-8 space-y-6 bg-white/[0.03] backdrop-blur-[3px] border-white/20 shadow-[0_12px_40px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]">
         <div className="flex flex-col space-y-2 text-center mb-4">
           <h1 className="text-3xl font-bold tracking-tight text-white">
             Create your account
