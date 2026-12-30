@@ -9226,5 +9226,124 @@ input[type="number"] {
   50% { transform: scale(1.28); opacity: 0.7; }
 }
 
+/* Subtle Edit Pencil Button inside Dock */
+.ql-dock-edit-btn {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  background: rgba(15, 23, 42, 0.55) !important;
+  border: 1px dashed rgba(148, 163, 184, 0.35) !important;
+  color: #94a3b8 !important;
+  margin-right: 4px;
+}
+
+.ql-dock-edit-btn:hover {
+  border-style: solid !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(16, 185, 129, 0.65) !important;
+}
+
+/* Dock Editor Modal List */
+.dock-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dock-ed-row {
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: rgba(2, 6, 23, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dock-ed-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dock-ed-preview {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  color: #67e8f9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dock-ed-preview svg {
+  width: 17px;
+  height: 17px;
+}
+
+.dock-ed-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.dock-ed-mini-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.dock-ed-mini-btn:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #fff;
+}
+
+.dock-ed-mini-btn.del:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+}
+
+.dock-icon-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.dock-icon-choice {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.8);
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dock-icon-choice svg {
+  width: 15px;
+  height: 15px;
+}
+
+.dock-icon-choice.active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+
 
 

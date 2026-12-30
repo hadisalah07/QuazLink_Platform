@@ -67,32 +67,14 @@
           <div id="headerUpdateBar" class="header-update-bar" style="width: 0%;"></div>
         </div>
       </div>
-      <!-- View Switcher Floating Glass Icon Dock (macOS-style QuazLink Dock) -->
-      <nav class="nav-tabs ql-icon-dock" aria-label="التنقل السريع">
+      <!-- View Switcher Floating Glass Icon Dock (Customizable macOS-style QuazLink Dock) -->
+      <nav class="nav-tabs ql-icon-dock" id="qlMainDock" aria-label="التنقل السريع">
+        <!-- Rendered dynamically by renderIconDock() from localStorage; defaults match all 8 views -->
         <button class="nav-tab active" data-view="posView" data-tooltip="الكاشير (POS)" onclick="switchView('posView')" aria-label="الكاشير">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
         </button>
-        <button class="nav-tab" data-view="salesInvoicesView" data-tooltip="فواتير البيع" onclick="switchView('salesInvoicesView')" aria-label="فواتير البيع">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
-        </button>
-        <button class="nav-tab" data-view="purchasesView" data-tooltip="فواتير الشراء" onclick="switchView('purchasesView')" aria-label="فواتير الشراء">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-        </button>
-        <button class="nav-tab" data-view="inventoryView" data-tooltip="المخزن والمنتجات" onclick="switchView('inventoryView')" aria-label="المخزن والمنتجات">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-        </button>
-        <button class="nav-tab" data-view="crmView" data-tooltip="العملاء والموردين والآجل" onclick="switchView('crmView')" aria-label="العملاء والموردين والآجل">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        </button>
-        <button class="nav-tab" data-view="lowStockView" data-tooltip="النواقص" onclick="switchView('lowStockView')" aria-label="النواقص">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-          <span id="lowStockCountBadge" class="ql-dock-badge amber">0</span>
-        </button>
-        <button class="nav-tab" data-view="treasuryView" data-tooltip="الخزنة والدرج" onclick="switchView('treasuryView')" aria-label="الخزنة والدرج">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>
-        </button>
         <button class="nav-tab" data-view="settingsView" data-tooltip="الإعدادات والترخيص" onclick="switchView('settingsView')" aria-label="الإعدادات والترخيص">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span id="navUpdateBadge" class="ql-dock-dot" style="display: none;"></span>
         </button>
       </nav>
@@ -710,6 +692,28 @@
       <span style="color:#64748b;">المبيعات الإلكترونية والآجل مستبعدة تلقائياً من كاش الدرج.</span>
     </div>
   </section>
+
+  <!-- Centered Dark-Glass Floating Icon Dock Editor Modal -->
+  <div id="dockEditorModal" class="tr-modal-overlay" onclick="if(event.target===this) closeDockEditorModal()">
+    <div class="tr-modal-card" style="max-width: 660px;" dir="rtl">
+      <div class="tr-modal-header">
+        <h3>🎨 تخصيص شريط الأيقونات العلوي (Dock Editor)</h3>
+        <button type="button" class="tr-modal-close" onclick="closeDockEditorModal()">✕</button>
+      </div>
+      <div class="tr-modal-body" style="max-height: 62vh; overflow-y: auto; gap: 10px;">
+        <div style="font-size:0.78rem; color:#94a3b8;">رتّب الأيقونات، عدّل الاسم (Tooltip)، اختر أيقونة من المكتبة، أو أضف اختصاراً جديداً مرتبطاً بأي صفحة.</div>
+        <div id="dockEditorList" class="dock-editor-list"></div>
+        <button type="button" class="tr-btn tr-btn-emerald" style="align-self:flex-start;" onclick="addCustomDockButton()">➕ إضافة زر اختصار جديد</button>
+      </div>
+      <div class="tr-modal-footer" style="justify-content: space-between;">
+        <button type="button" class="tr-btn tr-btn-danger" onclick="resetIconDockDefaults()">↺ إعادة ضبط الافتراضي</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="tr-btn" onclick="closeDockEditorModal()">إغلاق</button>
+          <button type="button" class="tr-btn tr-btn-primary" onclick="saveDockEditorChanges()">💾 حفظ وتطبيق</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Centered Dark-Glass Treasury Action Modal (سند قبض عميل / دفعة مورد / مصروف) -->
   <div id="treasuryExpenseModal" class="tr-modal-overlay" onclick="if(event.target===this) closeTreasuryExpenseModal()">

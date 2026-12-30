@@ -65,6 +65,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => {
     if (typeof loadAutomationRunnerStatus === 'function') loadAutomationRunnerStatus();
   }, 1800);
+  // Render customizable Floating Glass Icon Dock from localStorage
+  if (typeof renderIconDock === 'function') renderIconDock();
   // Periodic background check every 15 minutes for live update notifications
   setInterval(autoCheckForUpdatesOnStartup, 15 * 60 * 1000);
 });
@@ -10096,4 +10098,211 @@ async function sendTreasuryWhatsAppReport() {
   } catch (err) {
     showToast(err.message || 'تعذر إرسال تقرير الخزنة', 'error');
   }
+}
+
+// =========================================================================
+// CUSTOMIZABLE FLOATING GLASS ICON DOCK ENGINE (Reorder / Add / Icons / Labels)
+// =========================================================================
+const DOCK_STORAGE_KEY = 'quazlink_dock_config_v1';
+
+const DOCK_ICON_LIBRARY = {
+  cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>',
+  receipt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>',
+  truck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>',
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+  vault: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  zap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
+  card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+};
+
+const DOCK_TARGET_OPTIONS = [
+  { value: 'posView', label: 'الكاشير (POS)' },
+  { value: 'salesInvoicesView', label: 'فواتير البيع' },
+  { value: 'purchasesView', label: 'فواتير الشراء' },
+  { value: 'inventoryView', label: 'المخزن والمنتجات' },
+  { value: 'crmView', label: 'العملاء والموردين والآجل' },
+  { value: 'lowStockView', label: 'النواقص' },
+  { value: 'treasuryView', label: 'الخزنة والدرج' },
+  { value: 'settingsView', label: 'الإعدادات والترخيص' },
+  { value: 'settings:sync', label: 'المزامنة السحابية والأتمتة' },
+  { value: 'settings:store', label: 'بيانات المحل والفاتورة' },
+  { value: 'settings:backups', label: 'النسخ الاحتياطي' },
+  { value: 'settings:shifts', label: 'إدارة الورديات' },
+  { value: 'settings:updates', label: 'التحديثات (Updates)' },
+];
+
+const DEFAULT_DOCK_ITEMS = [
+  { id: 'pos', label: 'الكاشير (POS)', icon: 'cart', target: 'posView', visible: true, builtin: true },
+  { id: 'sales', label: 'فواتير البيع', icon: 'receipt', target: 'salesInvoicesView', visible: true, builtin: true },
+  { id: 'purchases', label: 'فواتير الشراء', icon: 'truck', target: 'purchasesView', visible: true, builtin: true },
+  { id: 'inventory', label: 'المخزن والمنتجات', icon: 'box', target: 'inventoryView', visible: true, builtin: true },
+  { id: 'crm', label: 'العملاء والموردين والآجل', icon: 'users', target: 'crmView', visible: true, builtin: true },
+  { id: 'lowstock', label: 'النواقص', icon: 'alert', target: 'lowStockView', visible: true, builtin: true },
+  { id: 'treasury', label: 'الخزنة والدرج', icon: 'vault', target: 'treasuryView', visible: true, builtin: true },
+  { id: 'settings', label: 'الإعدادات والترخيص', icon: 'settings', target: 'settingsView', visible: true, builtin: true },
+];
+
+let dockDraftItems = [];
+
+function loadDockConfig() {
+  try {
+    const raw = localStorage.getItem(DOCK_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {}
+  return DEFAULT_DOCK_ITEMS.map((x) => ({ ...x }));
+}
+
+function handleDockItemClick(target) {
+  if (!target) return;
+  if (target.startsWith('settings:')) {
+    const sub = target.split(':')[1];
+    switchView('settingsView');
+    if (typeof switchSettingsSubtab === 'function') {
+      setTimeout(() => switchSettingsSubtab(sub), 60);
+    }
+    if (sub === 'sync') {
+      setTimeout(() => {
+        document.querySelector('.auto-runner-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 180);
+    }
+    return;
+  }
+  switchView(target);
+}
+
+function renderIconDock() {
+  const dock = document.getElementById('qlMainDock');
+  if (!dock) return;
+  const items = loadDockConfig().filter((x) => x.visible !== false);
+  const existingLowCount = document.getElementById('lowStockCountBadge')?.textContent || '0';
+  const hadUpdateDot = document.getElementById('navUpdateBadge')?.style.display !== 'none';
+
+  const html = items
+    .map((item) => {
+      const isActive = item.target === currentView;
+      const svg = DOCK_ICON_LIBRARY[item.icon] || DOCK_ICON_LIBRARY.star;
+      const badgeHtml =
+        item.target === 'lowStockView'
+          ? `<span id="lowStockCountBadge" class="ql-dock-badge amber">${escapeHtml(existingLowCount)}</span>`
+          : item.target === 'settingsView'
+            ? `<span id="navUpdateBadge" class="ql-dock-dot" style="display: ${hadUpdateDot ? 'block' : 'none'};"></span>`
+            : '';
+      return `<button type="button" class="nav-tab ${isActive ? 'active' : ''}" data-view="${escapeHtml(item.target)}" data-tooltip="${escapeHtml(item.label)}" onclick="handleDockItemClick('${escapeHtml(item.target)}')" aria-label="${escapeHtml(item.label)}">${svg}${badgeHtml}</button>`;
+    })
+    .join('');
+
+  dock.innerHTML =
+    html +
+    `<button type="button" class="nav-tab ql-dock-edit-btn" data-tooltip="تخصيص الشريط" onclick="openDockEditorModal()" aria-label="تخصيص الشريط">${DOCK_ICON_LIBRARY.pencil}</button>`;
+}
+
+function openDockEditorModal() {
+  dockDraftItems = loadDockConfig().map((x) => ({ ...x }));
+  const modal = document.getElementById('dockEditorModal');
+  if (!modal) return;
+  renderDockEditorList();
+  modal.style.display = 'flex';
+}
+
+function closeDockEditorModal() {
+  const modal = document.getElementById('dockEditorModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function renderDockEditorList() {
+  const list = document.getElementById('dockEditorList');
+  if (!list) return;
+  const iconKeys = Object.keys(DOCK_ICON_LIBRARY).filter((k) => k !== 'pencil');
+
+  list.innerHTML = dockDraftItems
+    .map((item, idx) => {
+      const previewSvg = DOCK_ICON_LIBRARY[item.icon] || DOCK_ICON_LIBRARY.star;
+      const targetOpts = DOCK_TARGET_OPTIONS.map(
+        (t) => `<option value="${t.value}" ${item.target === t.value ? 'selected' : ''}>${escapeHtml(t.label)}</option>`
+      ).join('');
+      const palette = iconKeys
+        .map(
+          (k) => `<button type="button" class="dock-icon-choice ${item.icon === k ? 'active' : ''}" onclick="setDockDraftIcon(${idx}, '${k}')" title="${k}">${DOCK_ICON_LIBRARY[k]}</button>`
+        )
+        .join('');
+      return `
+        <div class="dock-ed-row">
+          <div class="dock-ed-top">
+            <span class="dock-ed-preview">${previewSvg}</span>
+            <input type="text" class="auto-input" style="max-width:170px; padding:6px 10px !important;" value="${escapeHtml(item.label)}" placeholder="اسم الزر..." oninput="dockDraftItems[${idx}].label = this.value">
+            <select class="auto-input" style="max-width:185px; padding:6px 10px !important;" onchange="dockDraftItems[${idx}].target = this.value">${targetOpts}</select>
+            <div class="dock-ed-controls">
+              <label title="إظهار / إخفاء" style="display:inline-flex; align-items:center; gap:3px; font-size:0.72rem; color:#cbd5e1; margin-left:4px; cursor:pointer;">
+                <input type="checkbox" ${item.visible !== false ? 'checked' : ''} onchange="dockDraftItems[${idx}].visible = this.checked" style="accent-color:#10b981;">
+              </label>
+              <button type="button" class="dock-ed-mini-btn" onclick="moveDockDraft(${idx}, -1)" title="تحريك لأعلى" ${idx === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="dock-ed-mini-btn" onclick="moveDockDraft(${idx}, 1)" title="تحريك لأسفل" ${idx === dockDraftItems.length - 1 ? 'disabled' : ''}>↓</button>
+              ${!item.builtin ? `<button type="button" class="dock-ed-mini-btn del" onclick="removeDockDraft(${idx})" title="حذف">✕</button>` : ''}
+            </div>
+          </div>
+          <div class="dock-icon-palette">${palette}</div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function moveDockDraft(idx, dir) {
+  const next = idx + dir;
+  if (next < 0 || next >= dockDraftItems.length) return;
+  const tmp = dockDraftItems[idx];
+  dockDraftItems[idx] = dockDraftItems[next];
+  dockDraftItems[next] = tmp;
+  renderDockEditorList();
+}
+
+function setDockDraftIcon(idx, iconKey) {
+  if (!dockDraftItems[idx]) return;
+  dockDraftItems[idx].icon = iconKey;
+  renderDockEditorList();
+}
+
+function removeDockDraft(idx) {
+  dockDraftItems.splice(idx, 1);
+  renderDockEditorList();
+}
+
+function addCustomDockButton() {
+  dockDraftItems.push({
+    id: `custom_${Date.now()}`,
+    label: 'اختصار جديد',
+    icon: 'zap',
+    target: 'settings:sync',
+    visible: true,
+    builtin: false,
+  });
+  renderDockEditorList();
+}
+
+function resetIconDockDefaults() {
+  dockDraftItems = DEFAULT_DOCK_ITEMS.map((x) => ({ ...x }));
+  renderDockEditorList();
+}
+
+function saveDockEditorChanges() {
+  try {
+    localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(dockDraftItems));
+  } catch {}
+  renderIconDock();
+  closeDockEditorModal();
+  showToast('تم حفظ وتطبيق تخصيص شريط الأيقونات ✅', 'success');
 }
