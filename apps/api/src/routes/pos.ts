@@ -9,11 +9,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.20';
+export const POS_LATEST_VERSION = '1.4.21';
 export const POS_RELEASE_DATE = '2026-12-30';
-export const POS_RELEASE_NOTES = `• إضافة صفحة (🏦 الخزنة والدرج) المتكاملة: متابعة الرصيد النقدي الفعلي بالدرج لحظة بلحظة بناءً على الفواتير والداخل والخارج والمرتجعات والمصروفات + جرد الدرج ومطابقة العجز والزيادة + تسجيل المصروفات النثرية حتى بدون وردية مفتوحة.
-• إضافة الربط السحابي المحمي بالكامل مع QuazLink Automation Runner (Cloud-Triggered Relay): إرسال الفواتير واتساب أوتوماتيك بعد البيع + إرسال تقرير الخزنة والدرج اليومي لصاحب المحل + طابور Outbox محلي يمنع فقدان أي رسالة عند انقطاع الإنترنت.
-• حماية صارمة للاشتراكات على السيرفر (requireAuth + requireSubscription) بدون فتح أي بورت محلي على جهاز العميل.`;
+export const POS_RELEASE_NOTES = `• إعادة تصميم صفحة (🏦 الخزنة والدرج) بتقسيم احترافي عمودين (الوارد 🟢 | المنصرف 🔴) مع فلتر (من تاريخ / إلى تاريخ) وسويتش (احتساب رصيد اليومية السابقة / المرحّل) وصف KPIs ثلاثي متناسق وشريط مراجعة الخزنة.
+• إضافة الربط بضغطة واحدة (1-Click Plug & Play Connect) بحساب QuazLink مباشرة بدون نسخ API Key يدوياً + إعادة تنسيق كارت الأتمتة السحابية بواجهة Dark-Glass احترافية.
+• التحقق الصارم من الاشتراك النشط على السيرفر قبل تفعيل الأتمتة.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -252,11 +252,11 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — الخزنة والدرج + ربط الأتمتة السحابية)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (الخزنة والدرج + ربط الأتمتة السحابية 🚀)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تصميم الخزنة الجديد + ربط 1-Click)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تصميم الخزنة الاحترافي + ربط 1-Click ✨)`;
 
-    // Always upgrade <= 1.4.19 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.20') >= 0;
+    // Always upgrade <= 1.4.20 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.21') >= 0;
 
     res.json({
       success: true,

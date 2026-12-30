@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.20";
+export const POS_LATEST_VERSION = "1.4.21";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-30";
-export const POS_RELEASE_NOTES = `• إضافة صفحة (🏦 الخزنة والدرج) المتكاملة: متابعة الرصيد النقدي الفعلي بالدرج لحظة بلحظة بناءً على الفواتير والداخل والخارج والمرتجعات والمصروفات + جرد الدرج ومطابقة العجز والزيادة + تسجيل المصروفات النثرية حتى بدون وردية مفتوحة.
-• إضافة الربط السحابي المحمي بالكامل مع QuazLink Automation Runner (Cloud-Triggered Relay): إرسال الفواتير واتساب أوتوماتيك بعد البيع + إرسال تقرير الخزنة والدرج اليومي لصاحب المحل + طابور Outbox محلي يمنع فقدان أي رسالة عند انقطاع الإنترنت.
-• حماية صارمة للاشتراكات على السيرفر (requireAuth + requireSubscription) بدون فتح أي بورت محلي على جهاز العميل.`;
+export const POS_RELEASE_NOTES = `• إعادة تصميم صفحة (🏦 الخزنة والدرج) بتقسيم احترافي عمودين (الوارد 🟢 | المنصرف 🔴) مع فلتر (من تاريخ / إلى تاريخ) وسويتش (احتساب رصيد اليومية السابقة / المرحّل) وصف KPIs ثلاثي متناسق وشريط مراجعة الخزنة.
+• إضافة الربط بضغطة واحدة (1-Click Plug & Play Connect) بحساب QuazLink مباشرة بدون نسخ API Key يدوياً + إعادة تنسيق كارت الأتمتة السحابية بواجهة Dark-Glass احترافية.
+• التحقق الصارم من الاشتراك النشط على السيرفر قبل تفعيل الأتمتة.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,13 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73271727 : 74677568;
-  const portableFileSize = isLegacyWin ? 72938326 : 74346479;
+  const setupFileSize = isLegacyWin ? 73271727 : 74688745;
+  const portableFileSize = isLegacyWin ? 72938326 : 74358074;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.19 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.20") >= 0;
+  // Always upgrade <= 1.4.20 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.21") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — الخزنة والدرج + ربط الأتمتة السحابية)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (الخزنة والدرج + ربط الأتمتة السحابية 🚀)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — تصميم الخزنة الجديد + ربط 1-Click)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (تصميم الخزنة الاحترافي + ربط 1-Click ✨)`;
 
   return NextResponse.json({
     success: true,
