@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.23";
+export const POS_LATEST_VERSION = "1.4.24";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-30";
-export const POS_RELEASE_NOTES = `• إصلاح فتح المتصفح التلقائي على Windows في ربط OAuth (استخدام electron.shell.openExternal / rundll32 FileProtocolHandler بدلاً من cmd.exe /c start + رابط يدوي احتياطي).
-• عرض إيميل الحساب المربوط أعلى القائمة الجانبية مكان QuazLink Command والضغط عليه يفتح صفحة المزامنة السحابية وكارت الأتمتة مباشرة.
-• تغيير الاسم إلى (سند دفع عميل) + بحث ذكي بالاسم والموبايل (Arabic Fuzzy Search) + تسميع جميع طرق الدفع (تحويل/إنستاباي/فيزا/محفظة/نقداً) داخل الخزنة مع بادج طريقة الدفع + أرقام إنجليزية واضحة للتاريخ والوقت.`;
+export const POS_RELEASE_NOTES = `• تحويل شريط التنقل العلوي إلى QuazLink Floating Glass Icon Dock احترافي بأيقونات SVG دائرية نظيفة لتوفير المساحة وإعطاء مظهر عصري أنيق.
+• أنيميشن تكبير ناعم (Spring Hover) وتوهج سماوي/زمردي للتاب النشط + Tooltip زجاجي عائم يظهر اسم القسم + Badge كهرماني للنواقص + نقطة خضراء نابضة عند توفر تحديث جديد.
+• يشمل كافة تحديثات v1.4.23 (إصلاح فتح المتصفح التلقائي، البحث الذكي بالاسم والموبايل، سند دفع عميل، تسميع كل طرق الدفع بالخزنة، والأرقام الإنجليزية الواضحة).`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,13 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73271727 : 74703521;
-  const portableFileSize = isLegacyWin ? 72938326 : 74372809;
+  const setupFileSize = isLegacyWin ? 73271727 : 74707099;
+  const portableFileSize = isLegacyWin ? 72938326 : 74376413;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.22 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.23") >= 0;
+  // Always upgrade <= 1.4.23 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.24") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   }
 
   const releaseTitle = isLegacyWin
-    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — بحث ذكي + إصلاح ربط المتصفح)`
-    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (بحث ذكي + ربط المتصفح + أرقام إنجليزية ✨)`;
+    ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — شريط الأيقونات الزجاجي)`
+    : `QuazLink POS & ERP v${POS_LATEST_VERSION} (Floating Glass Icon Dock ✨)`;
 
   return NextResponse.json({
     success: true,

@@ -9,11 +9,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.23';
+export const POS_LATEST_VERSION = '1.4.24';
 export const POS_RELEASE_DATE = '2026-12-30';
-export const POS_RELEASE_NOTES = `• إصلاح فتح المتصفح التلقائي على Windows في ربط OAuth (استخدام electron.shell.openExternal / rundll32 FileProtocolHandler بدلاً من cmd.exe /c start + رابط يدوي احتياطي).
-• عرض إيميل الحساب المربوط أعلى القائمة الجانبية مكان QuazLink Command والضغط عليه يفتح صفحة المزامنة السحابية وكارت الأتمتة مباشرة.
-• تغيير الاسم إلى (سند دفع عميل) + بحث ذكي بالاسم والموبايل (Arabic Fuzzy Search) + تسميع جميع طرق الدفع (تحويل/إنستاباي/فيزا/محفظة/نقداً) داخل الخزنة مع بادج طريقة الدفع + أرقام إنجليزية واضحة للتاريخ والوقت.`;
+export const POS_RELEASE_NOTES = `• تحويل شريط التنقل العلوي إلى QuazLink Floating Glass Icon Dock احترافي بأيقونات SVG دائرية نظيفة لتوفير المساحة وإعطاء مظهر عصري أنيق.
+• أنيميشن تكبير ناعم (Spring Hover) وتوهج سماوي/زمردي للتاب النشط + Tooltip زجاجي عائم يظهر اسم القسم + Badge كهرماني للنواقص + نقطة خضراء نابضة عند توفر تحديث جديد.
+• يشمل كافة تحديثات v1.4.23 (إصلاح فتح المتصفح التلقائي، البحث الذكي بالاسم والموبايل، سند دفع عميل، تسميع كل طرق الدفع بالخزنة، والأرقام الإنجليزية الواضحة).`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -252,11 +252,11 @@ router.get('/updates', async (req: Request, res: Response) => {
     const portableFilename = isLegacyWin ? 'QuazLink-POS-Legacy-Win7-Portable.exe' : 'QuazLink-POS-Portable.zip';
 
     const releaseTitle = isLegacyWin
-      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — بحث ذكي + إصلاح ربط المتصفح)`
-      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (بحث ذكي + ربط المتصفح + أرقام إنجليزية ✨)`;
+      ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — شريط الأيقونات الزجاجي)`
+      : `QuazLink POS & ERP v${POS_LATEST_VERSION} (Floating Glass Icon Dock ✨)`;
 
-    // Always upgrade <= 1.4.22 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.23') >= 0;
+    // Always upgrade <= 1.4.23 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.24') >= 0;
 
     res.json({
       success: true,
