@@ -118,6 +118,28 @@ export async function resendVerification(email: string): Promise<{ success: bool
   return jsonOrThrow(res);
 }
 
+export async function forgotPassword(email: string): Promise<{ success: boolean; message: string }> {
+  const res = await apiFetch("/api/auth/forgot-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function resetPassword(input: {
+  email: string;
+  token: string;
+  password: string;
+}): Promise<{ success: boolean; message: string }> {
+  const res = await apiFetch("/api/auth/reset-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return jsonOrThrow(res);
+}
+
 export async function logout(): Promise<void> {
   // 204, no body. Ignore failures — the client redirects to /login regardless.
   await apiFetch("/api/auth/logout", { method: "POST" });

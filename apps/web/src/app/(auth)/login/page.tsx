@@ -83,9 +83,9 @@ export default function LoginPage() {
               <label htmlFor="password" className="text-sm font-medium text-gray-300">
                 Password
               </label>
-              <a href="#" className="text-xs text-[var(--color-quaz-cyan)] hover:underline">
+              <Link href="/forgot-password" className="text-xs text-[var(--color-quaz-cyan)] hover:underline">
                 Forgot password?
-              </a>
+              </Link>
             </div>
             <input
               id="password"

@@ -208,3 +208,67 @@ export async function sendVerificationCodeEmail(params: {
     from: process.env.EMAIL_FROM || 'QuazLink Support <support@quazlink.site>',
   });
 }
+
+export async function sendPasswordResetEmail(params: {
+  to: string;
+  name?: string | null;
+  resetUrl: string;
+}) {
+  const safeName = escapeHtml(params.name || 'there');
+  const safeUrl = escapeHtml(params.resetUrl);
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background-color:#05080F;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#E5E7EB;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#05080F;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#0B1220;border:1px solid #1F2937;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px 28px;border-bottom:1px solid #1F2937;background:linear-gradient(135deg,#082F49 0%,#0B1220 100%);text-align:center;">
+              <div style="font-size:20px;font-weight:800;color:#FFFFFF;letter-spacing:-0.3px;">QuazLink <span style="color:#22D3EE;">Security</span></div>
+              <div style="font-size:12px;color:#9CA3AF;margin-top:4px;">Password Reset Request</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px 28px;text-align:center;">
+              <p style="margin:0 0 12px;font-size:14px;color:#D1D5DB;">
+                Hello ${safeName}, / مرحباً ${safeName}
+              </p>
+              <p style="margin:0 0 24px;font-size:13px;color:#9CA3AF;line-height:1.6;">
+                We received a request to reset your QuazLink password. Click the button below to choose a new password:<br/>
+                تلقينا طلباً لإعادة تعيين كلمة المرور لحسابك. اضغط على الزر بالأسفل لاختيار كلمة مرور جديدة:
+              </p>
+              <a href="${safeUrl}" style="display:inline-block;background:linear-gradient(135deg,#06B6D4 0%,#10B981 100%);color:#020617;text-decoration:none;font-size:14px;font-weight:800;padding:14px 32px;border-radius:12px;margin-bottom:24px;">
+                Reset Password →
+              </a>
+              <p style="margin:0 0 10px;font-size:11px;color:#6B7280;word-break:break-all;">
+                Or open this link:<br/>
+                <a href="${safeUrl}" style="color:#22D3EE;">${safeUrl}</a>
+              </p>
+              <p style="margin:12px 0 0;font-size:12px;color:#6B7280;line-height:1.6;">
+                This link expires in <strong style="color:#D1D5DB;">30 minutes</strong> and can only be used once. If you didn&apos;t request this, you can safely ignore this email.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 28px;border-top:1px solid #1F2937;background-color:#070B14;font-size:11px;color:#6B7280;text-align:center;">
+              QuazLink Platform • support@quazlink.site
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendEmail({
+    to: params.to,
+    subject: 'Reset your QuazLink password',
+    html,
+    text: `Reset your QuazLink password using this link (expires in 30 minutes):\n${params.resetUrl}\n\nIf you didn't request this, ignore this email.`,
+    from: process.env.EMAIL_FROM || 'QuazLink Support <support@quazlink.site>',
+  });
+}

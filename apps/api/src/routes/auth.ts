@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import prisma from '../prisma';
 import { requireAuth } from '../middleware/auth';
-import { sendVerificationCodeEmail } from '../services/emailService';
+import { sendVerificationCodeEmail, sendPasswordResetEmail } from '../services/emailService';
 import {
   hashPassword,
   verifyPassword,
@@ -350,6 +350,111 @@ router.post('/resend-verification', async (req: Request, res: Response) => {
     }
 
     return res.json({ success: true, message: 'A new 6-digit verification code has been sent to your email.' });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// Stateless single-use password reset token signed with JWT_SECRET + user.passwordHash
+// Automatically invalidates the moment the password changes (no DB migration required).
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+function getResetSecret(passwordHash: string): string {
+  const base = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'quazlink-dev-reset-secret';
+  return `${base}:${passwordHash}`;
+}
+
+function createPasswordResetToken(email: string, passwordHash: string): string {
+  const exp = Date.now() + RESET_TOKEN_TTL_MS;
+  const sig = crypto
+    .createHmac('sha256', getResetSecret(passwordHash))
+    .update(`${email}:${exp}`)
+    .digest('hex');
+  return `${exp}.${sig}`;
+}
+
+function verifyPasswordResetToken(email: string, passwordHash: string, token: string): boolean {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return false;
+  const exp = Number(parts[0]);
+  const providedSig = parts[1];
+  if (!Number.isFinite(exp) || Date.now() > exp || !providedSig) return false;
+  const expectedSig = crypto
+    .createHmac('sha256', getResetSecret(passwordHash))
+    .update(`${email}:${exp}`)
+    .digest('hex');
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+// POST /api/auth/forgot-password — sends a single-use reset link via Resend
+router.post('/forgot-password', async (req: Request, res: Response) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (user) {
+      const token = createPasswordResetToken(user.email, user.passwordHash);
+      const webOrigin = (process.env.WEB_APP_URL || process.env.FRONTEND_URL || 'https://app.quazlink.site').replace(/\/+$/, '');
+      const resetUrl = `${webOrigin}/reset-password?email=${encodeURIComponent(user.email)}&token=${encodeURIComponent(token)}`;
+      await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+        resetUrl,
+      }).catch((err) => {
+        console.error('[Auth] Failed to send password reset email:', err?.message || err);
+      });
+    }
+
+    // Always return generic success to prevent email enumeration
+    return res.json({
+      success: true,
+      message: 'If an account with that email exists, we sent a password reset link. Please check your inbox.',
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/auth/reset-password — verifies token & updates passwordHash
+router.post('/reset-password', async (req: Request, res: Response) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const token = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (!email || !EMAIL_RE.test(email) || !token) {
+      return res.status(400).json({ error: 'Invalid or missing password reset link.' });
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || !verifyPasswordResetToken(user.email, user.passwordHash, token)) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired. Please request a new one.' });
+    }
+
+    const newHash = await hashPassword(password);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: newHash,
+        emailVerified: true,
+        emailVerifyCode: null,
+        emailVerifyExpiresAt: null,
+      },
+    });
+
+    return res.json({
+      success: true,
+      message: 'Your password has been updated. You can now sign in with your new password.',
+    });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
