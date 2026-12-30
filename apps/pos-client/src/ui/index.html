@@ -139,19 +139,37 @@
     <section class="cart-section">
       <!-- Master POS Command & Scanner Center -->
       <div class="pos-control-center">
-        <div class="pos-action-ribbon" id="posShortcutsBar">
+        <div class="pos-action-ribbon ql-sub-icon-dock" id="posShortcutsBar">
           <div class="shortcuts-group">
             <!-- Mode Switcher (Sale vs Purchase) -->
             <div class="invoice-mode-switcher" id="invoiceModeSwitcher" title="تبديل نمط الفاتورة بين بيع وشراء (F2 / F4)">
               <button type="button" class="invoice-mode-btn active sale" id="modeBtnSale" onclick="setInvoiceMode('sale')">🛒 فاتورة بيع</button>
               <button type="button" class="invoice-mode-btn purchase" id="modeBtnPurchase" onclick="setInvoiceMode('purchase')">🚚 فاتورة شراء</button>
             </div>
-            <button type="button" class="shortcut-pill" onclick="focusSearch()"><kbd>F1</kbd> <span>بحث / باركود</span></button>
-            <button type="button" class="shortcut-pill mode-switch-pill" id="posInvoiceTypeShortcutBtn" onclick="toggleInvoiceType()" title="تبديل الفاتورة بين بيع وشراء (F2 / F4)"><kbd>F2</kbd> <span id="posInvoiceTypeShortcutLabel">🛒 فاتورة بيع</span></button>
-            <button type="button" class="shortcut-pill" id="posContactShortcutBtn" onclick="openCustomerModal()"><kbd>F3</kbd> <span id="customerNameBadge">عميل نقدي</span></button>
-            <button type="button" class="shortcut-pill" id="posShiftShortcutBtn" style="display:none;" onclick="openShiftControlModal()"><kbd>F8</kbd> <span>الخزينة والوردية</span></button>
-            <button type="button" class="shortcut-pill" onclick="openDiscountModal()"><kbd>F9</kbd> <span>خصم فوري</span></button>
-            <button type="button" class="shortcut-pill primary" id="posPrintCheckoutShortcutBtn" onclick="handleCheckout(true)"><kbd>F12</kbd> <span id="posPrintShortcutLabel">دفع وطباعة حرارية</span></button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn" onclick="focusSearch()" data-tooltip="بحث / باركود (F1)" aria-label="بحث / باركود (F1)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span class="ql-sr-only"><kbd>F1</kbd> <span>بحث / باركود</span></span>
+            </button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn mode-switch-pill" id="posInvoiceTypeShortcutBtn" onclick="toggleInvoiceType()" data-tooltip="تبديل بيع / شراء (F2)" aria-label="تبديل الفاتورة بين بيع وشراء (F2 / F4)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              <span class="ql-sr-only"><kbd>F2</kbd> <span id="posInvoiceTypeShortcutLabel">🛒 فاتورة بيع</span></span>
+            </button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn" id="posContactShortcutBtn" onclick="openCustomerModal()" data-tooltip="العميل / المورد (F3)" aria-label="تحديد العميل أو المورد (F3)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span class="ql-sr-only"><kbd>F3</kbd> <span id="customerNameBadge">عميل نقدي</span></span>
+            </button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn" id="posShiftShortcutBtn" style="display:none;" onclick="openShiftControlModal()" data-tooltip="الخزينة والوردية (F8)" aria-label="الخزينة والوردية (F8)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>
+              <span class="ql-sr-only"><kbd>F8</kbd> <span>الخزينة والوردية</span></span>
+            </button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn" onclick="openDiscountModal()" data-tooltip="خصم فوري (F9)" aria-label="خصم فوري (F9)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+              <span class="ql-sr-only"><kbd>F9</kbd> <span>خصم فوري</span></span>
+            </button>
+            <button type="button" class="shortcut-pill ql-mini-icon-btn primary" id="posPrintCheckoutShortcutBtn" onclick="handleCheckout(true)" data-tooltip="دفع وطباعة (F12)" aria-label="دفع وطباعة حرارية (F12)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span class="ql-sr-only"><kbd>F12</kbd> <span id="posPrintShortcutLabel">دفع وطباعة حرارية</span></span>
+            </button>
             <div class="shortcut-pill print-type-pill" id="posPrintTypeSelectorPill" title="النموذج الافتراضي للطباعة (اضغط للتغيير السريع)">
               <span class="print-pill-icon" id="posActivePrintIcon">🧾</span>
               <span class="print-pill-label">الطباعة:</span>

@@ -9078,17 +9078,116 @@ input[type="number"] {
 /* =====================================================================
    QUAZLINK FLOATING GLASS ICON DOCK (macOS-style Top Nav Bar)
    ===================================================================== */
+.pos-header,
 .app-header {
   position: relative;
   z-index: 3500 !important;
   overflow: visible !important;
 }
 
+.pos-header .header-left,
 .app-header .header-left {
   overflow: visible !important;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* Visually hidden helper for preserving JS-updated labels inside icon buttons */
+.ql-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Compact secondary POS Quick-Actions Icon Dock (same floating glass design as top dock) */
+.pos-action-ribbon.ql-sub-icon-dock {
+  overflow: visible !important;
+  padding-bottom: 2px;
+}
+
+.pos-action-ribbon.ql-sub-icon-dock .shortcuts-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  overflow: visible !important;
+}
+
+.shortcut-pill.ql-mini-icon-btn {
+  position: relative;
+  width: 31px;
+  height: 31px;
+  min-width: 31px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 41, 59, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  color: #cbd5e1 !important;
+  cursor: pointer;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+              background 0.18s ease,
+              border-color 0.18s ease,
+              color 0.18s ease,
+              box-shadow 0.22s ease;
+  z-index: 1;
+}
+
+.shortcut-pill.ql-mini-icon-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.shortcut-pill.ql-mini-icon-btn.primary {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.26), rgba(6, 182, 212, 0.22)) !important;
+  border-color: rgba(52, 211, 153, 0.75) !important;
+  color: #6ee7b7 !important;
+}
+
+.shortcut-pill.ql-mini-icon-btn:hover {
+  transform: translateY(4px) scale(1.15);
+  background: rgba(6, 182, 212, 0.22) !important;
+  border-color: rgba(34, 211, 238, 0.75) !important;
+  color: #67e8f9 !important;
+  box-shadow: 0 8px 20px rgba(6, 182, 212, 0.3), 0 0 0 3px rgba(6, 182, 212, 0.12);
+  z-index: 300;
+}
+
+.shortcut-pill.ql-mini-icon-btn::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-5px) scale(0.92);
+  background: rgba(6, 11, 20, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 99999;
+}
+
+.shortcut-pill.ql-mini-icon-btn:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
 }
 
 .nav-tabs.ql-icon-dock {
