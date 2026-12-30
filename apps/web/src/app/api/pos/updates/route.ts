@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export const POS_LATEST_VERSION = "1.4.26";
+export const POS_LATEST_VERSION = "1.4.27";
 export const POS_MIN_REQUIRED_VERSION = "1.0.0";
 export const POS_RELEASE_DATE = "2026-12-31";
-export const POS_RELEASE_NOTES = `• إزالة الإطار الخارجي حول شريط الأيقونات العلوي (Frameless Floating Icon Dock) لتصميم أنظف وأكثر عصرية.
-• إصلاح طبقة ظهور الـ Tooltip (z-index على .pos-header) بحيث يظهر اسم كل أيقونة بوضوح تام فوق البار اللي تحتها.
-• تحويل شريط اختصارات الكاشير السريعة (F1 / F2 / F3 / F8 / F9 / F12) إلى أيقونات دائرية أصغر بنفس تصميم وحركة الـ Hover والـ Tooltip.`;
+export const POS_RELEASE_NOTES = `• أيقونة تعديل وحذف (✎) على كل سند وحركة في الخزنة مع تحديث رصيد العميل/المورد والفاتورة داخل معاملة ACID.
+• حماية صارمة لحذف الفواتير من الخزنة: يظهر تحذير أحمر يمنع المسح المباشر ويشترط كتابة DELETE بالضبط للتأكيد.
+• إخفاء شارة النواقص تلقائياً لما يكون العدد 0 مع خط واضح للأرقام.`;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,13 +25,13 @@ export async function GET(request: Request) {
   const portableFilename = isLegacyWin ? "QuazLink-POS-Legacy-Win7-Portable.exe" : "QuazLink-POS-Portable.zip";
 
   // Exact verified binary file sizes (bytes)
-  const setupFileSize = isLegacyWin ? 73271727 : 74711107;
-  const portableFileSize = isLegacyWin ? 72938326 : 74380088;
+  const setupFileSize = isLegacyWin ? 73271727 : 74719866;
+  const portableFileSize = isLegacyWin ? 72938326 : 74388729;
 
   // Compare versions
   const isNewer = compareVersions(POS_LATEST_VERSION, clientVersion) > 0;
-  // Always upgrade <= 1.4.25 clients cleanly via the sealed ASAR Setup.exe installer
-  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.26") >= 0;
+  // Always upgrade <= 1.4.26 clients cleanly via the sealed ASAR Setup.exe installer
+  const supportsSafeFastPatch = compareVersions(clientVersion, "1.4.27") >= 0;
 
   // Asynchronously notify backend telemetry if hardwareId is present
   const hardwareId = searchParams.get("hardwareId");
