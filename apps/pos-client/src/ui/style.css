@@ -8939,5 +8939,121 @@ input[type="number"] {
   display: none;
 }
 
+/* Smart Fuzzy Contact Picker (Name + Mobile) */
+.tr-smart-picker {
+  position: relative;
+  width: 100%;
+}
+
+.tr-smart-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.tr-smart-icon {
+  position: absolute;
+  right: 11px;
+  font-size: 0.85rem;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.tr-smart-input {
+  padding-right: 34px !important;
+  padding-left: 32px !important;
+}
+
+.tr-smart-clear {
+  position: absolute;
+  left: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tr-smart-clear:hover {
+  background: rgba(239, 68, 68, 0.3);
+  color: #fecaca;
+}
+
+.tr-smart-results {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  max-height: 230px;
+  overflow-y: auto;
+  z-index: 9600;
+  background: rgba(10, 15, 29, 0.98);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 11px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tr-smart-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.tr-smart-option:hover,
+.tr-smart-option.active {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.tr-smart-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tr-smart-opt-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tr-smart-opt-phone {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.tr-smart-opt-bal {
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
+.tr-smart-empty {
+  padding: 14px 10px;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
 
 

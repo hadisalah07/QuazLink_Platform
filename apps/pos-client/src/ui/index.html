@@ -658,7 +658,7 @@
           <div class="tr-col-actions">
             <input type="text" id="treasurySearchIn" placeholder="🔍 بحث..." oninput="renderTreasurySplit()" style="width:125px; padding:4px 8px; border-radius:7px; background:rgba(2,6,23,0.65); border:1px solid rgba(16,185,129,0.28); color:#e2e8f0; font-size:0.73rem;">
             <span class="tr-count-pill" id="treasuryInCount">0 عملية</span>
-            <button type="button" class="tr-add-btn in" onclick="openTreasuryVoucherModal('receipt')" title="سند قبض / سداد عميل">+</button>
+            <button type="button" class="tr-add-btn in" onclick="openTreasuryVoucherModal('receipt')" title="سند دفع عميل">+</button>
           </div>
         </div>
         <div class="tr-col-list" id="treasuryInList">
@@ -702,7 +702,7 @@
       </div>
 
       <div class="tr-modal-tabs">
-        <button type="button" class="tr-modal-tab receipt" data-tab="receipt" onclick="switchTreasuryModalTab('receipt')">↓ سند قبض عميل</button>
+        <button type="button" class="tr-modal-tab receipt" data-tab="receipt" onclick="switchTreasuryModalTab('receipt')">↓ سند دفع عميل</button>
         <button type="button" class="tr-modal-tab payment" data-tab="payment" onclick="switchTreasuryModalTab('payment')">↑ دفعة لمورد</button>
         <button type="button" class="tr-modal-tab expense active" data-tab="expense" onclick="switchTreasuryModalTab('expense')">💸 مصروف / خارج</button>
       </div>
@@ -711,9 +711,31 @@
       <div class="tr-modal-body" id="trModalVoucherBody" style="display:none;">
         <div class="auto-field">
           <label id="trVoucherContactLabel">اختر العميل</label>
-          <select id="trVoucherContactSelect" class="auto-input" onchange="onTreasuryVoucherContactChange()">
-            <option value="">-- اختر من القائمة --</option>
-          </select>
+          <div class="tr-smart-picker" id="trSmartPicker">
+            <div class="tr-smart-input-wrap">
+              <span class="tr-smart-icon">🔍</span>
+              <input
+                type="text"
+                id="trVoucherContactSearch"
+                class="auto-input tr-smart-input"
+                placeholder="ابحث بالاسم أو رقم الموبايل (بحث ذكي)..."
+                autocomplete="off"
+                oninput="onTreasuryContactSearchInput()"
+                onfocus="onTreasuryContactSearchFocus()"
+                onkeydown="onTreasuryContactSearchKeydown(event)"
+              >
+              <button
+                type="button"
+                id="trVoucherContactClear"
+                class="tr-smart-clear"
+                style="display:none;"
+                onclick="clearTreasurySelectedContact()"
+                title="مسح الاختيار"
+              >✕</button>
+            </div>
+            <input type="hidden" id="trVoucherContactSelect" value="">
+            <div id="trVoucherContactResults" class="tr-smart-results" style="display:none;"></div>
+          </div>
         </div>
 
         <div id="trVoucherContactBalance" class="tr-contact-balance"></div>

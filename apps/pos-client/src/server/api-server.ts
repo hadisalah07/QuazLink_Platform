@@ -1300,7 +1300,7 @@ export class PosServer {
                 id: `pay_${p.id}`,
                 time: p.created_at,
                 type: 'receipt',
-                typeLabel: 'سند قبض / سداد عميل',
+                typeLabel: 'سند دفع عميل',
                 direction: 'in',
                 reference: refLabel,
                 partyName: party,

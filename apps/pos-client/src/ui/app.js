@@ -9412,13 +9412,13 @@ function switchTreasuryModalTab(tab) {
   if (voucherBody) voucherBody.style.display = 'flex';
   if (expenseBody) expenseBody.style.display = 'none';
   if (tab === 'receipt') {
-    if (titleEl) titleEl.textContent = '↓ سند قبض / سداد عميل';
-    if (contactLabel) contactLabel.textContent = 'اختر العميل';
+    if (titleEl) titleEl.textContent = '↓ سند دفع عميل';
+    if (contactLabel) contactLabel.textContent = 'اختر العميل (بحث ذكي بالاسم أو الموبايل)';
     if (invLabel) invLabel.textContent = 'ربط بفاتورة بيع مفتوحة (اختياري)';
     if (submitBtn) submitBtn.textContent = '💾 حفظ السند وإضافة للدرج';
   } else {
     if (titleEl) titleEl.textContent = '↑ دفعة لمورد (سداد مشتريات)';
-    if (contactLabel) contactLabel.textContent = 'اختر المورد';
+    if (contactLabel) contactLabel.textContent = 'اختر المورد (بحث ذكي بالاسم أو الموبايل)';
     if (invLabel) invLabel.textContent = 'ربط بفاتورة شراء مفتوحة (اختياري)';
     if (submitBtn) submitBtn.textContent = '💾 حفظ الدفعة وخصم من الدرج';
   }
@@ -9427,38 +9427,215 @@ function switchTreasuryModalTab(tab) {
   const vNotes = document.getElementById('trVoucherNotes');
   const balEl = document.getElementById('trVoucherContactBalance');
   const invSel = document.getElementById('trVoucherInvoiceSelect');
+  const searchEl = document.getElementById('trVoucherContactSearch');
+  const hiddenSel = document.getElementById('trVoucherContactSelect');
+  const clearBtn = document.getElementById('trVoucherContactClear');
+  const resultsEl = document.getElementById('trVoucherContactResults');
   if (vAmt) vAmt.value = '';
   if (vNotes) vNotes.value = '';
   if (balEl) balEl.style.display = 'none';
   if (invSel) invSel.innerHTML = '<option value="">بدون ربط بفاتورة محددة (على الحساب العام)</option>';
+  if (searchEl) searchEl.value = '';
+  if (hiddenSel) hiddenSel.value = '';
+  if (clearBtn) clearBtn.style.display = 'none';
+  if (resultsEl) resultsEl.style.display = 'none';
 
   loadTreasuryContacts(tab === 'receipt' ? 'customer' : 'supplier');
 }
 
+let trSmartActiveIdx = -1;
+let trSmartFiltered = [];
+
+function normalizeArabicSmart(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // strip diacritics & tatweel
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function smartSimilarityScore(targetRaw, queryRaw) {
+  const t = normalizeArabicSmart(targetRaw);
+  const q = normalizeArabicSmart(queryRaw);
+  if (!q) return 1;
+  if (!t) return 0;
+  if (t === q) return 100;
+  if (t.startsWith(q)) return 90;
+  if (t.includes(q)) return 78;
+
+  // Token-level matching (order independent)
+  const qTokens = q.split(' ').filter(Boolean);
+  let tokenHits = 0;
+  for (const tok of qTokens) {
+    if (t.includes(tok)) tokenHits++;
+  }
+  if (tokenHits > 0) return 55 + (tokenHits / qTokens.length) * 20;
+
+  // Subsequence fuzzy match (e.g. "محمد" matches "م ح م د" or skipped chars)
+  let qi = 0;
+  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+    if (t[ti] === q[qi]) qi++;
+  }
+  if (qi === q.length) return 42;
+
+  // Bigram Dice similarity (typo-tolerant: finds closest names!)
+  if (q.length >= 2 && t.length >= 2) {
+    const bigrams = new Set();
+    for (let i = 0; i < t.length - 1; i++) bigrams.add(t.slice(i, i + 2));
+    let matches = 0;
+    for (let i = 0; i < q.length - 1; i++) {
+      if (bigrams.has(q.slice(i, i + 2))) matches++;
+    }
+    const dice = (2 * matches) / ((t.length - 1) + (q.length - 1));
+    if (dice >= 0.22) return 15 + dice * 40;
+  }
+
+  return 0;
+}
+
+function scoreContactMatch(contact, query) {
+  const q = String(query || '').trim();
+  if (!q) return 1;
+  const qDigits = q.replace(/\D/g, '');
+  const phoneDigits = String(contact.phone || '').replace(/\D/g, '');
+  let phoneScore = 0;
+  if (qDigits.length >= 2 && phoneDigits) {
+    if (phoneDigits === qDigits) phoneScore = 100;
+    else if (phoneDigits.startsWith(qDigits)) phoneScore = 92;
+    else if (phoneDigits.includes(qDigits)) phoneScore = 84;
+  }
+  const nameScore = smartSimilarityScore(contact.name || '', q);
+  return Math.max(phoneScore, nameScore);
+}
+
+function renderTreasurySmartResults(query) {
+  const resultsEl = document.getElementById('trVoucherContactResults');
+  if (!resultsEl) return;
+
+  const scored = treasuryContactsCache
+    .map((c) => ({ contact: c, score: scoreContactMatch(c, query) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || (Number(b.contact.balance || 0) - Number(a.contact.balance || 0)))
+    .slice(0, 40);
+
+  trSmartFiltered = scored.map((x) => x.contact);
+  trSmartActiveIdx = trSmartFiltered.length > 0 ? 0 : -1;
+
+  if (!trSmartFiltered.length) {
+    resultsEl.innerHTML = '<div class="tr-smart-empty">لا توجد نتائج مطابقة — جرّب جزء من الاسم أو رقم الموبايل</div>';
+    resultsEl.style.display = 'flex';
+    return;
+  }
+
+  resultsEl.innerHTML = trSmartFiltered
+    .map((c, idx) => {
+      const bal = Number(c.balance || 0);
+      const balColor = bal > 0 ? '#fca5a5' : '#6ee7b7';
+      const phoneTxt = c.phone ? c.phone : 'بدون رقم';
+      return `
+        <div class="tr-smart-option ${idx === trSmartActiveIdx ? 'active' : ''}" data-idx="${idx}" onmousedown="selectTreasuryContact('${escapeHtml(c.id)}')">
+          <div class="tr-smart-opt-main">
+            <span class="tr-smart-opt-name">${escapeHtml(c.name)}</span>
+            <span class="tr-smart-opt-phone">📱 ${escapeHtml(phoneTxt)}</span>
+          </div>
+          <span class="tr-smart-opt-bal" style="color:${balColor};">${formatMoneyAr(bal)} ج</span>
+        </div>
+      `;
+    })
+    .join('');
+  resultsEl.style.display = 'flex';
+}
+
+function onTreasuryContactSearchInput() {
+  const val = document.getElementById('trVoucherContactSearch')?.value || '';
+  const clearBtn = document.getElementById('trVoucherContactClear');
+  const hiddenSel = document.getElementById('trVoucherContactSelect');
+  if (hiddenSel) hiddenSel.value = '';
+  if (clearBtn) clearBtn.style.display = val ? 'inline-flex' : 'none';
+  renderTreasurySmartResults(val);
+}
+
+function onTreasuryContactSearchFocus() {
+  const val = document.getElementById('trVoucherContactSearch')?.value || '';
+  renderTreasurySmartResults(val);
+}
+
+function onTreasuryContactSearchKeydown(e) {
+  const resultsEl = document.getElementById('trVoucherContactResults');
+  if (!resultsEl || resultsEl.style.display === 'none' || !trSmartFiltered.length) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    trSmartActiveIdx = (trSmartActiveIdx + 1) % trSmartFiltered.length;
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    trSmartActiveIdx = (trSmartActiveIdx - 1 + trSmartFiltered.length) % trSmartFiltered.length;
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const pick = trSmartFiltered[trSmartActiveIdx];
+    if (pick) selectTreasuryContact(pick.id);
+    return;
+  } else if (e.key === 'Escape') {
+    resultsEl.style.display = 'none';
+    return;
+  } else {
+    return;
+  }
+  resultsEl.querySelectorAll('.tr-smart-option').forEach((el, i) => {
+    el.classList.toggle('active', i === trSmartActiveIdx);
+    if (i === trSmartActiveIdx) el.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function selectTreasuryContact(contactId) {
+  const c = treasuryContactsCache.find((x) => x.id === contactId);
+  const hiddenSel = document.getElementById('trVoucherContactSelect');
+  const searchEl = document.getElementById('trVoucherContactSearch');
+  const clearBtn = document.getElementById('trVoucherContactClear');
+  const resultsEl = document.getElementById('trVoucherContactResults');
+  if (!c || !hiddenSel || !searchEl) return;
+  hiddenSel.value = c.id;
+  searchEl.value = c.phone ? `${c.name} (${c.phone})` : c.name;
+  if (clearBtn) clearBtn.style.display = 'inline-flex';
+  if (resultsEl) resultsEl.style.display = 'none';
+  onTreasuryVoucherContactChange();
+}
+
+function clearTreasurySelectedContact() {
+  const hiddenSel = document.getElementById('trVoucherContactSelect');
+  const searchEl = document.getElementById('trVoucherContactSearch');
+  const clearBtn = document.getElementById('trVoucherContactClear');
+  const balEl = document.getElementById('trVoucherContactBalance');
+  const invSel = document.getElementById('trVoucherInvoiceSelect');
+  if (hiddenSel) hiddenSel.value = '';
+  if (searchEl) searchEl.value = '';
+  if (clearBtn) clearBtn.style.display = 'none';
+  if (balEl) balEl.style.display = 'none';
+  if (invSel) invSel.innerHTML = '<option value="">بدون ربط بفاتورة محددة (على الحساب العام)</option>';
+  searchEl?.focus();
+  renderTreasurySmartResults('');
+}
+
+document.addEventListener('click', (e) => {
+  const picker = document.getElementById('trSmartPicker');
+  const resultsEl = document.getElementById('trVoucherContactResults');
+  if (picker && resultsEl && !picker.contains(e.target)) {
+    resultsEl.style.display = 'none';
+  }
+});
+
 async function loadTreasuryContacts(type) {
-  const sel = document.getElementById('trVoucherContactSelect');
-  if (!sel) return;
-  sel.innerHTML = '<option value="">جاري التحميل...</option>';
   try {
     const res = await fetch(`/api/contacts?type=${encodeURIComponent(type)}`);
     const data = await res.json();
     const list = Array.isArray(data.contacts) ? data.contacts : Array.isArray(data) ? data : [];
     treasuryContactsCache = list;
-    if (!list.length) {
-      sel.innerHTML = `<option value="">لا يوجد ${type === 'customer' ? 'عملاء' : 'موردون'} مسجلون بعد</option>`;
-      return;
-    }
-    sel.innerHTML =
-      `<option value="">-- اختر ${type === 'customer' ? 'العميل' : 'المورد'} --</option>` +
-      list
-        .map((c) => {
-          const bal = Number(c.balance || 0);
-          const balTag = bal > 0 ? ` — متبقي: ${formatMoneyAr(bal)} ج` : '';
-          return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${escapeHtml(balTag)}</option>`;
-        })
-        .join('');
   } catch {
-    sel.innerHTML = '<option value="">تعذر تحميل القائمة</option>';
+    treasuryContactsCache = [];
   }
 }
 
@@ -9537,7 +9714,7 @@ async function submitTreasuryVoucher() {
     if (!data.success) throw new Error(data.error || 'تعذر حفظ السند');
     showToast(
       treasuryModalTab === 'receipt'
-        ? `تم تسجيل سند قبض بقيمة ${formatMoneyAr(amount)} ج من ${data.contactName} ✅`
+        ? `تم تسجيل سند دفع عميل بقيمة ${formatMoneyAr(amount)} ج من ${data.contactName} ✅`
         : `تم تسجيل دفعة مورد بقيمة ${formatMoneyAr(amount)} ج إلى ${data.contactName} ✅`,
       'success'
     );
