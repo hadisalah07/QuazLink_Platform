@@ -9508,7 +9508,7 @@ async function saveTreasuryEdit() {
     if (!data.success) throw new Error(data.error || 'تعذر حفظ التعديلات');
     showToast('✅ تم تعديل الحركة وتحديث الخزنة بنجاح', 'success');
     closeTreasuryEditModal();
-    await loadTreasuryData();
+    await loadTreasury();
   } catch (err) {
     showToast('❌ ' + (err.message || 'خطأ أثناء الحفظ'), 'error');
   } finally {
@@ -9543,7 +9543,7 @@ async function confirmTreasuryDelete() {
     if (!data.success) throw new Error(data.error || 'تعذر حذف الحركة');
     showToast('🗑️ تم حذف الحركة وتحديث الخزنة بنجاح', 'success');
     closeTreasuryEditModal();
-    await loadTreasuryData();
+    await loadTreasury();
   } catch (err) {
     showToast('❌ ' + (err.message || 'خطأ أثناء الحذف'), 'error');
   } finally {
