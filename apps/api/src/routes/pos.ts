@@ -9,11 +9,11 @@ const router = Router();
 
 const SECRET_SALT = 'QUAZLINK_ENTERPRISE_ERP_CORE_SALT_2026';
 
-export const POS_LATEST_VERSION = '1.4.25';
-export const POS_RELEASE_DATE = '2026-12-30';
-export const POS_RELEASE_NOTES = `• تحسين شريط الأيقونات الزجاجي (Icon Dock): تباعد متناسق، حركة Hover ناعمة للأسفل (Drag-Down) مع ظهور اسم القسم تحت الأيقونة مباشرة بوضوح.
-• محرر مخصص كامل للـ Icon Dock (زر ✎): إعادة ترتيب الأيقونات، إخفاء/إظهار، تعديل الأسماء، اختيار من 17 أيقونة SVG، وإضافة أزرار اختصار مخصصة لأي صفحة أو إعدادات.
-• إصلاح فتح روابط ربط حساب QuazLink (/pos-connect) والروابط الخارجية تلقائياً في المتصفح الافتراضي (Chrome / Edge) بدلاً من نافذة Electron منفصلة لتسهيل تسجيل الدخول والربط بضغطة واحدة.`;
+export const POS_LATEST_VERSION = '1.4.26';
+export const POS_RELEASE_DATE = '2026-12-31';
+export const POS_RELEASE_NOTES = `• إزالة الإطار الخارجي حول شريط الأيقونات العلوي (Frameless Floating Icon Dock) لتصميم أنظف وأكثر عصرية.
+• إصلاح طبقة ظهور الـ Tooltip (z-index على .pos-header) بحيث يظهر اسم كل أيقونة بوضوح تام فوق البار اللي تحتها.
+• تحويل شريط اختصارات الكاشير السريعة (F1 / F2 / F3 / F8 / F9 / F12) إلى أيقونات دائرية أصغر بنفس تصميم وحركة الـ Hover والـ Tooltip.`;
 
 /**
  * Smart lookup to find an existing POS Terminal by Motherboard UUID, Hardware ID, or Hostname+Username,
@@ -255,8 +255,8 @@ router.get('/updates', async (req: Request, res: Response) => {
       ? `QuazLink POS & ERP v${POS_LATEST_VERSION} (إصدار Legacy لويندوز 7 — شريط الأيقونات الزجاجي)`
       : `QuazLink POS & ERP v${POS_LATEST_VERSION} (Floating Glass Icon Dock ✨)`;
 
-    // Always upgrade <= 1.4.24 clients cleanly via the sealed ASAR Setup.exe installer
-    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.25') >= 0;
+    // Always upgrade <= 1.4.25 clients cleanly via the sealed ASAR Setup.exe installer
+    const supportsSafeFastPatch = compareVersions(cleanCurrent, '1.4.26') >= 0;
 
     res.json({
       success: true,
@@ -274,8 +274,8 @@ router.get('/updates', async (req: Request, res: Response) => {
             patchSize: 1252105,
           }
         : {}),
-      assetSize: isLegacyWin ? 74014934 : 74708847,
-      portableSize: isLegacyWin ? 73676907 : 74378192,
+      assetSize: isLegacyWin ? 74014934 : 74711107,
+      portableSize: isLegacyWin ? 73676907 : 74380088,
       publishedAt: new Date(POS_RELEASE_DATE).toISOString(),
       mandatory: false,
       isLegacyWin7: isLegacyWin,
