@@ -8,6 +8,16 @@
   const matchstick = document.getElementById("matchstick");
   const matchDock = document.getElementById("match-dock");
   const parchmentSub = document.getElementById("parchment-sub");
+  const memoriesFooter = document.querySelector(".memories-footer");
+
+  // Cute "Haty bosa el awl !" Popup
+  const kissOverlay = document.getElementById("kiss-popup-overlay");
+  const kissBackdrop = document.getElementById("kiss-popup-backdrop");
+  const kissCard = kissOverlay ? kissOverlay.querySelector(".kiss-popup-card") : null;
+  const kissCloseBtn = document.getElementById("kiss-popup-close");
+  const kissInput = document.getElementById("kiss-popup-input");
+  const kissSubmitBtn = document.getElementById("kiss-popup-submit");
+  const kissChips = Array.from(document.querySelectorAll(".kiss-chip"));
 
   if (!card || !cover || !canvas || !matchstick || !striker) return;
 
@@ -18,6 +28,7 @@
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   // State
+  let matchUnlockedByKiss = false;
   let isLit = false;
   let isBurning = false;
   let isRevealed = false;
@@ -308,6 +319,7 @@
       cover.classList.remove("is-burning", "is-awaiting-flame");
       cover.classList.add("is-revealed");
       matchDock.classList.add("is-done");
+      if (memoriesFooter) memoriesFooter.classList.add("is-visible");
       playRevealChime();
     }
 
@@ -381,10 +393,81 @@
     );
   }
 
+  function openKissPopup() {
+    if (!kissOverlay) return;
+    kissOverlay.classList.add("is-open");
+    kissOverlay.setAttribute("aria-hidden", "false");
+    if (kissInput) {
+      kissInput.value = "";
+      kissInput.placeholder = "Ekteby bosa hena... 💋😘";
+      setTimeout(() => kissInput.focus(), 80);
+    }
+  }
+
+  function closeKissPopup() {
+    if (!kissOverlay) return;
+    kissOverlay.classList.remove("is-open");
+    kissOverlay.setAttribute("aria-hidden", "true");
+  }
+
+  function submitKissPopup() {
+    const val = (kissInput ? kissInput.value : "").trim();
+    if (!val) {
+      if (kissCard) {
+        kissCard.classList.remove("is-shake");
+        void kissCard.offsetWidth;
+        kissCard.classList.add("is-shake");
+      }
+      if (kissInput) {
+        kissInput.placeholder = "Ekteby bosa el awl 😜💋";
+        kissInput.focus();
+      }
+      return;
+    }
+
+    matchUnlockedByKiss = true;
+    const rect = kissSubmitBtn ? kissSubmitBtn.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 0, height: 0 };
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    closeKissPopup();
+    statusEl.textContent = "Yay! Now grab the matchstick & rub it across the strip 🔥";
+
+    if (window.BIRTHDAY_APP && typeof window.BIRTHDAY_APP.spawnKissBurst === "function") {
+      window.BIRTHDAY_APP.spawnKissBurst(cx, cy, 4);
+      setTimeout(() => window.BIRTHDAY_APP.spawnKissBurst(window.innerWidth / 2, window.innerHeight * 0.45, 5), 220);
+    }
+  }
+
+  if (kissSubmitBtn) kissSubmitBtn.addEventListener("click", submitKissPopup);
+  if (kissCloseBtn) kissCloseBtn.addEventListener("click", closeKissPopup);
+  if (kissBackdrop) kissBackdrop.addEventListener("click", closeKissPopup);
+  if (kissInput) {
+    kissInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitKissPopup();
+      }
+    });
+  }
+  kissChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (!kissInput) return;
+      kissInput.value = `${kissInput.value}${kissInput.value ? " " : ""}${chip.dataset.kiss || ""}`;
+      kissInput.focus();
+    });
+  });
+
   matchstick.addEventListener("pointerdown", (e) => {
     if (isRevealed || isBurning) return;
     e.preventDefault();
     e.stopPropagation();
+
+    // First gate: open cute popup asking for a kiss before unlocking the matchstick!
+    if (!matchUnlockedByKiss) {
+      openKissPopup();
+      return;
+    }
+
     dragPointerId = e.pointerId;
     lastPointer = { x: e.clientX, y: e.clientY };
     lastStrikePos = null;
@@ -465,6 +548,7 @@
       cancelAnimationFrame(animRaf);
       animRaf = null;
     }
+    matchUnlockedByKiss = false;
     isLit = false;
     isBurning = false;
     isRevealed = false;
@@ -475,6 +559,7 @@
     returnMatchHome();
     cover.classList.remove("is-burning", "is-revealed", "is-awaiting-flame");
     matchDock.classList.remove("is-done");
+    if (memoriesFooter) memoriesFooter.classList.remove("is-visible");
     statusEl.textContent = "Grab the matchstick & rub it across the strip to light it";
     if (parchmentSub) parchmentSub.textContent = "Strike the match below, then touch the paper";
     requestAnimationFrame(buildParchmentTexture);

@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Tajawal:wght@400;500;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body class="state-gift">
   <!-- Ambient warm lighting overlay that brightens with flames -->
@@ -630,13 +630,39 @@
     </div>
   </div>
 
+  <!-- Cute "Haty bosa el awl !" Popup for unlocking the matchstick -->
+  <div id="kiss-popup-overlay" class="kiss-popup-overlay" aria-hidden="true">
+    <div class="kiss-popup-backdrop" id="kiss-popup-backdrop"></div>
+    <div class="kiss-popup-card" role="dialog" aria-modal="true" aria-labelledby="kiss-popup-title">
+      <button type="button" id="kiss-popup-close" class="kiss-popup-close" aria-label="Close">&times;</button>
+      <div class="kiss-popup-emoji" aria-hidden="true">😘</div>
+      <h3 id="kiss-popup-title" class="kiss-popup-title">Haty bosa el awl !</h3>
+      <p class="kiss-popup-sub">Ekteby bosa w dosy "Aho !" 3ashan tefoky el kabreet</p>
+      <input
+        type="text"
+        id="kiss-popup-input"
+        class="kiss-popup-input"
+        dir="auto"
+        placeholder="Ekteby bosa hena... 💋😘"
+        autocomplete="off"
+      />
+      <div class="kiss-quick-row" aria-label="Quick kiss emojis">
+        <button type="button" class="kiss-chip" data-kiss="💋">💋</button>
+        <button type="button" class="kiss-chip" data-kiss="😘">😘</button>
+        <button type="button" class="kiss-chip" data-kiss="❤️">❤️</button>
+        <button type="button" class="kiss-chip" data-kiss="مواه 💋">مواه 💋</button>
+      </div>
+      <button type="button" id="kiss-popup-submit" class="kiss-popup-submit">Aho ! 💋</button>
+    </div>
+  </div>
+
   <!-- Optional Background Music Track -->
   <audio id="bg-music" loop preload="auto"></audio>
 
   <!-- Scripts -->
-  <script src="config.js?v=6"></script>
-  <script src="app.js?v=6"></script>
-  <script src="letter-burn.js?v=6"></script>
-  <script src="admin.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="app.js?v=7"></script>
+  <script src="letter-burn.js?v=7"></script>
+  <script src="admin.js?v=7"></script>
 </body>
 </html>

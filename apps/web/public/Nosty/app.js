@@ -406,16 +406,18 @@
     SoundFX.ignite(Math.min(6, Math.floor(clamped)));
   }
 
-  function showLockedToast(clientX, clientY) {
+  function showLockedToast(clientX, clientY, customText, onKiss) {
     if (lockedToastEl) lockedToastEl.classList.remove("is-show");
 
     const x = typeof clientX === "number" && clientX > 0 ? clientX : lighter.x || width * 0.5;
     const y = typeof clientY === "number" && clientY > 0 ? clientY : lighter.y || height * 0.5;
 
-    // Gentle shake on the locked lighter
-    lighterEl.classList.remove("is-shake");
-    void lighterEl.offsetWidth;
-    lighterEl.classList.add("is-shake");
+    // Gentle shake on the locked lighter if we're in the Gift scene
+    if (phase === "GIFT") {
+      lighterEl.classList.remove("is-shake");
+      void lighterEl.offsetWidth;
+      lighterEl.classList.add("is-shake");
+    }
 
     // Escalate combo if user keeps tapping
     kissCombo = Math.min(8, kissCombo + 1);
@@ -424,20 +426,21 @@
       kissCombo = 0;
     }, 3200);
 
-    const text = (CFG.lockedMessage || "Haty Bosa !").trim() || "Haty Bosa !";
+    const text = (customText || CFG.lockedMessage || "Haty Bosa !").trim() || "Haty Bosa !";
     const el = document.createElement("button");
     el.type = "button";
     el.className = "floating-bosa";
     el.textContent = text;
-    el.style.left = `${Math.max(70, Math.min(width - 70, x))}px`;
-    el.style.top = `${Math.max(60, Math.min(height - 60, y - 16))}px`;
+    el.style.left = `${Math.max(90, Math.min(width - 90, x))}px`;
+    el.style.top = `${Math.max(60, Math.min(height - 60, y - 20))}px`;
     el.setAttribute("aria-label", text);
 
     let removeTimer = null;
     let holdInterval = null;
     let holdPower = kissCombo;
+    let kissCallbackFired = false;
 
-    const scheduleRemove = (delay = 2600) => {
+    const scheduleRemove = (delay = 3200) => {
       clearTimeout(removeTimer);
       removeTimer = setTimeout(() => {
         clearInterval(holdInterval);
@@ -455,6 +458,10 @@
       clearTimeout(kissComboResetTimer);
       kissComboResetTimer = setTimeout(() => { kissCombo = 0; }, 3200);
       spawnKissBurst(cx, cy, holdPower);
+      if (!kissCallbackFired && typeof onKiss === "function") {
+        kissCallbackFired = true;
+        onKiss();
+      }
     };
 
     el.addEventListener("pointerdown", (ev) => {
@@ -1738,6 +1745,8 @@
       }
     },
     jumpTo: jumpToScene,
+    spawnBosaPrompt: (x, y, text, onKiss) => showLockedToast(x, y, text, onKiss),
+    spawnKissBurst: (x, y, intensity) => spawnKissBurst(x, y, intensity),
     setAdminOpen(isOpen) {
       adminOpen = Boolean(isOpen);
       body.classList.toggle("admin-open", adminOpen);
