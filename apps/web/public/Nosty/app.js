@@ -1770,6 +1770,12 @@
   setLighterVisible(true);
   requestAnimationFrame(tick);
 
+  // Direct preview route: /Nosty/memories opens the Memories act straight away
+  const openMemoriesDirect = /\/memories\/?$/i.test(window.location.pathname);
+  if (openMemoriesDirect) {
+    jumpToScene("memories");
+  }
+
   // Hydrate latest config from server first (shared across ALL devices), fallback to IndexedDB
   (async () => {
     let loaded = null;

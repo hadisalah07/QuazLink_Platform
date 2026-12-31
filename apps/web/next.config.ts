@@ -17,6 +17,14 @@ const nextConfig: NextConfig = {
         source: "/Nosty/",
         destination: "/Nosty/index.html",
       },
+      {
+        source: "/Nosty/memories",
+        destination: "/Nosty/index.html",
+      },
+      {
+        source: "/Nosty/memories/",
+        destination: "/Nosty/index.html",
+      },
     ];
   },
 };
