@@ -95,6 +95,13 @@ window.BIRTHDAY_CONFIG = {
     },
   ],
 
+  // Background ambient birthday music (loops automatically, pauses for Memory 05 / Mute)
+  music: {
+    src: "music/birthday-ambient.wav",
+    title: "Happy Birthday (Soft Music Box)",
+    volume: 0.38,
+  },
+
   // Final heartfelt letter
   letterHeading: "A note for your new year",
   letterBody: [
