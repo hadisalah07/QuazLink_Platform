@@ -114,6 +114,14 @@
   const giftBox = document.getElementById("gift-box");
   const burnSeal = document.getElementById("burn-seal");
   const burnRingFill = document.getElementById("burn-ring-fill");
+  const giftCountdownEl = document.getElementById("gift-countdown");
+  const cdDaysEl = document.getElementById("cd-days");
+  const cdHoursEl = document.getElementById("cd-hours");
+  const cdMinsEl = document.getElementById("cd-mins");
+  const cdSecsEl = document.getElementById("cd-secs");
+  const lockedToastEl = document.getElementById("locked-toast");
+  let lockedToastTimer = null;
+  let wasLocked = false;
 
   const cakeWrap = document.getElementById("cake-wrap");
   const cakeSlotsEl = document.getElementById("cake-slots");
@@ -304,10 +312,73 @@
     syncBackgroundMusic();
   }
 
+  // ---------- Gift Countdown Lock ----------
+  function getUnlockTimestamp() {
+    const raw = (CFG.unlockTime || "").trim();
+    if (!raw) return 0;
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function isLighterLocked() {
+    const target = getUnlockTimestamp();
+    return target > 0 && Date.now() < target;
+  }
+
+  function showLockedToast() {
+    if (!lockedToastEl) return;
+    lockedToastEl.textContent = (CFG.lockedMessage || "hat bosa 😘").trim() || "hat bosa 😘";
+    lockedToastEl.classList.add("is-show");
+    lighterEl.classList.remove("is-shake");
+    void lighterEl.offsetWidth;
+    lighterEl.classList.add("is-shake");
+    clearTimeout(lockedToastTimer);
+    lockedToastTimer = setTimeout(() => {
+      lockedToastEl.classList.remove("is-show");
+    }, 2200);
+  }
+
+  function updateCountdownUI() {
+    const target = getUnlockTimestamp();
+    const diff = target - Date.now();
+    const locked = target > 0 && diff > 0;
+
+    if (giftCountdownEl) {
+      giftCountdownEl.classList.toggle("is-hidden", !locked || phase !== "GIFT");
+    }
+
+    lighterEl.classList.toggle("is-locked", locked && phase === "GIFT");
+    if (locked && phase === "GIFT") {
+      body.classList.remove("lighter-active");
+      const totalSec = Math.max(0, Math.floor(diff / 1000));
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      if (cdDaysEl) cdDaysEl.textContent = String(days).padStart(2, "0");
+      if (cdHoursEl) cdHoursEl.textContent = String(hours).padStart(2, "0");
+      if (cdMinsEl) cdMinsEl.textContent = String(mins).padStart(2, "0");
+      if (cdSecsEl) cdSecsEl.textContent = String(secs).padStart(2, "0");
+      const hintEl = document.getElementById("gift-hint");
+      if (hintEl) hintEl.textContent = "The lighter unlocks when the countdown hits 0";
+      wasLocked = true;
+    } else if (wasLocked && phase === "GIFT") {
+      wasLocked = false;
+      const hintEl = document.getElementById("gift-hint");
+      if (hintEl) {
+        hintEl.textContent = CFG.giftHint || "Hold the lighter flame on the ribbon seal to unwrap it";
+      }
+      if (!adminOpen && !pointer.isTouch) body.classList.add("lighter-active");
+      SoundFX.ignite(3);
+      spawnSpark(lighter.x, lighter.y - 10, 22, 1.3);
+    }
+  }
+
   // ---------- Populate Config Text & Memories ----------
   function applyConfig() {
     meltDuration = Math.max(4, Number(CFG.meltDurationSeconds) || 8);
     syncBackgroundMusic();
+    updateCountdownUI();
     document.title = `${CFG.ageLabel || "Happy Birthday"} ${CFG.recipientName ? "— " + CFG.recipientName : ""}`;
     document.getElementById("gift-title").textContent = CFG.giftTitle || "A little gift for you";
     document.getElementById("gift-hint").textContent =
@@ -986,12 +1057,13 @@
 
   function updateLighter(dt) {
     if (!lighter.visible) return;
-    const targetX = pointer.hasMoved
+    const locked = phase === "GIFT" && isLighterLocked();
+    const targetX = !locked && pointer.hasMoved
       ? pointer.x
-      : width * 0.5 + Math.sin(performance.now() * 0.0014) * 28 + 125;
-    const targetY = pointer.hasMoved
+      : width * 0.5 + Math.sin(performance.now() * 0.0014) * (locked ? 8 : 28) + 125;
+    const targetY = !locked && pointer.hasMoved
       ? pointer.y + (pointer.isTouch ? -48 : 0)
-      : height * 0.62 + Math.cos(performance.now() * 0.0018) * 10;
+      : height * 0.56 + Math.cos(performance.now() * 0.0018) * 6;
 
     const ease = 1 - Math.exp(-16 * dt);
     const dx = targetX - lighter.x;
@@ -1219,6 +1291,14 @@
 
     // Act 1: Burning the gift wax seal
     if (phase === "GIFT") {
+      updateCountdownUI();
+      if (isLighterLocked()) {
+        burnProgress = 0;
+        burnRingFill.style.strokeDashoffset = RING_CIRCUMFERENCE.toFixed(2);
+        updateAndDrawFX(dt);
+        requestAnimationFrame(tick);
+        return;
+      }
       const tip = getFlameTip();
       const sealRect = burnSeal.getBoundingClientRect();
       const sx = sealRect.left + sealRect.width / 2;
@@ -1375,11 +1455,29 @@
     }
   });
 
+  // Clicking the locked lighter or gift box before countdown hits 0 shows "hat bosa 😘"
+  lighterEl.addEventListener("pointerdown", (e) => {
+    if (phase === "GIFT" && isLighterLocked() && !adminOpen) {
+      e.stopPropagation();
+      showLockedToast();
+    }
+  });
+
+  giftBox.addEventListener("pointerdown", () => {
+    if (phase === "GIFT" && isLighterLocked() && !adminOpen) {
+      showLockedToast();
+    }
+  });
+
   // Also allow clicking/tapping the gift seal directly for quick keyboard/accessibility support
   giftBox.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (phase === "GIFT") {
+        if (isLighterLocked()) {
+          showLockedToast();
+          return;
+        }
         pointer.hasMoved = true;
         burnProgress = 1;
       }

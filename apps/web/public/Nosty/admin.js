@@ -22,6 +22,8 @@
     "recipientName",
     "senderName",
     "ageLabel",
+    "unlockTime",
+    "lockedMessage",
     "giftTitle",
     "giftHint",
     "cakePlaceHint",
@@ -703,7 +705,10 @@
   // Live preview as admin types scalar fields
   [...TEXT_FIELDS, "candleCount", "meltDurationSeconds", "letterBody"].forEach((key) => {
     const el = document.getElementById(`adm-${key}`);
-    if (el) el.addEventListener("input", applyLivePreview);
+    if (el) {
+      el.addEventListener("input", applyLivePreview);
+      el.addEventListener("change", applyLivePreview);
+    }
   });
 
   // Add new memory
@@ -878,6 +883,17 @@
       updateMusicUI();
       api.applyConfigObject(draft, { persist: false });
       setStatus("Song track removed.");
+    });
+  }
+
+  const unlockClearBtn = document.getElementById("adm-unlock-clear");
+  if (unlockClearBtn) {
+    unlockClearBtn.addEventListener("click", () => {
+      const el = document.getElementById("adm-unlockTime");
+      if (el) el.value = "";
+      draft.unlockTime = "";
+      applyLivePreview();
+      setStatus("Countdown cleared — lighter unlocked! Click Save Changes to keep it.");
     });
   }
 

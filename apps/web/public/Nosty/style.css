@@ -2244,6 +2244,474 @@ body.admin-open #lighter {
 }
 
 /* ==========================================================================
+   Parchment Paper Burn Reveal & Interactive Matchstick
+   ========================================================================== */
+
+.letter-experience {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.letter-card {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+
+.parchment-cover {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  z-index: 6;
+  overflow: hidden;
+  transition: opacity 0.9s ease;
+  pointer-events: auto;
+}
+
+.parchment-cover.is-revealed {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.letter-burn-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.parchment-prompt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.parchment-cover.is-burning .parchment-prompt,
+.parchment-cover.is-revealed .parchment-prompt {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.parchment-flame-icon {
+  font-size: 30px;
+  filter: drop-shadow(0 4px 10px rgba(180, 70, 20, 0.4));
+  animation: parchmentPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes parchmentPulse {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.12) translateY(-3px); }
+}
+
+.parchment-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(1.9rem, 4.5vw, 2.7rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #4b2b18;
+  text-shadow: 0 1px 0 rgba(255, 244, 220, 0.65);
+}
+
+.parchment-sub {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #6b4328;
+  max-width: 290px;
+  line-height: 1.45;
+}
+
+.burn-target-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 112px;
+  height: 112px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px dashed rgba(145, 58, 22, 0.42);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.parchment-cover.is-awaiting-flame .burn-target-ring {
+  opacity: 1;
+  animation: targetRingPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes targetRingPulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.6; }
+  50% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; }
+}
+
+/* Matchbox Dock */
+.match-dock {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px 18px;
+  border-radius: 16px;
+  background: rgba(24, 13, 18, 0.72);
+  border: 1px solid rgba(240, 201, 135, 0.22);
+  backdrop-filter: blur(8px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+
+.match-dock.is-done {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+.match-status {
+  font-size: 0.86rem;
+  color: var(--gold);
+  text-align: center;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.matchbox-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.match-striker {
+  position: relative;
+  flex: 1;
+  min-width: 190px;
+  max-width: 300px;
+  height: 44px;
+  border-radius: 7px;
+  border: 2px solid #8a5b3c;
+  background-color: #4f261c;
+  background-image:
+    radial-gradient(rgba(255, 196, 150, 0.26) 1px, transparent 1px),
+    radial-gradient(rgba(30, 10, 6, 0.65) 1.2px, transparent 1.2px),
+    linear-gradient(180deg, #643225 0%, #482218 50%, #5b2c20 100%);
+  background-size: 7px 7px, 9px 9px, 100% 100%;
+  background-position: 0 0, 3px 4px, 0 0;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.match-striker.is-active {
+  border-color: #ff9d47;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 130, 45, 0.55);
+}
+
+.striker-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(255, 226, 192, 0.55);
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.match-home {
+  width: 148px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px dashed rgba(240, 201, 135, 0.24);
+  background: rgba(255, 245, 235, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+/* Wooden Matchstick */
+.matchstick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: 10px 6px;
+  z-index: 8;
+  transition: transform 0.15s ease;
+}
+
+.matchstick:hover {
+  transform: scale(1.04);
+}
+
+.matchstick.is-dragging {
+  position: fixed;
+  z-index: 150;
+  cursor: grabbing;
+  pointer-events: none;
+  transform: rotate(-18deg) scale(1.1);
+  transition: none;
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+}
+
+.match-head {
+  width: 17px;
+  height: 12px;
+  border-radius: 50% 45% 45% 50%;
+  background: radial-gradient(circle at 35% 35%, #d64538 0%, #8f1d1d 68%, #4d1010 100%);
+  box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.4);
+  position: relative;
+  z-index: 2;
+  transition: background 0.25s ease;
+}
+
+.matchstick.is-lit .match-head {
+  background: radial-gradient(circle at 35% 35%, #ff9933 0%, #3a1710 65%, #1d0c09 100%);
+}
+
+.match-stick {
+  width: 102px;
+  height: 6.5px;
+  margin-left: -3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #f3d7a4 0%, #d8b074 55%, #b1864d 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), inset 0 -1px 1px rgba(0, 0, 0, 0.25);
+}
+
+/* Match Flame */
+.match-flame {
+  position: absolute;
+  left: -4px;
+  top: -19px;
+  width: 30px;
+  height: 36px;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.3);
+  transform-origin: 50% 88%;
+  transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 3;
+}
+
+.matchstick.is-lit .match-flame {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mf-halo {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 68px;
+  height: 68px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 190, 90, 0.55) 0%, rgba(255, 110, 30, 0.22) 45%, transparent 72%);
+  animation: matchHalo 0.22s ease-in-out infinite alternate;
+}
+
+.mf-outer {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 18px;
+  height: 28px;
+  transform: translateX(-50%);
+  background: radial-gradient(circle at 50% 72%, #fff5c0 0%, #ffaf32 45%, #e84e1b 85%, transparent 100%);
+  border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%;
+  filter: drop-shadow(0 0 8px rgba(255, 140, 40, 0.8));
+  animation: matchFlicker 0.14s ease-in-out infinite alternate;
+}
+
+.mf-core {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 8px;
+  height: 14px;
+  transform: translateX(-50%);
+  background: radial-gradient(circle at 50% 75%, #ffffff 0%, #fff3b5 58%, rgba(255, 180, 60, 0) 100%);
+  border-radius: 50% 50% 50% 50% / 66% 66% 34% 34%;
+}
+
+@keyframes matchFlicker {
+  from { transform: translateX(-50%) rotate(-3deg) scaleY(0.95); }
+  to { transform: translateX(-50%) rotate(3deg) scaleY(1.08); }
+}
+
+@keyframes matchHalo {
+  from { transform: translate(-50%, -50%) scale(0.94); opacity: 0.85; }
+  to { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+}
+
+/* ==========================================================================
+   Gift Countdown Timer & Locked Lighter State
+   ========================================================================== */
+
+.gift-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: rgba(20, 10, 15, 0.72);
+  border: 1px solid rgba(240, 201, 135, 0.32);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 240, 210, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.gift-countdown.is-hidden {
+  display: none;
+}
+
+.cd-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 44px;
+}
+
+.cd-unit span {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-unit small {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(253, 246, 236, 0.62);
+  margin-top: 2px;
+}
+
+.cd-sep {
+  font-size: 1.25rem;
+  color: rgba(240, 201, 135, 0.55);
+  margin-top: -12px;
+  font-weight: 600;
+}
+
+/* Locked lighter appearance */
+#lighter .lighter-lock-badge {
+  position: absolute;
+  left: 50%;
+  top: 72px;
+  width: 24px;
+  height: 24px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(18, 10, 14, 0.92);
+  border: 1.5px solid var(--gold);
+  color: var(--gold);
+  display: none;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+#lighter .lighter-lock-badge svg {
+  width: 13px;
+  height: 13px;
+}
+
+#lighter.is-locked {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  filter: saturate(0.55) brightness(0.86);
+}
+
+#lighter.is-locked .flame-anchor {
+  opacity: 0 !important;
+  transform: scale(0) !important;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#lighter.is-locked .lighter-lock-badge {
+  display: grid;
+}
+
+#lighter.is-shake {
+  animation: lighterShake 0.42s ease;
+}
+
+@keyframes lighterShake {
+  0%, 100% { filter: saturate(0.55) brightness(0.9); }
+  20% { margin-left: -9px; filter: saturate(0.8) brightness(1.1); }
+  45% { margin-left: 9px; }
+  70% { margin-left: -5px; }
+  88% { margin-left: 4px; }
+}
+
+/* Playful "hat bosa" toast */
+.locked-toast {
+  position: fixed;
+  left: 50%;
+  top: 22%;
+  transform: translate(-50%, 12px) scale(0.92);
+  z-index: 200;
+  padding: 13px 26px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(48, 20, 32, 0.96) 0%, rgba(28, 12, 20, 0.98) 100%);
+  border: 1.5px solid var(--gold);
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), 0 0 28px rgba(240, 201, 135, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
+}
+
+.locked-toast.is-show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* Ensure datetime-local icon is visible in dark mode */
+.admin-field input[type="datetime-local"] {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 235, 210, 0.18);
+  background: rgba(12, 6, 10, 0.65);
+  color: var(--cream);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  color-scheme: dark;
+  outline: none;
+}
+
+.admin-field input[type="datetime-local"]:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(240, 201, 135, 0.14);
+}
+
+/* ==========================================================================
    Polaroid Photo Crop Modal
    ========================================================================== */
 
