@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <base href="/Nosty/" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Happy Birthday — An Interactive Gift</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Tajawal:wght@400;500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="state-gift">
+  <!-- Ambient warm lighting overlay that brightens with flames -->
+  <div id="ambient-glow" aria-hidden="true"></div>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <!-- Fullscreen FX Canvas: floating dust motes, sparks, smoke, embers, confetti -->
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Minimal top bar -->
+  <header class="top-bar">
+    <div class="progress-dots" aria-label="Experience progress">
+      <span class="dot is-active" data-step="gift" title="Gift"></span>
+      <span class="dot" data-step="cake" title="Cake & Candles"></span>
+      <span class="dot" data-step="memories" title="Memories"></span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-admin" class="icon-btn" type="button" aria-label="Edit gift (Admin)" title="Edit Gift (Admin)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      </button>
+      <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound" title="Sound On/Off">
+        <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+      <button id="btn-replay" class="icon-btn" type="button" aria-label="Replay experience" title="Replay">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="1 4 1 10 7 10"></polyline>
+          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating burst flash when gift opens or memories unveil -->
+  <div id="light-bloom" aria-hidden="true"></div>
+
+  <!-- =========================================================
+       ACT 1: THE GIFT BOX & LIGHTER
+       ========================================================= -->
+  <main>
+    <section id="scene-gift" class="scene is-active" aria-label="Unwrap your birthday gift">
+      <div class="scene-header">
+        <p class="eyebrow" id="gift-eyebrow">For someone special</p>
+        <h1 class="display-title" id="gift-title">A little gift for you</h1>
+      </div>
+
+      <div class="gift-stage">
+        <div id="gift-shadow"></div>
+        <div id="gift-box" role="button" tabindex="0" aria-label="Gift box — hold flame on the wax seal to open">
+          <!-- Inner golden glow when opening -->
+          <div class="gift-inner-glow"></div>
+
+          <!-- Gift Lid -->
+          <div class="gift-lid">
+            <!-- Bow -->
+            <div class="gift-bow">
+              <span class="bow-loop bow-left"></span>
+              <span class="bow-loop bow-right"></span>
+              <span class="bow-tail bow-tail-left"></span>
+              <span class="bow-tail bow-tail-right"></span>
+              <span class="bow-knot"></span>
+            </div>
+            <div class="lid-body">
+              <div class="ribbon-v"></div>
+            </div>
+          </div>
+
+          <!-- Gift Base -->
+          <div class="gift-base">
+            <div class="ribbon-v"></div>
+            <div class="ribbon-h"></div>
+            <div class="base-sheen"></div>
+          </div>
+
+          <!-- Burnable Ribbon Wax Seal Target -->
+          <div id="burn-seal" aria-label="Hold lighter flame here">
+            <svg class="seal-ring" viewBox="0 0 100 100">
+              <circle class="seal-ring-bg" cx="50" cy="50" r="44"></circle>
+              <circle class="seal-ring-fill" id="burn-ring-fill" cx="50" cy="50" r="44"></circle>
+            </svg>
+            <div class="wax-disc">
+              <svg viewBox="0 0 24 24" class="seal-flame-icon" fill="currentColor">
+                <path d="M12 2.5C9.5 6.4 6 9.8 6 14a6 6 0 0 0 12 0c0-3.3-2-5.7-3.4-7.5-.2 1.8-1 3.1-2.2 3.8.5-2.6-.1-5.4-.4-7.8z" />
+              </svg>
+            </div>
+            <span class="seal-pulse"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hint-pill" id="gift-hint-pill">
+        <span class="hint-dot"></span>
+        <span id="gift-hint">Hold the lighter flame on the ribbon seal to unwrap it</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         ACT 2 & 3: THE CAKE, DRAGGABLE CANDLES, & MELTING
+         ========================================================= -->
+    <section id="scene-cake" class="scene" aria-label="Decorate and light the birthday cake">
+      <div class="scene-header">
+        <p class="eyebrow" id="cake-eyebrow">Make a moment</p>
+        <h2 class="display-title" id="cake-title">Place the candles on the cake</h2>
+      </div>
+
+      <div class="cake-stage">
+        <div id="cake-glow-halo" aria-hidden="true"></div>
+
+        <!-- The Cake -->
+        <div id="cake-wrap">
+          <!-- Candles sit inside this layer on top of the cake -->
+          <div id="cake-slots" aria-label="Candle slots on top of the cake"></div>
+
+          <!-- Rich Layered SVG Birthday Cake -->
+          <svg class="cake-svg" viewBox="0 0 420 270" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="standGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#a87c4f" />
+                <stop offset="28%" stop-color="#f3d49b" />
+                <stop offset="55%" stop-color="#c9965b" />
+                <stop offset="82%" stop-color="#f6dfb0" />
+                <stop offset="100%" stop-color="#8b6239" />
+              </linearGradient>
+              <linearGradient id="spongeBottom" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f7dfd0" />
+                <stop offset="100%" stop-color="#ddb09d" />
+              </linearGradient>
+              <linearGradient id="spongeTop" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fff2ea" />
+                <stop offset="100%" stop-color="#e8c3b3" />
+              </linearGradient>
+              <linearGradient id="frostingGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fffaf5" />
+                <stop offset="70%" stop-color="#f8e1dc" />
+                <stop offset="100%" stop-color="#eac2c4" />
+              </linearGradient>
+              <linearGradient id="berryGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f05a74" />
+                <stop offset="100%" stop-color="#9e1c3a" />
+              </linearGradient>
+              <radialGradient id="topOvalGrad" cx="50%" cy="40%" r="60%">
+                <stop offset="0%" stop-color="#fffdf9" />
+                <stop offset="75%" stop-color="#f9e6df" />
+                <stop offset="100%" stop-color="#e6c4bc" />
+              </radialGradient>
+            </defs>
+
+            <!-- Soft ground shadow -->
+            <ellipse cx="210" cy="248" rx="168" ry="15" fill="rgba(0,0,0,0.45)" />
+
+            <!-- Cake Stand -->
+            <ellipse cx="210" cy="242" rx="78" ry="11" fill="url(#standGrad)" />
+            <path d="M196 206 H224 L232 242 H188 L196 206Z" fill="url(#standGrad)" />
+            <ellipse cx="210" cy="204" rx="166" ry="20" fill="url(#standGrad)" />
+            <ellipse cx="210" cy="200" rx="162" ry="17" fill="#fae8c8" opacity="0.55" />
+
+            <!-- Bottom Tier -->
+            <path d="M74 138 H346 V192 C346 204 285 212 210 212 C135 212 74 204 74 192 V138Z" fill="url(#spongeBottom)" />
+            <!-- Cream filling stripe -->
+            <path d="M74 166 C135 178 285 178 346 166 V174 C285 186 135 186 74 174 V166Z" fill="#fff6f0" opacity="0.85" />
+            <!-- Frosting rim drips on bottom tier -->
+            <path d="M74 138 H346 V152 C336 163 324 150 315 168 C306 184 294 161 282 158 C268 155 262 178 248 175 C233 172 226 154 210 162 C194 170 184 184 170 174 C157 165 148 153 134 168 C121 182 108 155 96 160 C85 164 78 155 74 148 V138Z" fill="url(#frostingGrad)" />
+            <ellipse cx="210" cy="138" rx="136" ry="18" fill="#f2d2cb" />
+
+            <!-- Top Tier -->
+            <path d="M108 78 H312 V132 C312 142 266 150 210 150 C154 150 108 142 108 132 V78Z" fill="url(#spongeTop)" />
+            <!-- Subtle gold band accent -->
+            <path d="M108 124 C154 134 266 134 312 124 V129 C266 139 154 139 108 129 V124Z" fill="#e5b96f" opacity="0.7" />
+            <!-- Top frosting drips -->
+            <path d="M108 78 H312 V94 C300 106 289 92 280 112 C272 129 258 98 244 102 C230 106 226 122 212 119 C198 116 190 95 174 105 C160 114 152 128 140 108 C128 90 116 108 108 94 V78Z" fill="url(#frostingGrad)" />
+            <!-- Top surface -->
+            <ellipse cx="210" cy="78" rx="102" ry="20" fill="url(#topOvalGrad)" stroke="#efd2c9" stroke-width="1.5" />
+
+            <!-- Tiny decorative sprinkles on top edge -->
+            <circle cx="132" cy="82" r="2.2" fill="#e5b96f" />
+            <circle cx="155" cy="91" r="2" fill="#d97b93" />
+            <circle cx="182" cy="94" r="2.3" fill="#e5b96f" />
+            <circle cx="210" cy="96" r="2.2" fill="#f08080" />
+            <circle cx="238" cy="94" r="2.2" fill="#e5b96f" />
+            <circle cx="268" cy="90" r="2" fill="#d97b93" />
+            <circle cx="288" cy="83" r="2.2" fill="#e5b96f" />
+
+            <!-- Decorative berries on bottom shelf -->
+            <g>
+              <circle cx="96" cy="134" r="8" fill="url(#berryGrad)" />
+              <circle cx="93" cy="131" r="2" fill="#ffbbc8" opacity="0.7" />
+              <circle cx="113" cy="139" r="6.5" fill="url(#berryGrad)" />
+              <circle cx="324" cy="134" r="8" fill="url(#berryGrad)" />
+              <circle cx="321" cy="131" r="2" fill="#ffbbc8" opacity="0.7" />
+              <circle cx="307" cy="139" r="6.5" fill="url(#berryGrad)" />
+            </g>
+
+            <!-- Soft wax pool container rendered over top in HTML/CSS -->
+          </svg>
+
+          <!-- Pooled melted wax appears on top surface during melting -->
+          <div id="wax-pool"></div>
+        </div>
+
+        <!-- Tray holding unlit candles + status controls -->
+        <div id="tray-area">
+          <div id="candle-tray" aria-label="Unlit candles tray">
+            <span class="tray-label">Candles</span>
+            <div id="tray-candles"></div>
+          </div>
+
+          <div class="cake-controls">
+            <div class="hint-pill" id="cake-hint-pill">
+              <span class="hint-dot"></span>
+              <span id="cake-hint">Drag the candles onto the cake</span>
+            </div>
+            <button id="btn-skip-melt" class="ghost-btn is-hidden" type="button">
+              Open memories now →
+            </button>
+          </div>
+        </div>
+
+        <!-- Melting wish overlay -->
+        <div id="wish-banner" aria-live="polite">
+          <h3 id="wish-title">Close your eyes & make a wish...</h3>
+          <p id="wish-subtitle">Watch the candles melt to unlock your surprise</p>
+          <div class="melt-bar"><span id="melt-bar-fill"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         ACT 4: MEMORIES & HEARTFELT LETTER
+         ========================================================= -->
+    <section id="scene-memories" class="scene" aria-label="Birthday memories and message">
+      <div class="memories-container">
+        <header class="memories-hero">
+          <p class="eyebrow" id="memories-eyebrow">Unlocked just for you</p>
+          <h2 class="memories-title" id="memories-title">Happy Birthday ✨</h2>
+          <p class="memories-subtitle" id="memories-subtitle"></p>
+        </header>
+
+        <div id="memories-grid" class="memories-grid" aria-label="Memory gallery"></div>
+
+        <article class="letter-card">
+          <div class="letter-wax-mini" aria-hidden="true">♥</div>
+          <p class="eyebrow">A personal note</p>
+          <h3 id="letter-heading"></h3>
+          <div id="letter-body" class="letter-body"></div>
+          <div class="letter-signature">
+            <span id="letter-closing">With all my love,</span>
+            <strong id="letter-sender"></strong>
+          </div>
+        </article>
+
+        <footer class="memories-footer">
+          <button id="btn-replay-bottom" class="primary-btn" type="button">
+            Relight the moment ✨
+          </button>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <!-- Memory Lightbox Modal -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="lightbox-backdrop"></div>
+    <div class="lightbox-card">
+      <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close memory">&times;</button>
+      <div id="lightbox-media" class="lightbox-media"></div>
+      <div class="lightbox-content">
+        <span id="lightbox-date" class="polaroid-date"></span>
+        <h3 id="lightbox-title"></h3>
+        <p id="lightbox-caption"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Floating Brass Lighter -->
+  <div id="lighter" aria-hidden="true">
+    <div class="flame-anchor">
+      <div class="flame-halo"></div>
+      <div class="flame-outer"></div>
+      <div class="flame-mid"></div>
+      <div class="flame-core"></div>
+    </div>
+    <svg class="lighter-svg" viewBox="0 0 64 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="brassBody" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#8b6239" />
+          <stop offset="28%" stop-color="#f3d49b" />
+          <stop offset="56%" stop-color="#c99552" />
+          <stop offset="84%" stop-color="#f9e2b3" />
+          <stop offset="100%" stop-color="#7c542d" />
+        </linearGradient>
+        <linearGradient id="steelGuard" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#5d585a" />
+          <stop offset="50%" stop-color="#c7c2c4" />
+          <stop offset="100%" stop-color="#454042" />
+        </linearGradient>
+      </defs>
+      <!-- Open hinged lid tilted left -->
+      <path d="M12 46 L2 22 C0.5 18 3 14 7 14 L18 14 L20 46 Z" fill="url(#brassBody)" stroke="#6d4826" stroke-width="1" />
+      <!-- Chimney wind guard -->
+      <rect x="20" y="24" width="24" height="24" rx="2.5" fill="url(#steelGuard)" />
+      <circle cx="27" cy="32" r="2.2" fill="#22191e" />
+      <circle cx="37" cy="32" r="2.2" fill="#22191e" />
+      <circle cx="32" cy="40" r="2.2" fill="#22191e" />
+      <!-- Wick -->
+      <rect x="30.2" y="18" width="3.6" height="8" rx="1.2" fill="#3a2d28" />
+      <!-- Spark wheel -->
+      <rect x="44" y="31" width="9" height="10" rx="2" fill="#d9d1c7" stroke="#5d524c" stroke-width="1" />
+      <!-- Main brass body -->
+      <rect x="13" y="46" width="38" height="60" rx="7" fill="url(#brassBody)" stroke="#6d4826" stroke-width="1.2" />
+      <!-- Engraved star detail -->
+      <path d="M32 64 L34.2 72.5 L42 75 L34.2 77.5 L32 86 L29.8 77.5 L22 75 L29.8 72.5 Z" fill="#fff6e0" opacity="0.55" />
+      <!-- Soft sheen -->
+      <rect x="19" y="51" width="5" height="50" rx="2.5" fill="#ffffff" opacity="0.22" />
+    </svg>
+  </div>
+
+  <!-- Admin Editor Drawer -->
+  <div id="admin-overlay" class="admin-overlay" aria-hidden="true">
+    <div class="admin-backdrop" id="admin-backdrop"></div>
+    <aside class="admin-drawer" role="dialog" aria-modal="true" aria-label="Admin Editor">
+      <header class="admin-header">
+        <div>
+          <p class="admin-eyebrow">Admin Studio</p>
+          <h2 class="admin-title">Edit Birthday Gift</h2>
+        </div>
+        <button id="admin-close" class="icon-btn" type="button" aria-label="Close editor" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </header>
+
+      <div class="admin-jump-bar" aria-label="Quick preview scenes">
+        <span class="admin-jump-label">Preview:</span>
+        <button type="button" class="admin-chip" data-jump="gift">Gift</button>
+        <button type="button" class="admin-chip" data-jump="cake">Cake</button>
+        <button type="button" class="admin-chip" data-jump="memories">Memories</button>
+      </div>
+
+      <nav class="admin-tabs" role="tablist" aria-label="Editor sections">
+        <button type="button" class="admin-tab is-active" data-tab="general" role="tab">General</button>
+        <button type="button" class="admin-tab" data-tab="scenes" role="tab">Gift & Cake</button>
+        <button type="button" class="admin-tab" data-tab="memories" role="tab">Memories</button>
+        <button type="button" class="admin-tab" data-tab="letter" role="tab">Letter</button>
+        <button type="button" class="admin-tab" data-tab="music" role="tab">Music</button>
+      </nav>
+
+      <div class="admin-body">
+        <!-- Tab: General -->
+        <section class="admin-panel is-active" data-panel="general">
+          <label class="admin-field">
+            <span>Recipient Name (اسم الشخص)</span>
+            <input type="text" id="adm-recipientName" dir="auto" placeholder="e.g. Sarah" />
+          </label>
+          <label class="admin-field">
+            <span>Sender Name (اسم المرسل)</span>
+            <input type="text" id="adm-senderName" dir="auto" placeholder="e.g. Khaled" />
+          </label>
+          <label class="admin-field">
+            <span>Page Title Label</span>
+            <input type="text" id="adm-ageLabel" dir="auto" placeholder="e.g. Happy Birthday" />
+          </label>
+          <div class="admin-divider"></div>
+          <label class="admin-field">
+            <span>Memories Eyebrow</span>
+            <input type="text" id="adm-memoriesEyebrow" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Memories Main Title</span>
+            <input type="text" id="adm-memoriesTitle" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Memories Subtitle</span>
+            <textarea id="adm-memoriesSubtitle" rows="3" dir="auto"></textarea>
+          </label>
+        </section>
+
+        <!-- Tab: Gift & Cake -->
+        <section class="admin-panel" data-panel="scenes">
+          <h3 class="admin-section-title">Act 1 — Gift Box</h3>
+          <label class="admin-field">
+            <span>Gift Title</span>
+            <input type="text" id="adm-giftTitle" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Gift Hint</span>
+            <input type="text" id="adm-giftHint" dir="auto" />
+          </label>
+
+          <div class="admin-divider"></div>
+          <h3 class="admin-section-title">Act 2 & 3 — Cake & Candles</h3>
+          <div class="admin-row-2">
+            <label class="admin-field">
+              <span>Candle Count (3–7)</span>
+              <input type="number" id="adm-candleCount" min="3" max="7" />
+            </label>
+            <label class="admin-field">
+              <span>Melt Duration (sec)</span>
+              <input type="number" id="adm-meltDurationSeconds" min="4" max="60" />
+            </label>
+          </div>
+          <label class="admin-field">
+            <span>Place Candles Hint</span>
+            <input type="text" id="adm-cakePlaceHint" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Light Candles Hint</span>
+            <input type="text" id="adm-cakeLightHint" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Wish Title (During Melt)</span>
+            <input type="text" id="adm-wishTitle" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Wish Subtitle</span>
+            <input type="text" id="adm-wishSubtitle" dir="auto" />
+          </label>
+        </section>
+
+        <!-- Tab: Memories -->
+        <section class="admin-panel" data-panel="memories">
+          <div class="admin-memories-top">
+            <p class="admin-help">Upload photos directly from your device (auto-compressed & saved).</p>
+            <button type="button" id="adm-add-memory" class="admin-btn-secondary">+ Add Memory</button>
+          </div>
+          <div id="adm-memories-list" class="admin-memories-list"></div>
+        </section>
+
+        <!-- Tab: Letter -->
+        <section class="admin-panel" data-panel="letter">
+          <label class="admin-field">
+            <span>Letter Heading</span>
+            <input type="text" id="adm-letterHeading" dir="auto" />
+          </label>
+          <label class="admin-field">
+            <span>Letter Body (separate paragraphs with a blank line)</span>
+            <textarea id="adm-letterBody" rows="9" dir="auto"></textarea>
+          </label>
+          <label class="admin-field">
+            <span>Closing Line</span>
+            <input type="text" id="adm-letterClosing" dir="auto" placeholder="e.g. With all my love," />
+          </label>
+        </section>
+
+        <!-- Tab: Music -->
+        <section class="admin-panel" data-panel="music">
+          <p class="admin-help">Upload a background song track (MP3, M4A, WAV, OGG). It starts automatically on the first tap and is controlled by the Sound button in the top bar.</p>
+          <div class="adm-mem-card">
+            <div class="adm-mem-head">
+              <span class="adm-mem-badge">Background Song Track</span>
+              <button type="button" id="adm-music-remove" class="adm-mini-btn is-danger" style="display:none;">Remove</button>
+            </div>
+            <div class="adm-upload-row">
+              <label class="adm-upload-btn">
+                <span>Upload Song / Audio</span>
+                <input type="file" id="adm-music-upload" accept="audio/*" />
+              </label>
+              <button type="button" id="adm-music-preview" class="adm-mini-btn" style="display:none;">Play Preview</button>
+            </div>
+            <p id="adm-music-file-info" class="admin-help">No song uploaded yet.</p>
+            <label class="admin-field">
+              <span>Or paste audio URL / path (e.g. music/song.mp3)</span>
+              <input type="text" id="adm-music-src" dir="ltr" placeholder="music/song.mp3 or https://..." />
+            </label>
+            <label class="admin-field">
+              <span>Track Title (optional)</span>
+              <input type="text" id="adm-music-title" dir="auto" placeholder="e.g. Our Favorite Song" />
+            </label>
+            <label class="crop-zoom-row">
+              <span>Volume</span>
+              <input type="range" id="adm-music-volume" min="0" max="1" step="0.05" value="0.55" />
+              <span id="adm-music-volume-val" class="crop-zoom-val">55%</span>
+            </label>
+          </div>
+          <p class="admin-help">Tip: Browsers limit local Save storage (~5 MB). For full MP3 songs, put the file in a <code>music/</code> folder and enter <code>music/song.mp3</code>, or click <strong>Export config.js</strong>.</p>
+        </section>
+      </div>
+
+      <footer class="admin-footer">
+        <div class="admin-footer-row">
+          <button type="button" id="adm-save" class="admin-btn-primary">Save Changes</button>
+          <button type="button" id="adm-export" class="admin-btn-secondary" title="Download config.js with all your edits and photos">Export config.js</button>
+        </div>
+        <div class="admin-footer-meta">
+          <span id="adm-status" class="admin-status"></span>
+          <button type="button" id="adm-reset" class="admin-link-danger">Reset to Default</button>
+        </div>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- Polaroid Photo Crop Modal -->
+  <div id="crop-overlay" class="crop-overlay" aria-hidden="true">
+    <div class="crop-backdrop" id="crop-backdrop"></div>
+    <div class="crop-modal" role="dialog" aria-modal="true" aria-label="Crop photo to Polaroid frame">
+      <header class="crop-header">
+        <div>
+          <p class="admin-eyebrow">Polaroid Frame</p>
+          <h3 class="crop-title">Drag & Zoom to fit the frame</h3>
+        </div>
+        <button id="crop-cancel-x" class="icon-btn" type="button" aria-label="Cancel crop" title="Cancel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </header>
+
+      <div class="crop-stage-wrap">
+        <div class="crop-polaroid-shell">
+          <div id="crop-frame" class="crop-frame" title="Drag to reposition">
+            <img id="crop-bg-blur" class="crop-bg-blur" alt="" aria-hidden="true" draggable="false" />
+            <img id="crop-img" alt="Crop preview" draggable="false" />
+            <div class="crop-grid" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <p class="crop-frame-caption">Exact Polaroid Frame Preview (4 : 3.4)</p>
+        </div>
+      </div>
+
+      <div class="crop-controls">
+        <label class="crop-zoom-row">
+          <span>Zoom</span>
+          <input type="range" id="crop-zoom" min="0.35" max="3.5" step="0.01" value="1" />
+          <span id="crop-zoom-val" class="crop-zoom-val">1.0×</span>
+        </label>
+        <div class="crop-actions">
+          <button type="button" id="crop-reset" class="admin-btn-secondary">Reset</button>
+          <div class="crop-actions-right">
+            <button type="button" id="crop-cancel" class="admin-btn-secondary">Cancel</button>
+            <button type="button" id="crop-apply" class="admin-btn-primary">Apply Crop</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional Background Music Track -->
+  <audio id="bg-music" loop preload="auto"></audio>
+
+  <!-- Scripts -->
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

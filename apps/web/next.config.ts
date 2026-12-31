@@ -9,6 +9,14 @@ const nextConfig: NextConfig = {
         source: "/preview",
         destination: "/preview.html",
       },
+      {
+        source: "/Nosty",
+        destination: "/Nosty/index.html",
+      },
+      {
+        source: "/Nosty/",
+        destination: "/Nosty/index.html",
+      },
     ];
   },
 };
