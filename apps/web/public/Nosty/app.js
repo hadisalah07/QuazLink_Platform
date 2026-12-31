@@ -1,6 +1,6 @@
 (() => {
-  const STORAGE_KEY = "birthday_gift_custom_config_v1";
-  const IDB_NAME = "birthday_gift_admin_db";
+  const STORAGE_KEY = "birthday_gift_custom_config_v2";
+  const IDB_NAME = "birthday_gift_admin_db_v2";
   const IDB_STORE = "config";
   const DEFAULT_CFG = JSON.parse(JSON.stringify(window.BIRTHDAY_CONFIG || {}));
 
