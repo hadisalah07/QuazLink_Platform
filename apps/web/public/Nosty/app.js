@@ -1,6 +1,6 @@
 (() => {
-  const STORAGE_KEY = "birthday_gift_custom_config_v2";
-  const IDB_NAME = "birthday_gift_admin_db_v2";
+  const STORAGE_KEY = "birthday_gift_custom_config_v3";
+  const IDB_NAME = "birthday_gift_admin_db_v3";
   const IDB_STORE = "config";
   const DEFAULT_CFG = JSON.parse(JSON.stringify(window.BIRTHDAY_CONFIG || {}));
 
@@ -307,10 +307,22 @@
   }
 
   function unlockBackgroundMusic() {
-    if (musicUnlocked) return;
     musicUnlocked = true;
     syncBackgroundMusic();
   }
+
+  // Try gentle autoplay immediately, and retry on every real user gesture until playing
+  ["pointerdown", "click", "touchstart", "keydown"].forEach((ev) => {
+    window.addEventListener(
+      ev,
+      () => {
+        if (bgMusicEl && bgMusicEl.paused && !SoundFX.isMuted() && !adminOpen) {
+          unlockBackgroundMusic();
+        }
+      },
+      { passive: true, capture: true }
+    );
+  });
 
   // ---------- Gift Countdown Lock ----------
   function getUnlockTimestamp() {
@@ -389,8 +401,10 @@
       CFG.wishSubtitle || "Watch the candles melt to unlock your surprise";
     document.getElementById("memories-eyebrow").textContent =
       CFG.memoriesEyebrow || "Unlocked just for you";
-    document.getElementById("memories-title").textContent =
-      CFG.memoriesTitle || `Happy Birthday, ${CFG.recipientName || ""} ✨`;
+    const memTitleEl = document.getElementById("memories-title");
+    const cleanTitle = (CFG.memoriesTitle || `Happy Birthday, ${CFG.recipientName || ""}`).replace(/✨/g, "").trim();
+    const heartSvg = `<svg class="title-heart-svg" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;width:0.88em;height:0.88em;margin-left:0.22em;vertical-align:-0.08em;fill:url(#qlHeartGrad);filter:drop-shadow(0 0 10px rgba(244,114,182,0.55));"><defs><linearGradient id="qlHeartGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fda4af"/><stop offset="55%" stop-color="#f43f5e"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient></defs><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+    memTitleEl.innerHTML = `${cleanTitle.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}${heartSvg}`;
     document.getElementById("memories-subtitle").textContent = CFG.memoriesSubtitle || "";
     document.getElementById("letter-heading").textContent =
       CFG.letterHeading || "A note for your new year";

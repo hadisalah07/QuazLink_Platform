@@ -11,7 +11,7 @@ window.BIRTHDAY_CONFIG = {
   "wishSubtitle": "Watch the candles melt to unlock your surprise",
   "meltDurationSeconds": 8,
   "memoriesEyebrow": "Unlocked just for you",
-  "memoriesTitle": "Happy Birthday, Enas ✨",
+  "memoriesTitle": "Happy Birthday, Enas",
   "memoriesSubtitle": "Every little moment with you deserves to be kept warm like candlelight. Here are a few of my favorite memories with you.",
   "memories": [
     {
@@ -94,6 +94,6 @@ window.BIRTHDAY_CONFIG = {
   "music": {
     "src": "music/birthday-ambient.wav",
     "title": "Happy Birthday (Soft Music Box)",
-    "volume": 0.38
+    "volume": 0.62
   }
 };
