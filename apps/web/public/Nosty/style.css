@@ -2664,32 +2664,154 @@ body.admin-open #lighter {
   88% { margin-left: 4px; }
 }
 
-/* Playful "hat bosa" toast */
-.locked-toast {
+/* Frameless floating interactive "Haty Bosa !" & escalating kiss storm */
+.floating-bosa {
   position: fixed;
-  left: 50%;
-  top: 22%;
-  transform: translate(-50%, 12px) scale(0.92);
-  z-index: 200;
-  padding: 13px 26px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, rgba(48, 20, 32, 0.96) 0%, rgba(28, 12, 20, 0.98) 100%);
-  border: 1.5px solid var(--gold);
-  color: var(--cream);
+  z-index: 210;
+  transform: translate(-50%, -50%);
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: #ffe8c8;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
+  font-size: clamp(1.35rem, 3.2vw, 1.85rem);
+  font-weight: 700;
+  font-style: italic;
   letter-spacing: 0.02em;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), 0 0 28px rgba(240, 201, 135, 0.28);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  text-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(255, 120, 155, 0.65),
+    0 0 34px rgba(240, 201, 135, 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
   white-space: nowrap;
+  animation: bosaFloatUp 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition: transform 0.12s ease, text-shadow 0.12s ease;
 }
 
-.locked-toast.is-show {
-  opacity: 1;
-  transform: translate(-50%, 0) scale(1);
+.floating-bosa:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.floating-bosa.is-holding {
+  animation-play-state: paused;
+  color: #ffd0dc;
+  text-shadow:
+    0 2px 12px rgba(0, 0, 0, 0.78),
+    0 0 26px rgba(255, 95, 145, 0.95),
+    0 0 46px rgba(255, 175, 200, 0.7);
+}
+
+@keyframes bosaFloatUp {
+  0% {
+    opacity: 0;
+    margin-top: 8px;
+    scale: 0.72;
+  }
+  14% {
+    opacity: 1;
+    margin-top: -4px;
+    scale: 1.06;
+  }
+  30% {
+    scale: 1;
+  }
+  75% {
+    opacity: 1;
+    margin-top: -34px;
+  }
+  100% {
+    opacity: 0;
+    margin-top: -58px;
+    scale: 0.96;
+  }
+}
+
+/* Floating kiss emojis & lipstick kiss stamps */
+.kiss-particle {
+  position: fixed;
+  z-index: 205;
+  pointer-events: none;
+  user-select: none;
+  line-height: 1;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 6px 14px rgba(220, 60, 105, 0.45));
+  animation: kissBurst var(--k-dur, 1.4s) cubic-bezier(0.16, 0.88, 0.32, 1) forwards;
+}
+
+@keyframes kissBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(var(--k-rot0, 0deg));
+  }
+  18% {
+    opacity: 1;
+    transform: translate(
+      calc(-50% + var(--k-dx, 0px) * 0.35),
+      calc(-50% + var(--k-dy, -60px) * 0.35)
+    ) scale(var(--k-scale, 1.2)) rotate(var(--k-rot, 10deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(
+      calc(-50% + var(--k-dx, 0px)),
+      calc(-50% + var(--k-dy, -160px))
+    ) scale(calc(var(--k-scale, 1.2) * 0.72)) rotate(calc(var(--k-rot, 10deg) * 1.4));
+  }
+}
+
+.kiss-stamp {
+  position: fixed;
+  z-index: 204;
+  pointer-events: none;
+  user-select: none;
+  line-height: 1;
+  opacity: 0;
+  filter: drop-shadow(0 8px 22px rgba(220, 45, 95, 0.55));
+  animation: kissStampPop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes kissStampPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.1) rotate(var(--s-rot, -12deg));
+  }
+  16% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(0.96) rotate(var(--s-rot, -12deg));
+  }
+  30% {
+    transform: translate(-50%, -50%) scale(1.04) rotate(var(--s-rot, -12deg));
+  }
+  72% {
+    opacity: 0.82;
+    transform: translate(-50%, -50%) scale(1) rotate(var(--s-rot, -12deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -56%) scale(1.12) rotate(var(--s-rot, -12deg));
+  }
+}
+
+.kiss-glow-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 202;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 110, 155, var(--ga, 0.24)) 0%,
+    rgba(255, 180, 200, 0.08) 42%,
+    transparent 74%
+  );
+  animation: kissGlowFade 0.65s ease-out forwards;
+}
+
+@keyframes kissGlowFade {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* Ensure datetime-local icon is visible in dark mode */

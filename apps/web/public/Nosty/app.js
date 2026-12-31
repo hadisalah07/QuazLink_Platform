@@ -120,7 +120,8 @@
   const cdMinsEl = document.getElementById("cd-mins");
   const cdSecsEl = document.getElementById("cd-secs");
   const lockedToastEl = document.getElementById("locked-toast");
-  let lockedToastTimer = null;
+  let kissCombo = 0;
+  let kissComboResetTimer = null;
   let wasLocked = false;
 
   const cakeWrap = document.getElementById("cake-wrap");
@@ -337,17 +338,151 @@
     return target > 0 && Date.now() < target;
   }
 
-  function showLockedToast() {
-    if (!lockedToastEl) return;
-    lockedToastEl.textContent = (CFG.lockedMessage || "hat bosa 😘").trim() || "hat bosa 😘";
-    lockedToastEl.classList.add("is-show");
+  // ---------- Floating Frameless "Haty Bosa !" & Escalating Kiss Storm ----------
+  const KISS_EMOJIS = ["💋", "😘", "❤️", "💕", "💗", "💖", "💞"];
+
+  function spawnKissBurst(x, y, intensity = 1) {
+    const clamped = Math.max(1, Math.min(8, intensity));
+    const count = Math.round(3 + clamped * 2.8);
+
+    // Rosy warm glow flash that intensifies with taps/hold
+    const glow = document.createElement("div");
+    glow.className = "kiss-glow-flash";
+    glow.style.setProperty("--gx", `${x}px`);
+    glow.style.setProperty("--gy", `${y}px`);
+    glow.style.setProperty("--ga", `${Math.min(0.42, 0.12 + clamped * 0.04).toFixed(2)}`);
+    document.body.appendChild(glow);
+    setTimeout(() => glow.remove(), 680);
+
+    // Bursting kiss & heart particles around (x, y)
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement("span");
+      p.className = "kiss-particle";
+      p.textContent = KISS_EMOJIS[Math.floor(Math.random() * KISS_EMOJIS.length)];
+      const spread = 110 + clamped * 46;
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 45 + Math.random() * spread;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist - (35 + clamped * 12);
+      const size = (18 + Math.random() * (14 + clamped * 4)).toFixed(0);
+      const scale = (0.9 + Math.random() * 0.55 + clamped * 0.06).toFixed(2);
+      const rot = (Math.random() * 44 - 22).toFixed(1);
+      const dur = (1.1 + Math.random() * 0.7).toFixed(2);
+
+      p.style.left = `${x}px`;
+      p.style.top = `${y}px`;
+      p.style.fontSize = `${size}px`;
+      p.style.setProperty("--k-dx", `${dx.toFixed(0)}px`);
+      p.style.setProperty("--k-dy", `${dy.toFixed(0)}px`);
+      p.style.setProperty("--k-scale", scale);
+      p.style.setProperty("--k-rot0", `${(-rot).toFixed(1)}deg`);
+      p.style.setProperty("--k-rot", `${rot}deg`);
+      p.style.setProperty("--k-dur", `${dur}s`);
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), Math.ceil(Number(dur) * 1000) + 60);
+    }
+
+    // Giant lipstick kiss stamps across the screen as intensity climbs!
+    const stampCount = clamped >= 5 ? 3 : clamped >= 3 ? 2 : 1;
+    for (let s = 0; s < stampCount; s++) {
+      const stamp = document.createElement("span");
+      stamp.className = "kiss-stamp";
+      stamp.textContent = "💋";
+      const sx = s === 0
+        ? x + (Math.random() - 0.5) * 80
+        : width * (0.18 + Math.random() * 0.64);
+      const sy = s === 0
+        ? y + (Math.random() - 0.5) * 60
+        : height * (0.18 + Math.random() * 0.62);
+      stamp.style.left = `${Math.max(40, Math.min(width - 40, sx))}px`;
+      stamp.style.top = `${Math.max(40, Math.min(height - 40, sy))}px`;
+      stamp.style.fontSize = `${Math.round(38 + clamped * 9 + Math.random() * 14)}px`;
+      stamp.style.setProperty("--s-rot", `${(Math.random() * 34 - 17).toFixed(1)}deg`);
+      document.body.appendChild(stamp);
+      setTimeout(() => stamp.remove(), 1420);
+    }
+
+    // Cute soft pop sound
+    SoundFX.ignite(Math.min(6, Math.floor(clamped)));
+  }
+
+  function showLockedToast(clientX, clientY) {
+    if (lockedToastEl) lockedToastEl.classList.remove("is-show");
+
+    const x = typeof clientX === "number" && clientX > 0 ? clientX : lighter.x || width * 0.5;
+    const y = typeof clientY === "number" && clientY > 0 ? clientY : lighter.y || height * 0.5;
+
+    // Gentle shake on the locked lighter
     lighterEl.classList.remove("is-shake");
     void lighterEl.offsetWidth;
     lighterEl.classList.add("is-shake");
-    clearTimeout(lockedToastTimer);
-    lockedToastTimer = setTimeout(() => {
-      lockedToastEl.classList.remove("is-show");
-    }, 2200);
+
+    // Escalate combo if user keeps tapping
+    kissCombo = Math.min(8, kissCombo + 1);
+    clearTimeout(kissComboResetTimer);
+    kissComboResetTimer = setTimeout(() => {
+      kissCombo = 0;
+    }, 3200);
+
+    const text = (CFG.lockedMessage || "Haty Bosa !").trim() || "Haty Bosa !";
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "floating-bosa";
+    el.textContent = text;
+    el.style.left = `${Math.max(70, Math.min(width - 70, x))}px`;
+    el.style.top = `${Math.max(60, Math.min(height - 60, y - 16))}px`;
+    el.setAttribute("aria-label", text);
+
+    let removeTimer = null;
+    let holdInterval = null;
+    let holdPower = kissCombo;
+
+    const scheduleRemove = (delay = 2600) => {
+      clearTimeout(removeTimer);
+      removeTimer = setTimeout(() => {
+        clearInterval(holdInterval);
+        el.remove();
+      }, delay);
+    };
+
+    const fireKiss = (ev) => {
+      ev.stopPropagation();
+      const r = el.getBoundingClientRect();
+      const cx = ev.clientX || r.left + r.width / 2;
+      const cy = ev.clientY || r.top + r.height / 2;
+      holdPower = Math.min(8, holdPower + 1);
+      kissCombo = holdPower;
+      clearTimeout(kissComboResetTimer);
+      kissComboResetTimer = setTimeout(() => { kissCombo = 0; }, 3200);
+      spawnKissBurst(cx, cy, holdPower);
+    };
+
+    el.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      el.classList.add("is-holding");
+      clearTimeout(removeTimer);
+      fireKiss(ev);
+      // Continuous escalating kiss shower while holding!
+      holdInterval = setInterval(() => {
+        const r = el.getBoundingClientRect();
+        holdPower = Math.min(8, holdPower + 0.65);
+        kissCombo = Math.round(holdPower);
+        spawnKissBurst(r.left + r.width / 2, r.top + r.height / 2, holdPower);
+      }, 220);
+    });
+
+    const stopHold = () => {
+      el.classList.remove("is-holding");
+      clearInterval(holdInterval);
+      holdInterval = null;
+      scheduleRemove(1400);
+    };
+    el.addEventListener("pointerup", stopHold);
+    el.addEventListener("pointercancel", stopHold);
+    el.addEventListener("pointerleave", stopHold);
+
+    document.body.appendChild(el);
+    scheduleRemove(2600);
   }
 
   function updateCountdownUI() {
@@ -1469,17 +1604,17 @@
     }
   });
 
-  // Clicking the locked lighter or gift box before countdown hits 0 shows "hat bosa 😘"
+  // Clicking the locked lighter or gift box before countdown hits 0 spawns floating "Haty Bosa !" right where clicked
   lighterEl.addEventListener("pointerdown", (e) => {
     if (phase === "GIFT" && isLighterLocked() && !adminOpen) {
       e.stopPropagation();
-      showLockedToast();
+      showLockedToast(e.clientX, e.clientY);
     }
   });
 
-  giftBox.addEventListener("pointerdown", () => {
+  giftBox.addEventListener("pointerdown", (e) => {
     if (phase === "GIFT" && isLighterLocked() && !adminOpen) {
-      showLockedToast();
+      showLockedToast(e.clientX, e.clientY);
     }
   });
 
