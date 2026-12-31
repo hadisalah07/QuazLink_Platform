@@ -1706,6 +1706,21 @@
       if (phase === "CAKE_PLACE") {
         setupCake();
       }
+      // 1. Save persistently to server so EVERY device sees the update immediately
+      try {
+        const res = await fetch("/api/nosty/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ config: CFG }),
+        });
+        if (!res.ok) {
+          throw new Error(`Server save failed (${res.status})`);
+        }
+      } catch (err) {
+        console.warn("[Nosty] Server save failed, kept locally:", err);
+        throw err;
+      }
+      // 2. Also mirror locally for instant reload
       await idbSaveConfig(CFG);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(CFG));
@@ -1714,6 +1729,7 @@
     resetConfig() {
       localStorage.removeItem(STORAGE_KEY);
       idbClearConfig();
+      fetch("/api/nosty/config", { method: "DELETE" }).catch(() => {});
       CFG = JSON.parse(JSON.stringify(DEFAULT_CFG));
       window.BIRTHDAY_CONFIG = CFG;
       applyConfig();
@@ -1745,15 +1761,28 @@
   setLighterVisible(true);
   requestAnimationFrame(tick);
 
-  // Hydrate larger saved config (videos/songs/photos) from IndexedDB seamlessly
-  idbGetConfig().then((stored) => {
-    if (!stored) return;
+  // Hydrate latest config from server first (shared across ALL devices), fallback to IndexedDB
+  (async () => {
+    let loaded = null;
+    try {
+      const res = await fetch(`/api/nosty/config?t=${Date.now()}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.config && typeof json.config === "object") {
+          loaded = json.config;
+        }
+      }
+    } catch {}
+    if (!loaded) {
+      loaded = await idbGetConfig();
+    }
+    if (!loaded) return;
     CFG = applyMemory5DefaultMigration(
-      Object.assign({}, JSON.parse(JSON.stringify(DEFAULT_CFG)), stored)
+      Object.assign({}, JSON.parse(JSON.stringify(DEFAULT_CFG)), loaded)
     );
     window.BIRTHDAY_CONFIG = CFG;
     applyConfig();
     if (phase === "CAKE_PLACE") setupCake();
     window.dispatchEvent(new CustomEvent("birthday-config-hydrated"));
-  });
+  })();
 })();
