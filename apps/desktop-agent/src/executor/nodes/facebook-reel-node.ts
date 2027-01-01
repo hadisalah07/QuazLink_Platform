@@ -60,6 +60,62 @@ export class FacebookReelNode implements IPlatformNode {
     return null;
   }
 
+  private async dismissPopups(page: Page, onProgress: (msg: string) => void): Promise<boolean> {
+    const clicked = await page.evaluate(() => {
+      const dismissLabels = [
+        'not now',
+        'ليس الآن',
+        'maybe later',
+        'لاحقاً',
+        'skip',
+        'تخطي',
+        'close',
+        'إغلاق',
+      ];
+      const dialogs = Array.from(document.querySelectorAll('div[role="dialog"]'));
+      for (const dialog of dialogs.reverse()) {
+        const dRect = dialog.getBoundingClientRect();
+        const dStyle = window.getComputedStyle(dialog);
+        if (dRect.width < 100 || dRect.height < 80 || dStyle.display === 'none' || dStyle.visibility === 'hidden') {
+          continue;
+        }
+        const text = (dialog.textContent || '').toLowerCase();
+        // Only dismiss upsell / contact / boost popups (never the main Create Reel dialog)
+        const isUpsellPopup =
+          text.includes('add a whatsapp button') ||
+          text.includes('make it easier to contact you') ||
+          text.includes('whatsapp') ||
+          text.includes('boost') ||
+          text.includes('ترويج') ||
+          text.includes('not now') ||
+          text.includes('ليس الآن');
+        if (!isUpsellPopup) continue;
+
+        const buttons = Array.from(
+          dialog.querySelectorAll('div[role="button"], button, [aria-label]')
+        ) as HTMLElement[];
+        for (const btn of buttons) {
+          const r = btn.getBoundingClientRect();
+          if (r.width < 16 || r.height < 16) continue;
+          const txt = (btn.innerText || '').trim().toLowerCase();
+          const aria = (btn.getAttribute('aria-label') || '').trim().toLowerCase();
+          if (dismissLabels.some((lbl) => txt === lbl || aria === lbl)) {
+            btn.click();
+            return btn.innerText?.trim() || btn.getAttribute('aria-label') || 'Not now';
+          }
+        }
+      }
+      return null;
+    });
+
+    if (clicked) {
+      onProgress(`[FacebookReelNode] Dismissed Facebook popup via "${clicked}".`);
+      await page.waitForTimeout(1200);
+      return true;
+    }
+    return false;
+  }
+
   public async execute(params: NodeExecutionParams): Promise<NodeExecutionResult> {
     const { page, content, images, targetUrl, onProgress, abortSignal } = params;
 
@@ -127,6 +183,7 @@ export class FacebookReelNode implements IPlatformNode {
         if (abortSignal?.aborted) {
           return { success: false, error: 'Aborted during Facebook Reel wizard steps.' };
         }
+        await this.dismissPopups(page, onProgress);
         const clickedNext = await this.clickButtonByText(page, ['Next', 'التالي'], 10_000);
         if (clickedNext) {
           onProgress(`[FacebookReelNode] Step ${i}: Clicked "${clickedNext}".`);
@@ -135,6 +192,9 @@ export class FacebookReelNode implements IPlatformNode {
           break;
         }
       }
+
+      // Dismiss any "Add WhatsApp button" / upsell modal right after landing on Share step
+      await this.dismissPopups(page, onProgress);
 
       // 6. Enter caption / description if textbox is present
       if (content && content.trim()) {
@@ -158,7 +218,8 @@ export class FacebookReelNode implements IPlatformNode {
         }
       }
 
-      // 7. Click final Share / Publish button
+      // 7. Click final Share / Publish button (dismissing any late upsell popup first)
+      await this.dismissPopups(page, onProgress);
       onProgress('[FacebookReelNode] Clicking Share / Publish Reel button...');
       const shared = await this.clickButtonByText(
         page,
@@ -172,13 +233,71 @@ export class FacebookReelNode implements IPlatformNode {
         };
       }
 
-      onProgress(`[FacebookReelNode] Clicked "${shared}". Waiting for upload confirmation...`);
-      await page.waitForTimeout(8000);
+      onProgress(`[FacebookReelNode] Clicked "${shared}". Waiting for upload confirmation & dismissing popups...`);
 
-      onProgress('✅ [FacebookReelNode] Facebook Reel submitted successfully!');
+      // 8. Actively verify publication (up to 45s) instead of returning success blindly
+      const confirmDeadline = Date.now() + 45_000;
+      let confirmed = false;
+      let retriedShare = false;
+
+      while (Date.now() < confirmDeadline) {
+        if (abortSignal?.aborted) {
+          return { success: false, error: 'Aborted while waiting for Facebook Reel publish confirmation.' };
+        }
+
+        // Handle post-click popups (e.g. "Make it easier to contact you -> Add WhatsApp button / Not now")
+        const dismissed = await this.dismissPopups(page, onProgress);
+        if (dismissed && !retriedShare) {
+          retriedShare = true;
+          const retryBtn = await this.clickButtonByText(
+            page,
+            ['Share', 'Share reel', 'Publish', 'Post', 'مشاركة', 'نشر', 'مشاركة المقطع'],
+            4000
+          );
+          if (retryBtn) {
+            onProgress(`[FacebookReelNode] Re-clicked "${retryBtn}" after dismissing popup.`);
+          }
+        }
+
+        const state = await page.evaluate(() => {
+          const url = window.location.href;
+          const bodyText = (document.body?.innerText || '').toLowerCase();
+          const leftCreator = !url.includes('/reels/create');
+          const hasConfirmToast =
+            bodyText.includes('your reel is shared') ||
+            bodyText.includes('reel has been shared') ||
+            bodyText.includes('reel posted') ||
+            bodyText.includes('video is processing') ||
+            bodyText.includes('تمت مشاركة') ||
+            bodyText.includes('تم نشر') ||
+            bodyText.includes('جاري معالجة');
+          return { leftCreator, hasConfirmToast, url };
+        });
+
+        if (state.leftCreator || state.hasConfirmToast) {
+          confirmed = true;
+          onProgress(
+            state.leftCreator
+              ? `✅ [FacebookReelNode] Confirmed: left /reels/create -> ${state.url}`
+              : '✅ [FacebookReelNode] Confirmed: Facebook Reel publish/processing toast detected.'
+          );
+          break;
+        }
+
+        await page.waitForTimeout(1500);
+      }
+
+      if (!confirmed) {
+        return {
+          success: false,
+          error:
+            '[FacebookReelNode] Still on /reels/create after 45s without confirmation toast (popup or copyright check may have blocked publish).',
+        };
+      }
+
       return {
         success: true,
-        resultMessage: 'Facebook Reel published via isolated FacebookReelNode.',
+        resultMessage: 'Facebook Reel published and verified via isolated FacebookReelNode.',
       };
     } catch (err: any) {
       return {
