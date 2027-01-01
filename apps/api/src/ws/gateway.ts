@@ -135,6 +135,7 @@ interface AuthenticatedSocket extends WebSocket {
 
 interface PendingRenderEntry {
   deviceId: string;
+  onProgress?: (message: string, percent?: number) => void;
   resolve: (result: {
     rendered: boolean;
     videoUrl?: string;
@@ -380,6 +381,13 @@ export function setupWebSocketGateway(server: HttpServer) {
 
           if (msg.type === 'render:progress' && typeof msg.renderId === 'string') {
             console.log(`🎬 Render #${msg.renderId} Progress: ${msg.message || ''}`);
+            const pending = pendingRenders.get(msg.renderId);
+            if (pending?.onProgress) {
+              pending.onProgress(
+                typeof msg.message === 'string' ? msg.message : 'Rendering...',
+                typeof msg.percent === 'number' ? msg.percent : undefined
+              );
+            }
           }
 
           if (msg.type === 'render:completed' && typeof msg.renderId === 'string') {
@@ -864,7 +872,8 @@ export function findOnlineRenderRunner(userId: string): { deviceId: string; sock
 
 export async function dispatchRenderToLocalRunner(
   userId: string,
-  script: Record<string, any>
+  script: Record<string, any>,
+  onProgress?: (message: string, percent?: number) => void
 ): Promise<{
   rendered: boolean;
   videoUrl?: string;
@@ -917,7 +926,7 @@ export async function dispatchRenderToLocalRunner(
       });
     }, RENDER_DISPATCH_TIMEOUT_MS + 15_000);
 
-    pendingRenders.set(renderId, { deviceId: target.deviceId, resolve, timer });
+    pendingRenders.set(renderId, { deviceId: target.deviceId, onProgress, resolve, timer });
 
     target.socket.send(
       JSON.stringify({

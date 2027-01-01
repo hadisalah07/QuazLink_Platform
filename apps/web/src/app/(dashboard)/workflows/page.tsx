@@ -127,6 +127,22 @@ export default function WorkflowsPage() {
     return () => clearInterval(id);
   }, []);
 
+  // Poll every 2.5s only while a workflow is actively running so live step/frame % stays fresh
+  const anyWorkflowRunning = Boolean(
+    runningId || liveRunningIds.size > 0 || workflows.some((w) => w.isRunning)
+  );
+  React.useEffect(() => {
+    if (!anyWorkflowRunning) return;
+    const pollId = setInterval(() => {
+      if (!syncInFlightRef.current) {
+        getWorkflows(false)
+          .then((wfs) => setWorkflows(wfs))
+          .catch(() => {});
+      }
+    }, 2500);
+    return () => clearInterval(pollId);
+  }, [anyWorkflowRunning]);
+
   React.useEffect(() => {
     getMe()
       .then((u) => {
@@ -998,10 +1014,19 @@ export default function WorkflowsPage() {
                   {(() => {
                     const isExecutingNow =
                       Boolean(wf.isRunning) || liveRunningIds.has(wf.id) || runningId === wf.id;
+                    const liveStatus = (wf as any).liveStatus as
+                      | { stage: string; percent?: number; updatedAt: number }
+                      | null
+                      | undefined;
                     const cd = isExecutingNow
                       ? {
-                          text: isAr ? "⚡ جاري التنفيذ والنشر الآن..." : "⚡ Executing & publishing now...",
+                          text: liveStatus?.stage
+                            ? `⚡ ${liveStatus.stage}${typeof liveStatus.percent === "number" ? ` (${liveStatus.percent}%)` : ""}`
+                            : isAr
+                            ? "⚡ جاري التنفيذ والنشر الآن..."
+                            : "⚡ Executing & publishing now...",
                           isDueSoon: true,
+                          percent: liveStatus?.percent,
                         }
                       : getRemainingLabel(wf);
                     const hasCycle = (wf.totalCatalogProducts || 0) > 0;
@@ -1009,15 +1034,25 @@ export default function WorkflowsPage() {
                     return (
                       <div className="pt-1 flex flex-wrap items-center gap-2">
                         {cd && (
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
-                              cd.isDueSoon
-                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 animate-pulse"
-                                : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
-                            }`}
-                          >
-                            {cd.text}
-                          </span>
+                          <div className="flex flex-col gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
+                                cd.isDueSoon
+                                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                                  : "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+                              }`}
+                            >
+                              {cd.text}
+                            </span>
+                            {isExecutingNow && typeof (cd as any).percent === "number" && (
+                              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                <div
+                                  className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-500"
+                                  style={{ width: `${Math.min(100, Math.max(5, (cd as any).percent))}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
                         )}
                         {hasCycle && (
                           <span

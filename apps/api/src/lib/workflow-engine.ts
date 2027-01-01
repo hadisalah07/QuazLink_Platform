@@ -10,10 +10,25 @@ import { liveHub } from '../ws/liveHub';
 import { telegramService } from '../services/telegramService';
 
 const runningWorkflows = new Set<string>();
+const workflowLiveStatus = new Map<string, { stage: string; percent?: number; updatedAt: number }>();
 let schedulerStarted = false;
 
 export function isWorkflowRunning(workflowId: string): boolean {
   return runningWorkflows.has(workflowId);
+}
+
+export function setWorkflowLiveStatus(workflowId: string, stage: string, percent?: number): void {
+  workflowLiveStatus.set(workflowId, { stage, percent, updatedAt: Date.now() });
+}
+
+export function getWorkflowLiveStatus(
+  workflowId: string
+): { stage: string; percent?: number; updatedAt: number } | null {
+  return workflowLiveStatus.get(workflowId) || null;
+}
+
+export function clearWorkflowLiveStatus(workflowId: string): void {
+  workflowLiveStatus.delete(workflowId);
 }
 
 export function normalizeProductTitle(title: string): string {
@@ -452,6 +467,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     if (!products || products.length === 0) {
       throw new Error(`Catalog "${catalog.name}" returned 0 products.`);
     }
+    setWorkflowLiveStatus(workflow.id, `Selecting next product from ${catalog.name}...`, 12);
 
     // Detect any newly added catalog products and queue them as Up Next
     const syncedArrivals = await syncWorkflowNewArrivals(workflow, products);
@@ -466,6 +482,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     const activeCycle = picked.activeCycle;
 
     // Generate AI ad copy using the exact same pipeline as /compose
+    setWorkflowLiveStatus(workflow.id, 'Writing AI ad copy (Gemini)...', 22);
     const copyOptions = (workflow.copyOptions || {}) as AdCopyOptions;
     const generated = await generateAdCopyForProduct({
       userId: workflow.userId,
@@ -505,8 +522,19 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
 
         let renderedUrl: string | undefined;
         if (findOnlineRenderRunner(workflow.userId)) {
+          setWorkflowLiveStatus(workflow.id, 'Directing AI Reel script & music mood...', 32);
           const script = await generateVideoAdScript(videoProduct, videoOpts);
-          const localRes = await dispatchRenderToLocalRunner(workflow.userId, script);
+          setWorkflowLiveStatus(workflow.id, 'Sending Reel job to Desktop Runner...', 38);
+          const localRes = await dispatchRenderToLocalRunner(
+            workflow.userId,
+            script,
+            (msg, pct) => {
+              const cleanMsg = String(msg || '').replace(/^\[ReelVideoWorker\]\s*/i, '');
+              const mappedPct =
+                typeof pct === 'number' ? Math.round(38 + (pct / 100) * 52) : undefined;
+              setWorkflowLiveStatus(workflow.id, cleanMsg || 'Rendering MP4...', mappedPct);
+            }
+          );
           if (localRes.rendered && localRes.videoUrl) {
             renderedUrl = localRes.videoUrl;
           } else {
@@ -602,6 +630,13 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         mediaUrls.length === 1 &&
         /\.mp4($|\?)/i.test(mediaUrls[0]);
       const dispatchPlatform = isFbReelOnly ? 'facebook_reel' : acc.platform;
+      setWorkflowLiveStatus(
+        workflow.id,
+        isFbReelOnly
+          ? 'Publishing Reel to Facebook (/reels/create)...'
+          : `Publishing to ${dispatchPlatform}...`,
+        95
+      );
 
       const dispatched = await dispatchJobToLocalRunner(workflow.userId, {
         id: job.id,
@@ -751,6 +786,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     throw err;
   } finally {
     runningWorkflows.delete(workflowId);
+    clearWorkflowLiveStatus(workflowId);
   }
 }
 

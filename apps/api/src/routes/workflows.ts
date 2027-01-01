@@ -3,6 +3,7 @@ import prisma from '../prisma';
 import {
   executeWorkflow,
   getNextRandomDailySchedule,
+  getWorkflowLiveStatus,
   isWorkflowRunning,
   pickNextUnpublishedProduct,
   syncWorkflowNewArrivals,
@@ -137,6 +138,7 @@ router.get('/', async (req: Request, res: Response) => {
         return {
           ...safeWf,
           isRunning: isWorkflowRunning(wf.id),
+          liveStatus: getWorkflowLiveStatus(wf.id),
           resolvedSchedule,
           lastProductSnapshot: lastSnapshot || null,
           nextProduct,
