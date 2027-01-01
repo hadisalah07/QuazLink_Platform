@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Film, Loader2, X, Download, CheckCircle2, Sparkles, Music } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { BrandLogoPicker } from "@/components/compose/BrandLogoPicker";
 import {
   generateVideoAd,
   getCatalogProducts,
@@ -46,6 +47,7 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
   const [price, setPrice] = React.useState("");
   const [compareAtPrice, setCompareAtPrice] = React.useState("");
   const [imageUrl, setImageUrl] = React.useState("");
+  const [includeLogo, setIncludeLogo] = React.useState(false);
   const [brandLogoDataUri, setBrandLogoDataUri] = React.useState("");
   const [opts, setOpts] = React.useState<VideoAdOptions>(DEFAULT_OPTS);
 
@@ -98,7 +100,7 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
         },
         videoOptions: {
           ...opts,
-          brandLogoUrl: brandLogoDataUri || undefined,
+          brandLogoUrl: includeLogo && brandLogoDataUri ? brandLogoDataUri : undefined,
         },
       });
       setResult(res);
@@ -222,57 +224,13 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
               />
             </div>
 
-            {/* Optional Brand Logo Upload */}
-            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
-              {brandLogoDataUri ? (
-                <img
-                  src={brandLogoDataUri}
-                  alt="Brand Logo"
-                  className="w-9 h-9 rounded-lg object-cover border border-amber-400/50 bg-black shrink-0"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-lg border border-dashed border-white/15 bg-white/[0.03] flex items-center justify-center text-[9px] text-gray-400 shrink-0">
-                  LOGO
-                </div>
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="text-[11px] font-semibold text-gray-200">
-                  {isAr ? "لوجو البراند (اختياري)" : "Brand Logo (optional)"}
-                </div>
-                <div className="text-[10px] text-gray-500">
-                  {isAr ? "PNG / JPG / WebP — بحد أقصى 500 KB" : "PNG / JPG / WebP — max 500 KB"}
-                </div>
-              </div>
-              <label className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold cursor-pointer hover:bg-amber-500/25 shrink-0">
-                {isAr ? "رفع لوجو" : "Upload Logo"}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    if (file.size > 500 * 1024) {
-                      setError(isAr ? "حجم اللوجو يجب ألا يتعدى 500 KB" : "Logo must be <= 500 KB.");
-                      return;
-                    }
-                    const reader = new FileReader();
-                    reader.onload = () => setBrandLogoDataUri(String(reader.result || ""));
-                    reader.readAsDataURL(file);
-                  }}
-                />
-              </label>
-              {brandLogoDataUri && (
-                <button
-                  type="button"
-                  onClick={() => setBrandLogoDataUri("")}
-                  className="p-1 text-gray-400 hover:text-red-400 cursor-pointer"
-                  title={isAr ? "حذف اللوجو" : "Remove logo"}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
+            {/* Persistent Brand Logo Library Picker */}
+            <BrandLogoPicker
+              enabled={includeLogo}
+              selectedLogoUrl={brandLogoDataUri}
+              onToggleEnabled={setIncludeLogo}
+              onSelectLogo={setBrandLogoDataUri}
+            />
 
             {/* Element Toggles */}
             <div className="flex flex-wrap gap-1.5 pt-1">

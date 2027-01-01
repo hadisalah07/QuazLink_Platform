@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { requireAuth } from '../middleware/auth';
 
 const router = Router();
 
@@ -149,6 +150,98 @@ router.post('/upload/:renderId', async (req, res) => {
       }
     });
   });
+});
+
+function getBrandLogosDir(): string {
+  return path.join(path.dirname(getVideoOutDir()), '.brand-logos');
+}
+
+function getUserLogosPath(userId: string): string {
+  const safeUser = String(userId || '').replace(/[^a-z0-9_-]/gi, '');
+  return path.join(getBrandLogosDir(), `${safeUser}.json`);
+}
+
+interface SavedBrandLogo {
+  id: string;
+  name: string;
+  dataUri: string;
+  createdAt: string;
+}
+
+function readUserLogos(userId: string): SavedBrandLogo[] {
+  try {
+    const file = getUserLogosPath(userId);
+    if (!fs.existsSync(file)) return [];
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeUserLogos(userId: string, logos: SavedBrandLogo[]): void {
+  const dir = getBrandLogosDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const file = getUserLogosPath(userId);
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(logos), 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+/**
+ * GET /api/reel-video/logos
+ * Returns all saved brand logos for the authenticated user.
+ */
+router.get('/logos', requireAuth, (req, res) => {
+  const userId = (req as any).user?.id as string | undefined;
+  if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  return res.json({ success: true, logos: readUserLogos(userId) });
+});
+
+/**
+ * POST /api/reel-video/logos
+ * Saves a reusable brand logo (PNG/JPG/WebP data URI, <= 500 KB decoded) for the authenticated user.
+ */
+router.post('/logos', requireAuth, (req, res) => {
+  const userId = (req as any).user?.id as string | undefined;
+  if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const name = String(req.body?.name || '').trim().slice(0, 48) || 'Brand Logo';
+  const dataUri = String(req.body?.dataUri || '').trim();
+  if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(dataUri)) {
+    return res.status(400).json({ success: false, error: 'Logo must be PNG, JPG, or WebP data URI.' });
+  }
+  // Rough decoded size limit (~550 KB)
+  if (dataUri.length > 780_000) {
+    return res.status(413).json({ success: false, error: 'Logo exceeds 500 KB limit.' });
+  }
+
+  const existing = readUserLogos(userId);
+  if (existing.length >= 12) {
+    return res.status(400).json({ success: false, error: 'Maximum 12 saved brand logos per account.' });
+  }
+
+  const logo: SavedBrandLogo = {
+    id: crypto.randomBytes(6).toString('hex'),
+    name,
+    dataUri,
+    createdAt: new Date().toISOString(),
+  };
+  writeUserLogos(userId, [logo, ...existing]);
+  return res.json({ success: true, logo, logos: [logo, ...existing] });
+});
+
+/**
+ * DELETE /api/reel-video/logos/:id
+ */
+router.delete('/logos/:id', requireAuth, (req, res) => {
+  const userId = (req as any).user?.id as string | undefined;
+  if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const id = String(req.params.id || '').trim();
+  const next = readUserLogos(userId).filter((l) => l.id !== id);
+  writeUserLogos(userId, next);
+  return res.json({ success: true, logos: next });
 });
 
 export default router;

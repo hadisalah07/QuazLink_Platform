@@ -26,6 +26,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { useLanguage } from "@/context/LanguageContext";
+import { BrandLogoPicker } from "@/components/compose/BrandLogoPicker";
 import {
   getMe,
   getWorkflows,
@@ -68,6 +69,7 @@ const DEFAULT_VIDEO_OPTIONS = {
   showMusic: true,
   musicMood: "auto" as const,
   brandName: "",
+  brandLogoUrl: "",
   ctaText: "",
   website: "",
   accentColor: "auto",
@@ -1829,6 +1831,31 @@ export default function WorkflowsPage() {
                             );
                           })}
                         </div>
+
+                        <BrandLogoPicker
+                          enabled={Boolean(formCopyOptions.videoOptions?.brandLogoUrl)}
+                          selectedLogoUrl={formCopyOptions.videoOptions?.brandLogoUrl || ""}
+                          onToggleEnabled={(on) =>
+                            setFormCopyOptions((prev) => ({
+                              ...prev,
+                              videoOptions: {
+                                ...DEFAULT_VIDEO_OPTIONS,
+                                ...(prev.videoOptions || {}),
+                                brandLogoUrl: on ? (prev.videoOptions?.brandLogoUrl || "") : "",
+                              },
+                            }))
+                          }
+                          onSelectLogo={(dataUri) =>
+                            setFormCopyOptions((prev) => ({
+                              ...prev,
+                              videoOptions: {
+                                ...DEFAULT_VIDEO_OPTIONS,
+                                ...(prev.videoOptions || {}),
+                                brandLogoUrl: dataUri,
+                              },
+                            }))
+                          }
+                        />
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <input

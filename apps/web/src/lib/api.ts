@@ -372,6 +372,37 @@ export async function generateVideoAd(input: {
   return jsonOrThrow(res);
 }
 
+export interface BrandLogoItem {
+  id: string;
+  name: string;
+  dataUri: string;
+  createdAt: string;
+}
+
+export async function getBrandLogos(): Promise<BrandLogoItem[]> {
+  const res = await apiFetch(`/api/reel-video/logos`, { cache: "no-store" });
+  const data = await jsonOrThrow(res);
+  return (data?.logos as BrandLogoItem[]) || [];
+}
+
+export async function saveBrandLogo(name: string, dataUri: string): Promise<BrandLogoItem[]> {
+  const res = await apiFetch(`/api/reel-video/logos`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, dataUri }),
+  });
+  const data = await jsonOrThrow(res);
+  return (data?.logos as BrandLogoItem[]) || [];
+}
+
+export async function deleteBrandLogo(id: string): Promise<BrandLogoItem[]> {
+  const res = await apiFetch(`/api/reel-video/logos/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  const data = await jsonOrThrow(res);
+  return (data?.logos as BrandLogoItem[]) || [];
+}
+
 export interface AdCopyOptions {
   includePrice?: boolean;
   includeHashtags?: boolean;
