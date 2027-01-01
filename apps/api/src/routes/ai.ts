@@ -768,7 +768,7 @@ router.post('/video-ad', async (req, res) => {
     if (!product || !product.title) {
       return res.status(400).json({ success: false, error: 'product.title is required.' });
     }
-    const userId = (req as any).user?.id as string | undefined;
+    const userId = req.userId || (req as any).user?.id;
     const productInput = {
       title: String(product.title),
       description: product.description ? String(product.description) : undefined,

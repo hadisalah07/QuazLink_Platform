@@ -193,7 +193,7 @@ function writeUserLogos(userId: string, logos: SavedBrandLogo[]): void {
  * Returns all saved brand logos for the authenticated user.
  */
 router.get('/logos', requireAuth, (req, res) => {
-  const userId = (req as any).user?.id as string | undefined;
+  const userId = req.userId || (req as any).user?.id;
   if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
   return res.json({ success: true, logos: readUserLogos(userId) });
 });
@@ -203,7 +203,7 @@ router.get('/logos', requireAuth, (req, res) => {
  * Saves a reusable brand logo (PNG/JPG/WebP data URI, <= 500 KB decoded) for the authenticated user.
  */
 router.post('/logos', requireAuth, (req, res) => {
-  const userId = (req as any).user?.id as string | undefined;
+  const userId = req.userId || (req as any).user?.id;
   if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
   const name = String(req.body?.name || '').trim().slice(0, 48) || 'Brand Logo';
@@ -235,7 +235,7 @@ router.post('/logos', requireAuth, (req, res) => {
  * DELETE /api/reel-video/logos/:id
  */
 router.delete('/logos/:id', requireAuth, (req, res) => {
-  const userId = (req as any).user?.id as string | undefined;
+  const userId = req.userId || (req as any).user?.id;
   if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
   const id = String(req.params.id || '').trim();
