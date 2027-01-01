@@ -133,11 +133,30 @@ export class FacebookReelNode implements IPlatformNode {
     const videoFile = videoFiles[0];
 
     try {
-      // 1. If a specific Page URL is given, visit it briefly so session context stays on that Page
-      if (targetUrl && targetUrl.includes('facebook.com') && !targetUrl.endsWith('facebook.com/')) {
-        onProgress(`[FacebookReelNode] Opening target Page context: ${targetUrl}`);
-        await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-        await page.waitForTimeout(2500);
+      // 1. If a specific Page URL is given, visit its /reels/ tab briefly to:
+      //    (a) keep session context on that Page, and
+      //    (b) snapshot existing Reel IDs so our Execution Proof ONLY opens the NEW Reel (never an old one!).
+      const cleanBase =
+        targetUrl && targetUrl.includes('facebook.com') && !targetUrl.endsWith('facebook.com/')
+          ? targetUrl.split('?')[0].replace(/\/+$/, '')
+          : '';
+      const existingReelIds = new Set<string>();
+      if (cleanBase) {
+        const reelsTabUrl = `${cleanBase}/reels/`;
+        onProgress(`[FacebookReelNode] Snapshotting existing Reels on ${reelsTabUrl}`);
+        await page.goto(reelsTabUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+        await page.waitForTimeout(3000);
+        const ids = await page.evaluate(() => {
+          const out: string[] = [];
+          const links = Array.from(document.querySelectorAll('a[href*="/reel/"]')) as HTMLAnchorElement[];
+          for (const a of links) {
+            const m = a.href.match(/\/reel\/(\d+)/);
+            if (m && m[1]) out.push(m[1]);
+          }
+          return Array.from(new Set(out));
+        });
+        for (const id of ids) existingReelIds.add(id);
+        onProgress(`[FacebookReelNode] Captured ${existingReelIds.size} existing Reel ID(s) before upload.`);
       }
 
       // 2. Open dedicated Reels Creator directly
@@ -358,38 +377,48 @@ export class FacebookReelNode implements IPlatformNode {
         };
       }
 
-      // 9. Navigate to the target Page's Reels tab, wait briefly for the newest Reel to surface,
-      //    and try opening the newest Reel so the Execution Proof screenshot clearly shows the posted Reel + caption.
+      // 9. Before-vs-After Reel ID Diff: poll <page>/reels/ up to 60s for a BRAND-NEW Reel ID
+      //    NOT present in existingReelIds. NEVER open an old Reel as fake proof!
       let screenshotBase64: string | undefined;
+      let newReelUrl: string | null = null;
       try {
-        const cleanBase =
-          targetUrl && targetUrl.includes('facebook.com') && !targetUrl.endsWith('facebook.com/')
-            ? targetUrl.split('?')[0].replace(/\/+$/, '')
-            : '';
         if (cleanBase) {
           const reelsTabUrl = `${cleanBase}/reels/`;
-          onProgress(`[FacebookReelNode] Opening Page Reels tab for proof screenshot: ${reelsTabUrl}`);
-          await page.goto(reelsTabUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-          await page.waitForTimeout(8000);
-          await page.evaluate(() => window.scrollBy(0, 380)).catch(() => {});
-          await page.waitForTimeout(1500);
+          const pollDeadline = Date.now() + 60_000;
+          let attempt = 0;
 
-          // Try clicking the newest Reel card (first /reel/ link in the grid)
-          const openedReel = await page.evaluate(() => {
-            const links = Array.from(document.querySelectorAll('a[href*="/reel/"]')) as HTMLAnchorElement[];
-            const vis = links.find((a) => {
-              const r = a.getBoundingClientRect();
-              return r.width > 60 && r.height > 80;
-            });
-            if (vis) {
-              vis.click();
-              return vis.href;
-            }
-            return null;
-          });
-          if (openedReel) {
-            onProgress(`[FacebookReelNode] Opened newest Reel for proof: ${openedReel}`);
+          while (Date.now() < pollDeadline) {
+            if (abortSignal?.aborted) break;
+            attempt++;
+            onProgress(`[FacebookReelNode] Checking ${reelsTabUrl} for new Reel ID (attempt ${attempt})...`);
+            await page.goto(reelsTabUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
             await page.waitForTimeout(4500);
+            await page.evaluate(() => window.scrollBy(0, 380)).catch(() => {});
+            await page.waitForTimeout(1000);
+
+            const foundNew = await page.evaluate((knownIds: string[]) => {
+              const known = new Set(knownIds);
+              const links = Array.from(document.querySelectorAll('a[href*="/reel/"]')) as HTMLAnchorElement[];
+              for (const a of links) {
+                const m = a.href.match(/\/reel\/(\d+)/);
+                if (m && m[1] && !known.has(m[1])) {
+                  return { id: m[1], href: `https://www.facebook.com/reel/${m[1]}/` };
+                }
+              }
+              return null;
+            }, Array.from(existingReelIds));
+
+            if (foundNew) {
+              newReelUrl = foundNew.href;
+              onProgress(`✅ [FacebookReelNode] Found BRAND-NEW Reel ${foundNew.href} — opening for exact proof!`);
+              await page.goto(foundNew.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+              await page.waitForTimeout(4500);
+              break;
+            }
+
+            if (Date.now() + 7000 < pollDeadline) {
+              await page.waitForTimeout(3500);
+            }
           }
         }
         const buf = await page.screenshot({ type: 'jpeg', quality: 75, fullPage: false });
@@ -400,7 +429,9 @@ export class FacebookReelNode implements IPlatformNode {
 
       return {
         success: true,
-        resultMessage: 'Facebook Reel published and verified via isolated FacebookReelNode.',
+        resultMessage: newReelUrl
+          ? `Facebook Reel published & verified: ${newReelUrl}`
+          : 'Facebook Reel uploaded & confirmed (still processing on Facebook — Reels grid captured without opening an older Reel).',
         screenshotBase64,
       };
     } catch (err: any) {
