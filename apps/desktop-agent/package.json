@@ -1,6 +1,6 @@
 {
   "name": "quazlink-runner",
-  "version": "26.10.31",
+  "version": "26.10.32",
   "description": "QuazLink Local Desktop Automation Runner",
   "main": "dist/main.js",
   "scripts": {

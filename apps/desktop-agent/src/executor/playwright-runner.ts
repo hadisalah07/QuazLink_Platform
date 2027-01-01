@@ -511,8 +511,11 @@ export class PlaywrightRunner {
       }
 
       onProgress('Capturing publication proof screenshot...');
-      const screenshotBuffer = await page.screenshot({ type: 'jpeg', quality: 75, fullPage: false });
-      const screenshotBase64 = `data:image/jpeg;base64,${screenshotBuffer.toString('base64')}`;
+      let screenshotBase64 = nodeResult.screenshotBase64;
+      if (!screenshotBase64) {
+        const screenshotBuffer = await page.screenshot({ type: 'jpeg', quality: 75, fullPage: false });
+        screenshotBase64 = `data:image/jpeg;base64,${screenshotBuffer.toString('base64')}`;
+      }
 
       onProgress(`Execution finished successfully for ${normPlatform}!`);
       return {

@@ -295,9 +295,32 @@ export class FacebookReelNode implements IPlatformNode {
         };
       }
 
+      // 9. Navigate to the target Page's Reels tab so the Execution Proof screenshot
+      //    clearly shows the user's own Page & Reels grid (not the random Home feed).
+      let screenshotBase64: string | undefined;
+      try {
+        const cleanBase =
+          targetUrl && targetUrl.includes('facebook.com') && !targetUrl.endsWith('facebook.com/')
+            ? targetUrl.split('?')[0].replace(/\/+$/, '')
+            : '';
+        if (cleanBase) {
+          const reelsTabUrl = `${cleanBase}/reels/`;
+          onProgress(`[FacebookReelNode] Opening Page Reels tab for proof screenshot: ${reelsTabUrl}`);
+          await page.goto(reelsTabUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+          await page.waitForTimeout(4500);
+          await page.evaluate(() => window.scrollBy(0, 260)).catch(() => {});
+          await page.waitForTimeout(1000);
+        }
+        const buf = await page.screenshot({ type: 'jpeg', quality: 75, fullPage: false });
+        screenshotBase64 = `data:image/jpeg;base64,${buf.toString('base64')}`;
+      } catch {
+        // Non-fatal: publish already succeeded
+      }
+
       return {
         success: true,
         resultMessage: 'Facebook Reel published and verified via isolated FacebookReelNode.',
+        screenshotBase64,
       };
     } catch (err: any) {
       return {
