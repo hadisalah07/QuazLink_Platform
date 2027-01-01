@@ -10,7 +10,10 @@ import { liveHub } from '../ws/liveHub';
 import { telegramService } from '../services/telegramService';
 
 const runningWorkflows = new Set<string>();
-const workflowLiveStatus = new Map<string, { stage: string; percent?: number; updatedAt: number }>();
+const workflowLiveStatus = new Map<
+  string,
+  { stage: string; percent?: number; updatedAt: number; logs: string[] }
+>();
 let schedulerStarted = false;
 
 export function isWorkflowRunning(workflowId: string): boolean {
@@ -18,17 +21,45 @@ export function isWorkflowRunning(workflowId: string): boolean {
 }
 
 export function setWorkflowLiveStatus(workflowId: string, stage: string, percent?: number): void {
-  workflowLiveStatus.set(workflowId, { stage, percent, updatedAt: Date.now() });
+  const prev = workflowLiveStatus.get(workflowId);
+  const timeStr = new Date().toLocaleTimeString('en-GB', {
+    timeZone: 'Africa/Cairo',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const logs = prev ? [...prev.logs] : [];
+  const lastRaw = logs[logs.length - 1] || '';
+  if (!lastRaw.endsWith(`] ${stage}`)) {
+    logs.push(`[${timeStr}] ${stage}`);
+  }
+  const trimmed = logs.length > 8 ? logs.slice(-8) : logs;
+  workflowLiveStatus.set(workflowId, { stage, percent, updatedAt: Date.now(), logs: trimmed });
 }
 
 export function getWorkflowLiveStatus(
   workflowId: string
-): { stage: string; percent?: number; updatedAt: number } | null {
+): { stage: string; percent?: number; updatedAt: number; logs: string[] } | null {
   return workflowLiveStatus.get(workflowId) || null;
 }
 
 export function clearWorkflowLiveStatus(workflowId: string): void {
   workflowLiveStatus.delete(workflowId);
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export function normalizeProductTitle(title: string): string {
@@ -481,15 +512,44 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     const nextIndex = picked.nextIndex;
     const activeCycle = picked.activeCycle;
 
-    // Generate AI ad copy using the exact same pipeline as /compose
+    // Generate AI ad copy using the exact same pipeline as /compose (with 18s hang guard!)
     setWorkflowLiveStatus(workflow.id, 'Writing AI ad copy (Gemini)...', 22);
     const copyOptions = (workflow.copyOptions || {}) as AdCopyOptions;
-    const generated = await generateAdCopyForProduct({
-      userId: workflow.userId,
-      product: selectedProduct,
-      presetKey: workflow.presetKey || 'fb_ig_feed',
-      options: copyOptions,
-    });
+    let generated: { copy: string; source?: string };
+    try {
+      generated = await withTimeout(
+        generateAdCopyForProduct({
+          userId: workflow.userId,
+          product: selectedProduct,
+          presetKey: workflow.presetKey || 'fb_ig_feed',
+          options: copyOptions,
+        }),
+        18_000,
+        'Gemini ad copy'
+      );
+      setWorkflowLiveStatus(workflow.id, 'AI ad copy ready ✓', 28);
+    } catch (copyErr: any) {
+      const reason = copyErr?.message || 'timeout';
+      console.warn(`[WorkflowEngine] ${reason} — using instant smart fallback copy.`);
+      setWorkflowLiveStatus(workflow.id, `Gemini slow (${reason}) — using smart fallback copy`, 28);
+      const priceLine =
+        copyOptions.includePrice !== false && selectedProduct.price
+          ? `\n💰 السعر: ${selectedProduct.price} ${selectedProduct.currency || 'EGP'}`
+          : '';
+      const fixedTags = copyOptions.fixedHashtags ? `\n\n${copyOptions.fixedHashtags}` : '';
+      const webLine =
+        copyOptions.includeWebsiteLink && copyOptions.websiteUrl
+          ? `\n🌐 ${copyOptions.websiteUrl}`
+          : '';
+      const waLine =
+        copyOptions.includeWhatsappChannel && copyOptions.whatsappChannelUrl
+          ? `\n📢 ${copyOptions.whatsappChannelUrl}`
+          : '';
+      generated = {
+        copy: `✨ ${selectedProduct.title || 'منتج مميز'}${selectedProduct.description ? `\n${String(selectedProduct.description).slice(0, 180)}` : ''}${priceLine}${webLine}${waLine}${fixedTags}`,
+        source: 'fallback',
+      };
+    }
 
     // Gather media attachments
     const mediaUrls: string[] = [];
@@ -523,7 +583,36 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         let renderedUrl: string | undefined;
         if (findOnlineRenderRunner(workflow.userId)) {
           setWorkflowLiveStatus(workflow.id, 'Directing AI Reel script & music mood...', 32);
-          const script = await generateVideoAdScript(videoProduct, videoOpts);
+          const script = await withTimeout(
+            generateVideoAdScript(videoProduct, videoOpts),
+            18_000,
+            'Gemini Reel script'
+          ).catch(() => ({
+            badge: videoOpts.showBadge !== false ? '🔥 عرض لفترة محدودة' : '',
+            hookTitle: String(videoProduct.title || 'عرض مميز اليوم!').slice(0, 46),
+            productName: String(videoProduct.title || 'منتج مميز').slice(0, 56),
+            subtitle: String(videoProduct.description || 'جودة عالية وتصميم أنيق').slice(0, 64),
+            oldPrice: '',
+            newPrice: videoOpts.showPrice !== false && videoProduct.price ? `${videoProduct.price} ${videoProduct.currency || 'EGP'}` : '',
+            discountLabel: '',
+            features: videoOpts.showFeatures !== false ? ['✓ جودة مضمونة', '✓ شحن سريع', '✓ معاينة قبل الاستلام'] : [],
+            ctaHeadline: 'اطلبه الآن قبل نفاذ الكمية!',
+            ctaText: videoOpts.ctaText || 'اطلب الآن عبر واتساب',
+            brandName: videoOpts.brandName || 'QuazLink Store',
+            brandLogoUrl: videoOpts.brandLogoUrl || undefined,
+            website: videoOpts.website || 'app.quazlink.site',
+            accentColor: videoOpts.accentColor && videoOpts.accentColor !== 'auto' ? videoOpts.accentColor : '#f59e0b',
+            productImage: videoProduct.imageUrl || '',
+            showBadge: videoOpts.showBadge !== false,
+            showBrandHeader: videoOpts.showBrandHeader !== false,
+            showPrice: videoOpts.showPrice !== false,
+            showDiscount: videoOpts.showDiscount !== false,
+            showFeatures: videoOpts.showFeatures !== false,
+            showCtaButton: videoOpts.showCtaButton !== false,
+            showWebsite: videoOpts.showWebsite !== false,
+            showMusic: videoOpts.showMusic !== false,
+            musicMood: videoOpts.musicMood && videoOpts.musicMood !== 'auto' ? videoOpts.musicMood : 'warm',
+          }));
           setWorkflowLiveStatus(workflow.id, 'Sending Reel job to Desktop Runner...', 38);
           const localRes = await dispatchRenderToLocalRunner(
             workflow.userId,

@@ -1015,7 +1015,7 @@ export default function WorkflowsPage() {
                     const isExecutingNow =
                       Boolean(wf.isRunning) || liveRunningIds.has(wf.id) || runningId === wf.id;
                     const liveStatus = (wf as any).liveStatus as
-                      | { stage: string; percent?: number; updatedAt: number }
+                      | { stage: string; percent?: number; updatedAt: number; logs?: string[] }
                       | null
                       | undefined;
                     const cd = isExecutingNow
@@ -1027,6 +1027,7 @@ export default function WorkflowsPage() {
                             : "⚡ Executing & publishing now...",
                           isDueSoon: true,
                           percent: liveStatus?.percent,
+                          logs: liveStatus?.logs || [],
                         }
                       : getRemainingLabel(wf);
                     const hasCycle = (wf.totalCatalogProducts || 0) > 0;
@@ -1034,7 +1035,7 @@ export default function WorkflowsPage() {
                     return (
                       <div className="pt-1 flex flex-wrap items-center gap-2">
                         {cd && (
-                          <div className="flex flex-col gap-1">
+                          <div className="flex flex-col gap-1.5 w-full sm:w-auto sm:min-w-[290px]">
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
                                 cd.isDueSoon
@@ -1050,6 +1051,15 @@ export default function WorkflowsPage() {
                                   className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-500"
                                   style={{ width: `${Math.min(100, Math.max(5, (cd as any).percent))}%` }}
                                 />
+                              </div>
+                            )}
+                            {isExecutingNow && Array.isArray((cd as any).logs) && (cd as any).logs.length > 0 && (
+                              <div className="rounded-lg bg-black/50 border border-white/10 px-2.5 py-1.5 font-mono text-[10px] text-gray-300 space-y-0.5 max-h-[96px] overflow-y-auto">
+                                {(cd as any).logs.slice(-5).map((line: string, i: number) => (
+                                  <div key={i} className="truncate opacity-90">
+                                    {line}
+                                  </div>
+                                ))}
                               </div>
                             )}
                           </div>
