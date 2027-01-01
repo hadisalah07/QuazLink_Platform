@@ -196,25 +196,74 @@ export class FacebookReelNode implements IPlatformNode {
       // Dismiss any "Add WhatsApp button" / upsell modal right after landing on Share step
       await this.dismissPopups(page, onProgress);
 
-      // 6. Enter caption / description if textbox is present
+      // 6. Enter caption / description (including hashtags & links) into Facebook's REAL visible Lexical box
       if (content && content.trim()) {
-        onProgress(`[FacebookReelNode] Entering Reel caption (${content.trim().length} chars)...`);
-        const textbox = page
-          .locator('div[role="textbox"][contenteditable="true"], [contenteditable="true"], textarea')
-          .first();
-        if (await textbox.isVisible({ timeout: 8000 }).catch(() => false)) {
-          await textbox.click({ force: true });
-          await textbox.focus();
-          await page.waitForTimeout(300);
-          try {
-            await page.keyboard.insertText(content.trim());
-          } catch {
-            await textbox.fill(content.trim()).catch(() => {});
+        const cleanCaption = content.trim();
+        onProgress(`[FacebookReelNode] Entering Reel caption (${cleanCaption.length} chars)...`);
+        await page.waitForTimeout(1500);
+
+        const captionCandidates = [
+          page.locator('div[role="textbox"][aria-label*="Describe" i]:visible'),
+          page.locator('div[role="textbox"][aria-label*="وصف" i]:visible'),
+          page.locator('div[role="textbox"][contenteditable="true"]:visible'),
+          page.locator('[contenteditable="true"]:visible'),
+          page.locator('textarea:visible'),
+        ];
+
+        let targetBox = null as any;
+        for (const loc of captionCandidates) {
+          const count = await loc.count().catch(() => 0);
+          if (count > 0) {
+            targetBox = loc.last();
+            if (await targetBox.isVisible({ timeout: 2500 }).catch(() => false)) {
+              break;
+            }
           }
-          await page.waitForTimeout(1000);
-          onProgress('✅ [FacebookReelNode] Caption inserted.');
+          targetBox = null;
+        }
+
+        if (targetBox) {
+          await targetBox.scrollIntoViewIfNeeded().catch(() => {});
+          await targetBox.click({ force: true });
+          await targetBox.focus().catch(() => {});
+          await page.waitForTimeout(400);
+
+          try {
+            await page.keyboard.insertText(cleanCaption);
+          } catch {
+            await targetBox.fill(cleanCaption).catch(() => {});
+          }
+          await page.waitForTimeout(800);
+
+          let typedLen = (await targetBox.innerText().catch(() => '')).trim().length;
+          if (typedLen < Math.min(10, cleanCaption.length)) {
+            // Lexical fallback via execCommand inside the active focused textbox
+            await page.evaluate((text: string) => {
+              const el = document.activeElement as HTMLElement | null;
+              if (el && (el.isContentEditable || el.getAttribute('role') === 'textbox')) {
+                document.execCommand('insertText', false, text);
+              } else {
+                const boxes = Array.from(
+                  document.querySelectorAll('div[role="textbox"][contenteditable="true"]')
+                ) as HTMLElement[];
+                const vis = boxes.reverse().find((b) => b.getBoundingClientRect().width > 80);
+                if (vis) {
+                  vis.focus();
+                  document.execCommand('insertText', false, text);
+                }
+              }
+            }, cleanCaption);
+            await page.waitForTimeout(800);
+            typedLen = (await targetBox.innerText().catch(() => '')).trim().length;
+          }
+
+          onProgress(
+            typedLen > 0
+              ? `✅ [FacebookReelNode] Caption & hashtags verified in box (${typedLen} chars).`
+              : '⚠️ [FacebookReelNode] Caption box stayed empty after retries!'
+          );
         } else {
-          onProgress('⚠️ [FacebookReelNode] Caption box not visible; proceeding to Share.');
+          onProgress('⚠️ [FacebookReelNode] No visible caption box found on Share step.');
         }
       }
 
@@ -295,8 +344,8 @@ export class FacebookReelNode implements IPlatformNode {
         };
       }
 
-      // 9. Navigate to the target Page's Reels tab so the Execution Proof screenshot
-      //    clearly shows the user's own Page & Reels grid (not the random Home feed).
+      // 9. Navigate to the target Page's Reels tab, wait briefly for the newest Reel to surface,
+      //    and try opening the newest Reel so the Execution Proof screenshot clearly shows the posted Reel + caption.
       let screenshotBase64: string | undefined;
       try {
         const cleanBase =
@@ -307,9 +356,27 @@ export class FacebookReelNode implements IPlatformNode {
           const reelsTabUrl = `${cleanBase}/reels/`;
           onProgress(`[FacebookReelNode] Opening Page Reels tab for proof screenshot: ${reelsTabUrl}`);
           await page.goto(reelsTabUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-          await page.waitForTimeout(4500);
-          await page.evaluate(() => window.scrollBy(0, 260)).catch(() => {});
-          await page.waitForTimeout(1000);
+          await page.waitForTimeout(8000);
+          await page.evaluate(() => window.scrollBy(0, 380)).catch(() => {});
+          await page.waitForTimeout(1500);
+
+          // Try clicking the newest Reel card (first /reel/ link in the grid)
+          const openedReel = await page.evaluate(() => {
+            const links = Array.from(document.querySelectorAll('a[href*="/reel/"]')) as HTMLAnchorElement[];
+            const vis = links.find((a) => {
+              const r = a.getBoundingClientRect();
+              return r.width > 60 && r.height > 80;
+            });
+            if (vis) {
+              vis.click();
+              return vis.href;
+            }
+            return null;
+          });
+          if (openedReel) {
+            onProgress(`[FacebookReelNode] Opened newest Reel for proof: ${openedReel}`);
+            await page.waitForTimeout(4500);
+          }
         }
         const buf = await page.screenshot({ type: 'jpeg', quality: 75, fullPage: false });
         screenshotBase64 = `data:image/jpeg;base64,${buf.toString('base64')}`;

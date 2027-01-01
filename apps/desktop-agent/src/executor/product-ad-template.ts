@@ -109,19 +109,25 @@ export function buildProductAdHtml(script: ProductAdScriptInput, logoDataUri?: s
   .brand-pill {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 14px 26px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.72);
-    border: 1.5px solid rgba(255,255,255,0.16);
-    font-size: 30px;
-    font-weight: 700;
+    gap: 20px;
+    padding: 12px 30px 12px 14px;
+    border-radius: 26px;
+    background: rgba(10, 15, 28, 0.84);
+    border: 2px solid rgba(255,255,255,0.2);
+    font-size: 36px;
+    font-weight: 800;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.45);
   }
   .brand-logo {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    object-fit: cover;
+    width: 88px;
+    height: 88px;
+    border-radius: 18px;
+    object-fit: contain;
+    background: rgba(0,0,0,0.45);
+    padding: 4px;
+    border: 2px solid rgba(255,255,255,0.18);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+    flex-shrink: 0;
   }
   .badge-pill {
     padding: 14px 28px;
