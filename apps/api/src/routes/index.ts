@@ -16,6 +16,7 @@ import notificationsRouter from './notifications';
 import telegramRouter from './telegram';
 import tvRouter from './tv';
 import workflowsRouter from './workflows';
+import reelVideoRouter from './reel-video';
 import { requireAuth } from '../middleware/auth';
 import { requireSubscription } from '../middleware/subscription';
 
@@ -41,6 +42,9 @@ router.use('/pos', posRouter);
 
 // TV & Smart Home Hub (Pairing, OTA Updates, and Home Assistant Bridge)
 router.use('/tv', tvRouter);
+
+// Isolated AI Reel Video Upload Endpoint (HMAC-signed upload tokens, zero cookie/WS-blob coupling)
+router.use('/reel-video', reelVideoRouter);
 
 // Dedicated Admin Control Center (Self-guarded with requireAuth + requireAdmin)
 router.use('/admin', adminRouter);

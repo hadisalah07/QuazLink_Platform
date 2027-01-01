@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { generateAndRenderVideoAd, type VideoAdOptions } from '../services/videoAdService';
+import { type VideoAdOptions } from '../services/videoAdService';
+import { reelVideoNode } from '../services/nodes/reel-video-node';
 import prisma from '../prisma';
 
 const router = Router();
@@ -766,8 +767,8 @@ router.post('/video-ad', async (req, res) => {
     if (!product || !product.title) {
       return res.status(400).json({ success: false, error: 'product.title is required.' });
     }
-    const result = await generateAndRenderVideoAd(
-      {
+    const result = await reelVideoNode.execute({
+      product: {
         title: String(product.title),
         description: product.description ? String(product.description) : undefined,
         price: product.price ?? null,
@@ -778,8 +779,11 @@ router.post('/video-ad', async (req, res) => {
           product.imageUrl ||
           undefined,
       },
-      (videoOptions || {}) as VideoAdOptions
-    );
+      options: (videoOptions || {}) as VideoAdOptions,
+      context: {
+        source: 'api',
+      },
+    });
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Failed to generate video ad.' });

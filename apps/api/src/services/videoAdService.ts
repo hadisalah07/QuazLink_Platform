@@ -17,6 +17,8 @@ export interface VideoAdOptions {
   showFeatures?: boolean;
   showCtaButton?: boolean;
   showWebsite?: boolean;
+  showMusic?: boolean;
+  musicMood?: 'auto' | 'warm' | 'luxury' | 'tech' | 'upbeat';
   brandName?: string;
   ctaText?: string;
   website?: string;
@@ -45,6 +47,8 @@ export interface VideoAdScript {
   showFeatures: boolean;
   showCtaButton: boolean;
   showWebsite: boolean;
+  showMusic: boolean;
+  musicMood: 'warm' | 'luxury' | 'tech' | 'upbeat';
 }
 
 export interface VideoAdProductInput {
@@ -77,6 +81,18 @@ export async function generateVideoAdScript(
   const showBrandHeader = options.showBrandHeader !== false;
   const showCtaButton = options.showCtaButton !== false;
   const showWebsite = options.showWebsite !== false;
+  const showMusic = options.showMusic !== false;
+  const validMood = (m?: string): 'warm' | 'luxury' | 'tech' | 'upbeat' =>
+    m === 'warm' || m === 'luxury' || m === 'tech' || m === 'upbeat' ? m : 'warm';
+  const requestedMood =
+    options.musicMood && options.musicMood !== 'auto' ? validMood(options.musicMood) : null;
+  const inferFallbackMood = (t: string): 'warm' | 'luxury' | 'tech' | 'upbeat' => {
+    const hay = t.toLowerCase();
+    if (/عطر|برفان|ساع|ذهب|فض|اكسسوار|ميك|جلد|فستان|perfume|watch|luxury|gold|silver|fashion/.test(hay)) return 'luxury';
+    if (/موبايل|سماعة|شاحن|لابتوب|كمبيوتر|ذكي|تكنولوجي|tech|gadget|usb|bluetooth|smart|led/.test(hay)) return 'tech';
+    if (/خصم|تخفيض|فلاش|عرض|مفاج|العاب|ألعاب|رياض|kids|sport|flash|sale/.test(hay)) return 'upbeat';
+    return 'warm';
+  };
 
   const newPriceStr = showPrice ? formatPrice(product.price, currency) : '';
   const oldPriceStr =
@@ -121,6 +137,8 @@ export async function generateVideoAdScript(
     showFeatures,
     showCtaButton,
     showWebsite,
+    showMusic,
+    musicMood: requestedMood || inferFallbackMood(`${product.title || ''} ${product.description || ''}`),
   };
 
   if (!process.env.GEMINI_API_KEY) {
@@ -138,7 +156,8 @@ export async function generateVideoAdScript(
       showDiscount && oldPriceStr ? `السعر قبل الخصم: ${oldPriceStr} (${discountLabel})` : '',
       brandName ? `المتجر: ${brandName}` : '',
       'أرجع JSON فقط بدون أي markdown أو شرح بهذه المفاتيح بالضبط:',
-      '{"badge":"شارة قصيرة مع ايموجي","hookTitle":"هوك قوي 4-6 كلمات","productName":"اسم تسويقي مختصر","subtitle":"وصف قصير 5-8 كلمات","discountLabel":"خصم خاص","features":["✓ ميزة 1 قصيرة","✓ ميزة 2 قصيرة","✓ ميزة 3 قصيرة"],"ctaHeadline":"جملة ختامية حماسية قصيرة","ctaText":"نص زرار الطلب","accentColor":"#f59e0b"}',
+      '{"badge":"شارة قصيرة مع ايموجي","hookTitle":"هوك قوي 4-6 كلمات","productName":"اسم تسويقي مختصر","subtitle":"وصف قصير 5-8 كلمات","discountLabel":"خصم خاص","features":["✓ ميزة 1 قصيرة","✓ ميزة 2 قصيرة","✓ ميزة 3 قصيرة"],"ctaHeadline":"جملة ختامية حماسية قصيرة","ctaText":"نص زرار الطلب","accentColor":"#f59e0b","musicMood":"warm"}',
+      'قيم musicMood المسموحة فقط: warm (أدوات منزلية/زجاج/مطبخ/هدايا)، luxury (عطور/ساعات/مجوهرات/أزياء)، tech (إلكترونيات/أجهزة)، upbeat (عروض سريعة/ألعاب/رياضة).',
     ]
       .filter(Boolean)
       .join('\n');
@@ -172,6 +191,7 @@ export async function generateVideoAdScript(
         (typeof parsed.accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(parsed.accentColor)
           ? parsed.accentColor
           : fallback.accentColor),
+      musicMood: requestedMood || validMood(parsed.musicMood) || fallback.musicMood,
     };
   } catch (err: any) {
     console.warn(`[VideoAdService] Gemini fallback used: ${err?.message || err}`);

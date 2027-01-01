@@ -2,7 +2,9 @@ import crypto from 'crypto';
 import prisma from '../prisma';
 import { fetchProducts } from './catalog/fetchProducts';
 import { generateAdCopyForProduct, type AdCopyOptions } from '../routes/ai';
-import { generateAndRenderVideoAd } from '../services/videoAdService';
+import { reelVideoNode } from '../services/nodes/reel-video-node';
+import { generateVideoAdScript } from '../services/videoAdService';
+import { dispatchRenderToLocalRunner, findOnlineRenderRunner } from '../ws/gateway';
 import { dispatchJobToLocalRunner } from '../ws/gateway';
 import { liveHub } from '../ws/liveHub';
 import { telegramService } from '../services/telegramService';
@@ -483,29 +485,58 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
       mediaUrls.push(selectedProduct.imageUrl.trim());
     }
 
-    // Optional AI 10s Vertical Reel Video Generation inside Workflow
+    // Optional AI 10s Vertical Reel Video Generation via isolated ReelVideoNode
+    // Local-first: offload heavy MP4 render to user's Desktop Runner when capable & online,
+    // keeping GEMINI_API_KEY strictly on the VPS. Gracefully falls back to cloud render.
     if (copyOptions.videoOptions?.enabled) {
       try {
-        const videoRes = await generateAndRenderVideoAd(
-          {
-            title: selectedProduct.title || 'منتج مميز',
-            description: selectedProduct.description || undefined,
-            price: selectedProduct.price ?? null,
-            compareAtPrice: selectedProduct.compareAtPrice ?? null,
-            currency: selectedProduct.currency || 'EGP',
-            imageUrl: mediaUrls[0] || undefined,
-          },
-          {
-            ...copyOptions.videoOptions,
-            website: copyOptions.videoOptions.website || copyOptions.websiteUrl || undefined,
+        const videoProduct = {
+          title: selectedProduct.title || 'منتج مميز',
+          description: selectedProduct.description || undefined,
+          price: selectedProduct.price ?? null,
+          compareAtPrice: selectedProduct.compareAtPrice ?? null,
+          currency: selectedProduct.currency || 'EGP',
+          imageUrl: mediaUrls[0] || undefined,
+        };
+        const videoOpts = {
+          ...copyOptions.videoOptions,
+          website: copyOptions.videoOptions.website || copyOptions.websiteUrl || undefined,
+        };
+
+        let renderedUrl: string | undefined;
+        if (findOnlineRenderRunner(workflow.userId)) {
+          const script = await generateVideoAdScript(videoProduct, videoOpts);
+          const localRes = await dispatchRenderToLocalRunner(workflow.userId, script);
+          if (localRes.rendered && localRes.videoUrl) {
+            renderedUrl = localRes.videoUrl;
+          } else {
+            console.warn(
+              `[WorkflowEngine] Local reel_video render fallback (${localRes.code || 'UNKNOWN'}): ${localRes.error || ''}`
+            );
           }
-        );
-        if (videoRes.rendered && videoRes.videoUrl) {
+        }
+
+        if (!renderedUrl) {
+          const videoRes = await reelVideoNode.execute({
+            product: videoProduct,
+            options: videoOpts,
+            context: {
+              workflowId: workflow.id,
+              userId: workflow.userId,
+              source: 'workflow',
+            },
+          });
+          if (videoRes.rendered && videoRes.videoUrl) {
+            renderedUrl = videoRes.videoUrl;
+          }
+        }
+
+        if (renderedUrl) {
           // Publish rendered MP4 Reel as primary media attachment
-          mediaUrls.unshift(videoRes.videoUrl);
+          mediaUrls.unshift(renderedUrl);
         }
       } catch (videoErr: any) {
-        console.warn(`[WorkflowEngine] Video generation skipped: ${videoErr?.message || videoErr}`);
+        console.warn(`[WorkflowEngine] ReelVideoNode skipped: ${videoErr?.message || videoErr}`);
       }
     }
 

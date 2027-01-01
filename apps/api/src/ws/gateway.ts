@@ -9,6 +9,7 @@ import { resolveGeoLocation } from '../lib/geoip';
 import { liveHub } from './liveHub';
 import { telegramService } from '../services/telegramService';
 import { hasActiveSubscription } from '../routes/auth';
+import { createRenderUploadUrl } from '../routes/reel-video';
 
 // Lightweight in-memory execution log buffer per job (used for Telegram Workflow Run Logs)
 const jobExecutionLogs = new Map<string, { startedAt: number; lines: string[] }>();
@@ -129,7 +130,25 @@ interface AuthenticatedSocket extends WebSocket {
   userId?: string;
   isAlive?: boolean;
   platform?: string;
+  capabilities?: Set<string>;
 }
+
+interface PendingRenderEntry {
+  deviceId: string;
+  resolve: (result: {
+    rendered: boolean;
+    videoUrl?: string;
+    filename?: string;
+    sizeBytes?: number;
+    code?: string;
+    error?: string;
+  }) => void;
+  timer: NodeJS.Timeout;
+}
+
+// Isolated in-memory map for pending local render:dispatch calls (never touches prisma.job)
+const pendingRenders = new Map<string, PendingRenderEntry>();
+const RENDER_DISPATCH_TIMEOUT_MS = 5 * 60 * 1000;
 
 // In-memory active device sockets map: userId -> Map<deviceId, AuthenticatedSocket>
 const activeDevices = new Map<string, Map<string, AuthenticatedSocket>>();
@@ -350,6 +369,44 @@ export function setupWebSocketGateway(server: HttpServer) {
               data: { status: 'online', lastHeartbeat: new Date() },
             });
             ws.send(JSON.stringify({ type: 'heartbeat:pong', time: Date.now() }));
+          }
+
+          if (msg.type === 'runner:capabilities' && Array.isArray(msg.capabilities)) {
+            ws.capabilities = new Set(
+              msg.capabilities.filter((c: unknown): c is string => typeof c === 'string')
+            );
+            console.log(`🧩 Runner [${ws.deviceId}] capabilities: ${Array.from(ws.capabilities).join(', ')}`);
+          }
+
+          if (msg.type === 'render:progress' && typeof msg.renderId === 'string') {
+            console.log(`🎬 Render #${msg.renderId} Progress: ${msg.message || ''}`);
+          }
+
+          if (msg.type === 'render:completed' && typeof msg.renderId === 'string') {
+            const pending = pendingRenders.get(msg.renderId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              pendingRenders.delete(msg.renderId);
+              pending.resolve({
+                rendered: Boolean(msg.videoUrl),
+                videoUrl: typeof msg.videoUrl === 'string' ? msg.videoUrl : undefined,
+                filename: typeof msg.filename === 'string' ? msg.filename : undefined,
+                sizeBytes: typeof msg.sizeBytes === 'number' ? msg.sizeBytes : undefined,
+              });
+            }
+          }
+
+          if (msg.type === 'render:failed' && typeof msg.renderId === 'string') {
+            const pending = pendingRenders.get(msg.renderId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              pendingRenders.delete(msg.renderId);
+              pending.resolve({
+                rendered: false,
+                code: typeof msg.code === 'string' ? msg.code : 'LOCAL_RENDER_FAILED',
+                error: typeof msg.error === 'string' ? msg.error : 'Local render failed.',
+              });
+            }
           }
 
           if (msg.type === 'job:progress' && typeof msg.jobId === 'string') {
@@ -670,6 +727,18 @@ CRITICAL RULES:
               where: { id: ws.deviceId },
               data: { status: 'offline' },
             }).catch(() => {});
+            // Fail any in-flight local renders owned by this disconnected device immediately
+            for (const [renderId, entry] of pendingRenders.entries()) {
+              if (entry.deviceId === ws.deviceId) {
+                clearTimeout(entry.timer);
+                pendingRenders.delete(renderId);
+                entry.resolve({
+                  rendered: false,
+                  code: 'RUNNER_DISCONNECTED',
+                  error: 'Desktop Runner disconnected during local video render.',
+                });
+              }
+            }
             console.log(`🔴 Desktop Runner Disconnected: ID ${ws.deviceId}`);
           } else {
             console.log(`♻️ Ignored stale socket close for reconnected device: ID ${ws.deviceId}`);
@@ -780,6 +849,97 @@ export async function dispatchJobToLocalRunner(userId: string, jobData: any): Pr
 export function isUserDeviceOnline(userId: string): boolean {
   const userDevices = activeDevices.get(userId);
   return !!userDevices && userDevices.size > 0;
+}
+
+export function findOnlineRenderRunner(userId: string): { deviceId: string; socket: AuthenticatedSocket } | null {
+  const userDevices = activeDevices.get(userId);
+  if (!userDevices || userDevices.size === 0) return null;
+  for (const [deviceId, socket] of userDevices.entries()) {
+    if (socket.readyState === WebSocket.OPEN && socket.capabilities?.has('reel_video')) {
+      return { deviceId, socket };
+    }
+  }
+  return null;
+}
+
+export async function dispatchRenderToLocalRunner(
+  userId: string,
+  script: Record<string, any>
+): Promise<{
+  rendered: boolean;
+  videoUrl?: string;
+  filename?: string;
+  sizeBytes?: number;
+  code?: string;
+  error?: string;
+}> {
+  const target = findOnlineRenderRunner(userId);
+  if (!target) {
+    return {
+      rendered: false,
+      code: 'NO_RENDER_RUNNER',
+      error: 'No online Desktop Runner advertises reel_video capability.',
+    };
+  }
+
+  const deviceRecord = await prisma.device.findUnique({ where: { id: target.deviceId } });
+  const secret = deviceRecord?.deviceToken;
+  if (!secret) {
+    return {
+      rendered: false,
+      code: 'RUNNER_AUTH_MISSING',
+      error: 'Device token missing for render signing.',
+    };
+  }
+
+  const renderId = crypto.randomUUID();
+  const { uploadUrl } = createRenderUploadUrl(renderId);
+  const payload = {
+    renderId,
+    script,
+    uploadUrl,
+    timeoutMs: RENDER_DISPATCH_TIMEOUT_MS,
+  };
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const timestamp = Date.now();
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(`${nonce}:${timestamp}:${JSON.stringify(payload)}`)
+    .digest('hex');
+
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingRenders.delete(renderId);
+      resolve({
+        rendered: false,
+        code: 'LOCAL_RENDER_TIMEOUT',
+        error: `Local runner render timed out after ${Math.round(RENDER_DISPATCH_TIMEOUT_MS / 1000)}s.`,
+      });
+    }, RENDER_DISPATCH_TIMEOUT_MS + 15_000);
+
+    pendingRenders.set(renderId, { deviceId: target.deviceId, resolve, timer });
+
+    target.socket.send(
+      JSON.stringify({
+        type: 'render:dispatch',
+        nonce,
+        timestamp,
+        signature,
+        payload,
+      }),
+      (err) => {
+        if (err) {
+          clearTimeout(timer);
+          pendingRenders.delete(renderId);
+          resolve({
+            rendered: false,
+            code: 'RENDER_SEND_FAILED',
+            error: err.message,
+          });
+        }
+      }
+    );
+  });
 }
 
 export async function dispatchConnectJobToLocalRunner(userId: string, accountId: string, platform: string): Promise<boolean> {

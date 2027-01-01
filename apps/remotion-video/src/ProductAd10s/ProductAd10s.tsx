@@ -63,7 +63,10 @@ export const ProductAd10s: React.FC<ProductAd10sProps> = ({
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const imgSrc = productImage.startsWith("http") ? productImage : staticFile(productImage);
+  const imgSrc =
+    productImage.startsWith("http") || productImage.startsWith("data:")
+      ? productImage
+      : staticFile(productImage);
 
   const glowX = interpolate(frame, [0, 300], [18, 82]);
   const glowY = interpolate(frame, [0, 300], [20, 75]);

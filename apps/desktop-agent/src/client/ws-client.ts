@@ -2,6 +2,7 @@ import WebSocket from 'ws';
 import crypto from 'crypto';
 import { LocalJobQueue, LocalTask } from '../queue/local-queue';
 import { PlaywrightRunner, ExecutionResult } from '../executor/playwright-runner';
+import { VideoRenderWorker } from '../executor/video-render-worker';
 
 export interface RunnerWSOptions {
   token?: string;
@@ -38,6 +39,7 @@ export class RunnerWSClient {
   private pairingToken: string | null = null;
   private queue: LocalJobQueue;
   private runner: PlaywrightRunner;
+  private videoRenderWorker = new VideoRenderWorker();
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectDelay = RECONNECT_BASE_MS;
@@ -131,6 +133,8 @@ export class RunnerWSClient {
       console.log('🟢 [WSClient] Connected to QuazLink Cloud Gateway (Zero-Trust TLS)');
       this.reconnectDelay = RECONNECT_BASE_MS; // reset backoff on a healthy connection
       this.startHeartbeat();
+      // Advertise isolated optional capabilities so older runners never receive render:dispatch
+      this.send({ type: 'runner:capabilities', capabilities: ['reel_video'] });
       if (this.pairingToken) {
         if (this.onStatusChange) this.onStatusChange('pairing');
       } else {
@@ -146,6 +150,7 @@ export class RunnerWSClient {
           console.log(`🎉 [WSClient] Device Paired Successfully! Token: ${msg.deviceToken}`);
           this.token = msg.deviceToken;
           this.pairingToken = null;
+          this.send({ type: 'runner:capabilities', capabilities: ['reel_video'] });
           if (this.onStatusChange) this.onStatusChange('online', msg);
         }
 
@@ -161,7 +166,7 @@ export class RunnerWSClient {
           }
         }
 
-        if (msg.type === 'job:dispatch' || msg.type === 'job:connect') {
+        if (msg.type === 'job:dispatch' || msg.type === 'job:connect' || msg.type === 'render:dispatch') {
           await this.handleIncomingJob(msg);
         }
       } catch (err: any) {
@@ -295,6 +300,43 @@ export class RunnerWSClient {
       } else {
         console.warn('⚠️ [WSClient] Received job:connect but no onConnectRequest handler is registered!');
       }
+      return;
+    }
+
+    // Isolated Reel Video render dispatch (bypasses LocalJobQueue & PlaywrightRunner entirely)
+    if (msg.type === 'render:dispatch') {
+      const renderId = payload?.renderId;
+      console.log(`🎬 [WSClient] Verified HMAC. Starting isolated VideoRenderWorker for render #${renderId}`);
+      void this.videoRenderWorker
+        .execute(payload, (message, percent) => {
+          this.send({ type: 'render:progress', renderId, message, percent });
+        })
+        .then((res) => {
+          if (res.success && res.rendered && res.videoUrl) {
+            this.send({
+              type: 'render:completed',
+              renderId,
+              videoUrl: res.videoUrl,
+              filename: res.filename,
+              sizeBytes: res.sizeBytes,
+            });
+          } else {
+            this.send({
+              type: 'render:failed',
+              renderId,
+              code: res.code || 'LOCAL_RENDER_FAILED',
+              error: res.error || 'Local render did not produce an MP4.',
+            });
+          }
+        })
+        .catch((err: any) => {
+          this.send({
+            type: 'render:failed',
+            renderId,
+            code: 'RENDER_EXCEPTION',
+            error: err?.message || String(err),
+          });
+        });
       return;
     }
 
