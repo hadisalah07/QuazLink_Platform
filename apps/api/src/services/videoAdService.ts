@@ -19,8 +19,9 @@ export interface VideoAdOptions {
   showCtaButton?: boolean;
   showWebsite?: boolean;
   showMusic?: boolean;
-  musicMood?: 'auto' | 'warm' | 'luxury' | 'tech' | 'upbeat';
+  musicMood?: 'auto' | 'warm' | 'luxury' | 'tech' | 'upbeat' | 'lofi' | 'piano' | 'oriental';
   brandName?: string;
+  brandLogoUrl?: string;
   ctaText?: string;
   website?: string;
   accentColor?: string; // 'auto' or hex like '#f59e0b'
@@ -38,6 +39,7 @@ export interface VideoAdScript {
   ctaHeadline: string;
   ctaText: string;
   brandName: string;
+  brandLogoUrl?: string;
   website: string;
   accentColor: string;
   productImage: string;
@@ -49,7 +51,7 @@ export interface VideoAdScript {
   showCtaButton: boolean;
   showWebsite: boolean;
   showMusic: boolean;
-  musicMood: 'warm' | 'luxury' | 'tech' | 'upbeat';
+  musicMood: 'warm' | 'luxury' | 'tech' | 'upbeat' | 'lofi' | 'piano' | 'oriental';
 }
 
 export interface VideoAdProductInput {
@@ -83,14 +85,18 @@ export async function generateVideoAdScript(
   const showCtaButton = options.showCtaButton !== false;
   const showWebsite = options.showWebsite !== false;
   const showMusic = options.showMusic !== false;
-  const validMood = (m?: string): 'warm' | 'luxury' | 'tech' | 'upbeat' =>
-    m === 'warm' || m === 'luxury' || m === 'tech' || m === 'upbeat' ? m : 'warm';
+  const validMood = (m?: string): 'warm' | 'luxury' | 'tech' | 'upbeat' | 'lofi' | 'piano' | 'oriental' =>
+    m === 'warm' || m === 'luxury' || m === 'tech' || m === 'upbeat' || m === 'lofi' || m === 'piano' || m === 'oriental'
+      ? m
+      : 'warm';
   const requestedMood =
     options.musicMood && options.musicMood !== 'auto' ? validMood(options.musicMood) : null;
-  const inferFallbackMood = (t: string): 'warm' | 'luxury' | 'tech' | 'upbeat' => {
+  const inferFallbackMood = (t: string): 'warm' | 'luxury' | 'tech' | 'upbeat' | 'lofi' | 'piano' | 'oriental' => {
     const hay = t.toLowerCase();
     if (/عطر|برفان|ساع|ذهب|فض|اكسسوار|ميك|جلد|فستان|perfume|watch|luxury|gold|silver|fashion/.test(hay)) return 'luxury';
     if (/موبايل|سماعة|شاحن|لابتوب|كمبيوتر|ذكي|تكنولوجي|tech|gadget|usb|bluetooth|smart|led/.test(hay)) return 'tech';
+    if (/شرقي|عود|بخور|تراث|رمضان|فانوس|عربي|arab|oriental|oud|brass/.test(hay)) return 'oriental';
+    if (/قهوة|مج|كوب|شاي|شمعة|كوزي|هدايا|coffee|mug|cup|cozy|candle/.test(hay)) return 'lofi';
     if (/خصم|تخفيض|فلاش|عرض|مفاج|العاب|ألعاب|رياض|kids|sport|flash|sale/.test(hay)) return 'upbeat';
     return 'warm';
   };
@@ -128,6 +134,7 @@ export async function generateVideoAdScript(
     ctaHeadline: 'لا تفوّت العرض قبل نفاذ الكمية!',
     ctaText: fallbackCta,
     brandName,
+    brandLogoUrl: options.brandLogoUrl ? String(options.brandLogoUrl) : undefined,
     website,
     accentColor: requestedColor || '#10b981',
     productImage: product.imageUrl || 'logo.png',
@@ -158,7 +165,7 @@ export async function generateVideoAdScript(
       brandName ? `المتجر: ${brandName}` : '',
       'أرجع JSON فقط بدون أي markdown أو شرح بهذه المفاتيح بالضبط:',
       '{"badge":"شارة قصيرة مع ايموجي","hookTitle":"هوك قوي 4-6 كلمات","productName":"اسم تسويقي مختصر","subtitle":"وصف قصير 5-8 كلمات","discountLabel":"خصم خاص","features":["✓ ميزة 1 قصيرة","✓ ميزة 2 قصيرة","✓ ميزة 3 قصيرة"],"ctaHeadline":"جملة ختامية حماسية قصيرة","ctaText":"نص زرار الطلب","accentColor":"#f59e0b","musicMood":"warm"}',
-      'قيم musicMood المسموحة فقط: warm (أدوات منزلية/زجاج/مطبخ/هدايا)، luxury (عطور/ساعات/مجوهرات/أزياء)، tech (إلكترونيات/أجهزة)، upbeat (عروض سريعة/ألعاب/رياضة).',
+      'قيم musicMood المسموحة فقط: warm (أدوات منزلية/زجاج/مطبخ)، luxury (عطور/ساعات/مجوهرات/أزياء)، tech (إلكترونيات/أجهزة)، upbeat (عروض سريعة/ألعاب/رياضة)، lofi (أكواب/قهوة/شموع/هدايا)، piano (راقي وهادئ جداً)، oriental (عود/بخور/ديكور شرقي/تراث).',
     ]
       .filter(Boolean)
       .join('\n');

@@ -239,6 +239,7 @@ export class VideoRenderWorker {
     const script = (payload.script || {}) as ProductAdScriptInput & {
       musicMood?: string;
       showMusic?: boolean;
+      brandLogoUrl?: string;
     };
     let productImage = String(script.productImage || '');
     if (productImage.startsWith('http://') || productImage.startsWith('https://')) {
@@ -251,7 +252,18 @@ export class VideoRenderWorker {
       productImage = '';
     }
 
-    const logoDataUri = loadLocalLogoDataUri();
+    // Use custom uploaded brand logo when provided; fall back to default app icon
+    let logoDataUri = '';
+    if (script.brandLogoUrl) {
+      if (script.brandLogoUrl.startsWith('data:')) {
+        logoDataUri = script.brandLogoUrl;
+      } else if (script.brandLogoUrl.startsWith('http://') || script.brandLogoUrl.startsWith('https://')) {
+        logoDataUri = await fetchAsDataUri(script.brandLogoUrl);
+      }
+    }
+    if (!logoDataUri) {
+      logoDataUri = loadLocalLogoDataUri();
+    }
     const html = buildProductAdHtml({ ...script, productImage }, logoDataUri);
     const outPath = path.join(this.rendersDir, `reel-${payload.renderId}.mp4`);
 

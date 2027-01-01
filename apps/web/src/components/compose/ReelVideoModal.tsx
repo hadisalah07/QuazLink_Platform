@@ -46,6 +46,7 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
   const [price, setPrice] = React.useState("");
   const [compareAtPrice, setCompareAtPrice] = React.useState("");
   const [imageUrl, setImageUrl] = React.useState("");
+  const [brandLogoDataUri, setBrandLogoDataUri] = React.useState("");
   const [opts, setOpts] = React.useState<VideoAdOptions>(DEFAULT_OPTS);
 
   const [generating, setGenerating] = React.useState(false);
@@ -95,7 +96,10 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
           currency: "EGP",
           imageUrl: imageUrl.trim() || undefined,
         },
-        videoOptions: opts,
+        videoOptions: {
+          ...opts,
+          brandLogoUrl: brandLogoDataUri || undefined,
+        },
       });
       setResult(res);
       if (!res.rendered && res.error) {
@@ -122,8 +126,8 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
               </h3>
               <p className="text-[11px] text-gray-400">
                 {isAr
-                  ? "يرسل الطلب مباشرة للرانر (v26.10.28) على جهازك لإنتاج MP4 مع موسيقى هادية بدون ضغط على السيرفر"
-                  : "Dispatches directly to your v26.10.28 Desktop Runner with calm ambient music"}
+                  ? "يرسل الطلب مباشرة للرانر (v26.10.30+) على جهازك لإنتاج MP4 مع موسيقى هادية متنوعة بدون ضغط على السيرفر"
+                  : "Dispatches directly to your Desktop Runner with varied calm ambient music"}
               </p>
             </div>
           </div>
@@ -198,12 +202,77 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
                 className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
               />
             </div>
-            <input
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder={isAr ? "رابط صورة المنتج (https://...)" : "Product image URL (https://...)"}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono"
-            />
+            <div className="flex items-center gap-2.5">
+              {imageUrl.trim() ? (
+                <img
+                  src={imageUrl.trim()}
+                  alt={title || "Product preview"}
+                  className="w-12 h-12 rounded-xl object-cover border border-amber-400/40 bg-black shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-xl border border-dashed border-white/15 bg-white/[0.03] flex items-center justify-center text-[10px] text-gray-500 shrink-0">
+                  IMG
+                </div>
+              )}
+              <input
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder={isAr ? "رابط صورة المنتج (https://...)" : "Product image URL (https://...)"}
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono"
+              />
+            </div>
+
+            {/* Optional Brand Logo Upload */}
+            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+              {brandLogoDataUri ? (
+                <img
+                  src={brandLogoDataUri}
+                  alt="Brand Logo"
+                  className="w-9 h-9 rounded-lg object-cover border border-amber-400/50 bg-black shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-lg border border-dashed border-white/15 bg-white/[0.03] flex items-center justify-center text-[9px] text-gray-400 shrink-0">
+                  LOGO
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] font-semibold text-gray-200">
+                  {isAr ? "لوجو البراند (اختياري)" : "Brand Logo (optional)"}
+                </div>
+                <div className="text-[10px] text-gray-500">
+                  {isAr ? "PNG / JPG / WebP — بحد أقصى 500 KB" : "PNG / JPG / WebP — max 500 KB"}
+                </div>
+              </div>
+              <label className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold cursor-pointer hover:bg-amber-500/25 shrink-0">
+                {isAr ? "رفع لوجو" : "Upload Logo"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 500 * 1024) {
+                      setError(isAr ? "حجم اللوجو يجب ألا يتعدى 500 KB" : "Logo must be <= 500 KB.");
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => setBrandLogoDataUri(String(reader.result || ""));
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              {brandLogoDataUri && (
+                <button
+                  type="button"
+                  onClick={() => setBrandLogoDataUri("")}
+                  className="p-1 text-gray-400 hover:text-red-400 cursor-pointer"
+                  title={isAr ? "حذف اللوجو" : "Remove logo"}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
 
             {/* Element Toggles */}
             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -242,8 +311,11 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
                 className="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
               >
                 <option value="auto">{isAr ? "🎵 مود الموسيقى: تلقائي بالـ AI" : "🎵 Music: AI Auto"}</option>
-                <option value="warm">{isAr ? "☕ دافئ (منزلي/هدايا)" : "☕ Warm"}</option>
+                <option value="warm">{isAr ? "☕ دافئ (منزلي/مطبخ)" : "☕ Warm"}</option>
                 <option value="luxury">{isAr ? "👑 فاخر (عطور/أزياء)" : "👑 Luxury"}</option>
+                <option value="lofi">{isAr ? "🎧 لو فاي هادئ (قهوة/هدايا)" : "🎧 Chill Lo-Fi"}</option>
+                <option value="piano">{isAr ? "🎹 بيانو ناعم وراقي" : "🎹 Soft Piano"}</option>
+                <option value="oriental">{isAr ? "✨ شرقي هادئ (عود/تراث)" : "✨ Soft Oriental"}</option>
                 <option value="tech">{isAr ? "⚡ عصري (إلكترونيات)" : "⚡ Tech"}</option>
                 <option value="upbeat">{isAr ? "🔥 حماسي (عروض/ألعاب)" : "🔥 Upbeat"}</option>
               </select>

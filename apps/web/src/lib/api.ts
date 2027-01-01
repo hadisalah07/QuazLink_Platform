@@ -328,8 +328,9 @@ export interface VideoAdOptions {
   showCtaButton?: boolean;
   showWebsite?: boolean;
   showMusic?: boolean;
-  musicMood?: "auto" | "warm" | "luxury" | "tech" | "upbeat";
+  musicMood?: "auto" | "warm" | "luxury" | "tech" | "upbeat" | "lofi" | "piano" | "oriental";
   brandName?: string;
+  brandLogoUrl?: string;
   ctaText?: string;
   website?: string;
   accentColor?: string;
