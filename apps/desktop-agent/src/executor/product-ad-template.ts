@@ -109,25 +109,31 @@ export function buildProductAdHtml(script: ProductAdScriptInput, logoDataUri?: s
   .brand-pill {
     display: flex;
     align-items: center;
-    gap: 20px;
-    padding: 12px 30px 12px 14px;
-    border-radius: 26px;
-    background: rgba(10, 15, 28, 0.84);
-    border: 2px solid rgba(255,255,255,0.2);
-    font-size: 36px;
+    gap: 16px;
+    padding: 8px 22px 8px 10px;
+    border-radius: 22px;
+    background: rgba(10, 15, 28, 0.72);
+    border: 1.5px solid rgba(255,255,255,0.14);
+    font-size: 32px;
     font-weight: 800;
-    box-shadow: 0 14px 36px rgba(0,0,0,0.45);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.4);
   }
   .brand-logo {
-    width: 88px;
-    height: 88px;
-    border-radius: 18px;
+    width: 68px;
+    height: 68px;
+    border-radius: 14px;
     object-fit: contain;
-    background: rgba(0,0,0,0.45);
-    padding: 4px;
-    border: 2px solid rgba(255,255,255,0.18);
-    box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+    background: transparent;
     flex-shrink: 0;
+  }
+  .cta-logo {
+    width: 240px;
+    height: 240px;
+    object-fit: contain;
+    margin: 0 auto 36px;
+    display: block;
+    border-radius: 36px;
+    filter: drop-shadow(0 18px 46px rgba(0,0,0,0.65));
   }
   .badge-pill {
     padding: 14px 28px;
@@ -333,6 +339,7 @@ export function buildProductAdHtml(script: ProductAdScriptInput, logoDataUri?: s
 
   <div id="scene3" class="scene">
     <div id="ctaWrap" class="cta-wrap">
+      <img id="ctaLogo" class="cta-logo" alt="" style="display:none" />
       <div id="ctaHeadline" class="cta-headline"></div>
       <div id="ctaBtn" class="cta-btn"></div>
       <div id="ctaSite" class="cta-site"></div>
@@ -360,6 +367,9 @@ export function buildProductAdHtml(script: ProductAdScriptInput, logoDataUri?: s
     const logo = document.getElementById('brandLogo');
     logo.src = S.logoDataUri;
     logo.style.display = 'block';
+    const ctaLogo = document.getElementById('ctaLogo');
+    ctaLogo.src = S.logoDataUri;
+    ctaLogo.style.display = 'block';
   }
   if (!S.showBrandHeader) document.getElementById('brandPill').style.display = 'none';
   if (!S.showBadge || !S.badge) {
@@ -452,6 +462,10 @@ export function buildProductAdHtml(script: ProductAdScriptInput, logoDataUri?: s
     const pulse = frame > 236 ? 1 + Math.sin((frame - 236) * 0.22) * 0.035 : 1;
     document.getElementById('ctaWrap').style.transform = 'translateY(' + lerp(80, 0, s3In).toFixed(1) + 'px)';
     document.getElementById('ctaBtn').style.transform = 'scale(' + pulse.toFixed(4) + ')';
+    // Hide small top-right brand pill during Scene 3 so the big centered logo owns the finale
+    if (S.showBrandHeader) {
+      document.getElementById('brandPill').style.opacity = s3In > 0.2 ? '0' : '1';
+    }
   };
 
   window.__setFrame(0);
