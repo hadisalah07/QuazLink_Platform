@@ -20,6 +20,8 @@ export interface VideoAdOptions {
   showWebsite?: boolean;
   showMusic?: boolean;
   musicMood?: 'auto' | 'warm' | 'luxury' | 'tech' | 'upbeat' | 'lofi' | 'piano' | 'oriental';
+  musicTrackId?: string;
+  musicTrackUrl?: string;
   brandName?: string;
   brandLogoUrl?: string;
   ctaText?: string;
@@ -52,6 +54,8 @@ export interface VideoAdScript {
   showWebsite: boolean;
   showMusic: boolean;
   musicMood: 'warm' | 'luxury' | 'tech' | 'upbeat' | 'lofi' | 'piano' | 'oriental';
+  musicTrackId?: string;
+  musicTrackUrl?: string;
 }
 
 export interface VideoAdProductInput {
@@ -147,6 +151,8 @@ export async function generateVideoAdScript(
     showWebsite,
     showMusic,
     musicMood: requestedMood || inferFallbackMood(`${product.title || ''} ${product.description || ''}`),
+    musicTrackId: options.musicTrackId ? String(options.musicTrackId) : undefined,
+    musicTrackUrl: options.musicTrackUrl ? String(options.musicTrackUrl) : undefined,
   };
 
   if (!process.env.GEMINI_API_KEY) {

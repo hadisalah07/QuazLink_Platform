@@ -9,6 +9,7 @@ import { getBrowserCandidates } from './browser-launcher';
 import { buildProductAdHtml, type ProductAdScriptInput } from './product-ad-template';
 import { ensureFfmpegExecutable } from './ffmpeg-downloader';
 import { generateAmbientTrackWav, inferMusicMood } from './reel-audio';
+import { resolveStudioMusicTrack } from './studio-music';
 
 export interface RenderDispatchPayload {
   renderId: string;
@@ -238,6 +239,8 @@ export class VideoRenderWorker {
 
     const script = (payload.script || {}) as ProductAdScriptInput & {
       musicMood?: string;
+      musicTrackId?: string;
+      musicTrackUrl?: string;
       showMusic?: boolean;
       brandLogoUrl?: string;
     };
@@ -267,19 +270,32 @@ export class VideoRenderWorker {
     const html = buildProductAdHtml({ ...script, productImage }, logoDataUri);
     const outPath = path.join(this.rendersDir, `reel-${payload.renderId}.mp4`);
 
-    // Generate calm, product-matched royalty-free ambient music (zero copyrighted files)
-    let musicWavPath: string | null = null;
+    // Prefer real studio-recorded royalty-free MP3 from the 20-track library; fall back to ambient synth only if offline
+    let musicAudioPath: string | null = null;
+    let musicIsTemp = false;
     if (script.showMusic !== false) {
-      try {
-        const mood = inferMusicMood(
-          `${script.productName || ''} ${script.subtitle || ''} ${script.hookTitle || ''}`,
-          script.musicMood
-        );
-        musicWavPath = path.join(os.tmpdir(), `reel-bgm-${payload.renderId}-${Date.now()}.wav`);
-        generateAmbientTrackWav(musicWavPath, mood, 10);
-        onProgress(`[ReelVideoWorker] Generated calm "${mood}" ambient music track...`, 14);
-      } catch {
-        musicWavPath = null;
+      const mood = inferMusicMood(
+        `${script.productName || ''} ${script.subtitle || ''} ${script.hookTitle || ''}`,
+        script.musicMood
+      );
+      const studio = await resolveStudioMusicTrack({
+        mood,
+        trackId: script.musicTrackId,
+        trackUrl: script.musicTrackUrl,
+      });
+      if (studio) {
+        musicAudioPath = studio.filePath;
+        musicIsTemp = false;
+        onProgress(`[ReelVideoWorker] Using studio track "${studio.title}" (${studio.id})...`, 14);
+      } else {
+        try {
+          musicAudioPath = path.join(os.tmpdir(), `reel-bgm-${payload.renderId}-${Date.now()}.wav`);
+          generateAmbientTrackWav(musicAudioPath, mood, 10);
+          musicIsTemp = true;
+          onProgress(`[ReelVideoWorker] Offline fallback: generated "${mood}" ambient track...`, 14);
+        } catch {
+          musicAudioPath = null;
+        }
       }
     }
 
@@ -308,8 +324,8 @@ export class VideoRenderWorker {
         '-i',
         '-',
       ];
-      if (musicWavPath && fs.existsSync(musicWavPath)) {
-        ffmpegArgs.push('-i', musicWavPath);
+      if (musicAudioPath && fs.existsSync(musicAudioPath)) {
+        ffmpegArgs.push('-i', musicAudioPath);
       }
       ffmpegArgs.push(
         '-c:v',
@@ -321,7 +337,7 @@ export class VideoRenderWorker {
         '-pix_fmt',
         'yuv420p'
       );
-      if (musicWavPath && fs.existsSync(musicWavPath)) {
+      if (musicAudioPath && fs.existsSync(musicAudioPath)) {
         ffmpegArgs.push('-c:a', 'aac', '-b:a', '128k', '-shortest');
       }
       ffmpegArgs.push('-movflags', '+faststart', outPath);
@@ -374,9 +390,9 @@ export class VideoRenderWorker {
       if (browser) {
         await browser.close().catch(() => {});
       }
-      if (musicWavPath && fs.existsSync(musicWavPath)) {
+      if (musicIsTemp && musicAudioPath && fs.existsSync(musicAudioPath)) {
         try {
-          fs.unlinkSync(musicWavPath);
+          fs.unlinkSync(musicAudioPath);
         } catch {}
       }
     }

@@ -329,6 +329,8 @@ export interface VideoAdOptions {
   showWebsite?: boolean;
   showMusic?: boolean;
   musicMood?: "auto" | "warm" | "luxury" | "tech" | "upbeat" | "lofi" | "piano" | "oriental";
+  musicTrackId?: string;
+  musicTrackUrl?: string;
   brandName?: string;
   brandLogoUrl?: string;
   ctaText?: string;

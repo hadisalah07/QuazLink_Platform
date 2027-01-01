@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Film, Loader2, X, Download, CheckCircle2, Sparkles, Music } from "lucide-react";
+import { Film, Loader2, X, Download, CheckCircle2, Sparkles, Music, Play, Square } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { BrandLogoPicker } from "@/components/compose/BrandLogoPicker";
 import {
@@ -50,6 +50,43 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
   const [includeLogo, setIncludeLogo] = React.useState(false);
   const [brandLogoDataUri, setBrandLogoDataUri] = React.useState("");
   const [opts, setOpts] = React.useState<VideoAdOptions>(DEFAULT_OPTS);
+  const [musicTracks, setMusicTracks] = React.useState<Array<{ id: string; title: string; mood: string; url: string }>>([]);
+  const [selectedTrackId, setSelectedTrackId] = React.useState("");
+  const [previewPlaying, setPreviewPlaying] = React.useState(false);
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        setPreviewPlaying(false);
+      }
+      return;
+    }
+    fetch("/downloads/music/catalog.json")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) setMusicTracks(data);
+      })
+      .catch(() => {});
+  }, [isOpen]);
+
+  function togglePreviewTrack() {
+    const track = musicTracks.find((t) => t.id === selectedTrackId) || musicTracks[0];
+    if (!track) return;
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.onended = () => setPreviewPlaying(false);
+    }
+    if (previewPlaying) {
+      audioRef.current.pause();
+      setPreviewPlaying(false);
+    } else {
+      audioRef.current.src = track.url;
+      audioRef.current.volume = 0.65;
+      audioRef.current.play().then(() => setPreviewPlaying(true)).catch(() => {});
+    }
+  }
 
   const [generating, setGenerating] = React.useState(false);
   const [result, setResult] = React.useState<GenerateVideoAdResponse | null>(null);
@@ -101,6 +138,10 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
         videoOptions: {
           ...opts,
           brandLogoUrl: includeLogo && brandLogoDataUri ? brandLogoDataUri : undefined,
+          musicTrackId: selectedTrackId || undefined,
+          musicTrackUrl: selectedTrackId
+            ? musicTracks.find((t) => t.id === selectedTrackId)?.url
+            : undefined,
         },
       });
       setResult(res);
@@ -290,6 +331,43 @@ export function ReelVideoModal({ isOpen, onClose, catalogs, onAttachVideo }: Ree
                 <option value="#a855f7">{isAr ? "بنفسجي (#a855f7)" : "Luxury Purple"}</option>
               </select>
             </div>
+
+            {/* 20-Track Real Studio Music Library Picker + Live Preview */}
+            {opts.showMusic !== false && musicTracks.length > 0 && (
+              <div className="flex items-center gap-2 p-2 rounded-xl bg-white/[0.03] border border-white/10">
+                <select
+                  value={selectedTrackId}
+                  onChange={(e) => {
+                    setSelectedTrackId(e.target.value);
+                    if (audioRef.current && previewPlaying) {
+                      audioRef.current.pause();
+                      setPreviewPlaying(false);
+                    }
+                  }}
+                  className="flex-1 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                >
+                  <option value="">
+                    {isAr
+                      ? `🎲 اختيار تلقائي عشوائي من ${musicTracks.length} تراك استوديو`
+                      : `🎲 Auto-pick from ${musicTracks.length} real studio tracks`}
+                  </option>
+                  {musicTracks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      [{t.mood.toUpperCase()}] {t.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={togglePreviewTrack}
+                  className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-amber-500/25 shrink-0"
+                  title={isAr ? "استمع للتراك" : "Preview track"}
+                >
+                  {previewPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                  <span>{previewPlaying ? (isAr ? "إيقاف" : "Stop") : (isAr ? "استماع" : "Preview")}</span>
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
