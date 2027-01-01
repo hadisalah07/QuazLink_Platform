@@ -319,6 +319,7 @@ export interface AiAdPreset {
 
 export interface VideoAdOptions {
   enabled?: boolean;
+  videoOnly?: boolean;
   showBadge?: boolean;
   showBrandHeader?: boolean;
   showPrice?: boolean;
@@ -326,10 +327,48 @@ export interface VideoAdOptions {
   showFeatures?: boolean;
   showCtaButton?: boolean;
   showWebsite?: boolean;
+  showMusic?: boolean;
+  musicMood?: "auto" | "warm" | "luxury" | "tech" | "upbeat";
   brandName?: string;
   ctaText?: string;
   website?: string;
   accentColor?: string;
+}
+
+export interface GenerateVideoAdResponse {
+  node?: string;
+  success: boolean;
+  rendered: boolean;
+  renderedOn?: "runner" | "cloud" | "none";
+  runnerOnline?: boolean;
+  videoUrl?: string;
+  filename?: string;
+  sizeBytes?: number;
+  durationSec: number;
+  elapsedMs?: number;
+  script?: Record<string, any>;
+  code?: string;
+  error?: string;
+}
+
+export async function generateVideoAd(input: {
+  product: {
+    title: string;
+    description?: string;
+    price?: number | string | null;
+    compareAtPrice?: number | string | null;
+    currency?: string;
+    imageUrl?: string;
+    images?: string[];
+  };
+  videoOptions?: VideoAdOptions;
+}): Promise<GenerateVideoAdResponse> {
+  const res = await apiFetch(`/api/ai/video-ad`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return jsonOrThrow(res);
 }
 
 export interface AdCopyOptions {

@@ -57,6 +57,7 @@ type BooleanCopyOptionKey =
 
 const DEFAULT_VIDEO_OPTIONS = {
   enabled: false,
+  videoOnly: false,
   showBadge: true,
   showBrandHeader: true,
   showPrice: true,
@@ -64,6 +65,8 @@ const DEFAULT_VIDEO_OPTIONS = {
   showFeatures: true,
   showCtaButton: true,
   showWebsite: true,
+  showMusic: true,
+  musicMood: "auto" as const,
   brandName: "",
   ctaText: "",
   website: "",
@@ -1751,6 +1754,41 @@ export default function WorkflowsPage() {
 
                     {formCopyOptions.videoOptions?.enabled && (
                       <div className="space-y-2.5 pt-2 border-t border-amber-500/20">
+                        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-black/30 border border-amber-500/25">
+                          <div>
+                            <div className="text-[11px] font-bold text-amber-100">
+                              {isAr ? "🎯 وضع الريلز / الفيديو فقط (بدون صور عادية)" : "🎯 Reels / Video Only Mode (no regular photos)"}
+                            </div>
+                            <div className="text-[10px] text-amber-200/70">
+                              {isAr
+                                ? "عند التفعيل: ينشر الفيديو الـ MP4 فقط ولا يرفق صور المنتج العادية"
+                                : "When enabled: publishes only the rendered MP4 Reel without regular product images"}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormCopyOptions((prev) => ({
+                                ...prev,
+                                videoOptions: {
+                                  ...DEFAULT_VIDEO_OPTIONS,
+                                  ...(prev.videoOptions || {}),
+                                  videoOnly: !prev.videoOptions?.videoOnly,
+                                },
+                              }))
+                            }
+                            className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+                              formCopyOptions.videoOptions?.videoOnly
+                                ? "bg-emerald-500 text-black border-emerald-400"
+                                : "bg-white/[0.04] text-gray-300 border-white/15"
+                            }`}
+                          >
+                            {formCopyOptions.videoOptions?.videoOnly
+                              ? isAr ? "فيديو فقط ✓" : "Video Only ✓"
+                              : isAr ? "فيديو + صور" : "Video + Photos"}
+                          </button>
+                        </div>
+
                         <div className="text-[10px] font-semibold text-amber-200/90">
                           {isAr ? "تحكم في العناصر التي تظهر داخل الفيديو:" : "Toggle elements inside the video:"}
                         </div>

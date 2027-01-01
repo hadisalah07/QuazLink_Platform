@@ -4,10 +4,11 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Send, Loader2, Info, Sparkles, Database, X, Plus, Globe } from "lucide-react";
+import { Send, Loader2, Info, Sparkles, Database, X, Plus, Globe, Film } from "lucide-react";
 import { GlassCard } from "@/components/effects/GlassCard";
 import { PostPreview } from "@/components/compose/PostPreview";
 import { AiAdModal } from "@/components/compose/AiAdModal";
+import { ReelVideoModal } from "@/components/compose/ReelVideoModal";
 import { fadeIn } from "@/lib/motion";
 import { useLanguage } from "@/context/LanguageContext";
 import { getAccounts, createPost, getCatalogs, getCatalogProducts, generateCopy, addDestination, type Account, type Catalog, type Product } from "@/lib/api";
@@ -31,6 +32,7 @@ export default function ComposePage() {
 
   // Catalog Picker State
   const [showPicker, setShowPicker] = React.useState(false);
+  const [showReelModal, setShowReelModal] = React.useState(false);
   const [catalogs, setCatalogs] = React.useState<Catalog[]>([]);
   const [selectedCatalog, setSelectedCatalog] = React.useState<Catalog | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
@@ -173,14 +175,24 @@ export default function ComposePage() {
             {isAr ? "اكتب المنشور وسيقوم الرانر بتجهيزه قبل النشر للمراجعة والاعتماد." : "Draft your post and your runner will stage it for manual review before publishing."}
           </p>
         </div>
-        <button
-          onClick={() => setShowPicker(true)}
-          disabled={catalogs.length === 0}
-          className="px-5 py-2.5 bg-gradient-to-r from-[var(--color-quaz-purple)] to-[var(--color-quaz-cyan)] text-black font-bold rounded-xl hover:shadow-[0_0_20px_rgba(34,211,238,0.3)] transition-all flex items-center gap-2 disabled:opacity-50 disabled:grayscale cursor-pointer"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>AI Ad from Catalog</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowReelModal(true)}
+            className="px-4 py-2.5 bg-amber-500/15 border border-amber-400/50 text-amber-200 font-bold rounded-xl hover:bg-amber-500/25 transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Film className="w-4 h-4" />
+            <span>{isAr ? "توليد فيديو Reel" : "AI Reel Video"}</span>
+          </button>
+          <button
+            onClick={() => setShowPicker(true)}
+            disabled={catalogs.length === 0}
+            className="px-5 py-2.5 bg-gradient-to-r from-[var(--color-quaz-purple)] to-[var(--color-quaz-cyan)] text-black font-bold rounded-xl hover:shadow-[0_0_20px_rgba(34,211,238,0.3)] transition-all flex items-center gap-2 disabled:opacity-50 disabled:grayscale cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>AI Ad from Catalog</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -312,12 +324,16 @@ export default function ComposePage() {
                   {mediaUrls.length > 0 && (
                     <div className="mt-2 p-3 rounded-xl bg-black/40 border border-white/10 flex items-center gap-3">
                       <div className="flex gap-2 flex-wrap">
-                        {mediaUrls.map((url, idx) => (
-                          <img key={idx} src={url} alt={`Media ${idx + 1}`} className="w-12 h-12 rounded-lg object-cover border border-white/10" />
-                        ))}
+                        {mediaUrls.map((url, idx) =>
+                          /\.mp4($|\?)/i.test(url) ? (
+                            <video key={idx} src={url} controls className="w-20 h-28 rounded-lg object-cover border border-amber-400/40 bg-black" />
+                          ) : (
+                            <img key={idx} src={url} alt={`Media ${idx + 1}`} className="w-12 h-12 rounded-lg object-cover border border-white/10" />
+                          )
+                        )}
                       </div>
                       <div className="flex-1 text-xs text-gray-300">
-                        <span className="font-semibold text-white">{mediaUrls.length} image(s) attached</span>
+                        <span className="font-semibold text-white">{mediaUrls.length} media file(s) attached</span>
                         <p className="text-gray-500">Will be downloaded locally before posting.</p>
                       </div>
                       <button type="button" onClick={() => setMediaUrls([])} className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-white/5">
@@ -374,6 +390,16 @@ export default function ComposePage() {
           if (urls && urls.length > 0) {
             setMediaUrls(urls);
           }
+        }}
+      />
+
+      {/* AI 10s Reel Video Generator & Live Preview Modal (dispatches to Runner) */}
+      <ReelVideoModal
+        isOpen={showReelModal}
+        onClose={() => setShowReelModal(false)}
+        catalogs={catalogs}
+        onAttachVideo={(videoUrl, replaceMedia) => {
+          setMediaUrls((prev) => (replaceMedia ? [videoUrl] : [videoUrl, ...prev]));
         }}
       />
 

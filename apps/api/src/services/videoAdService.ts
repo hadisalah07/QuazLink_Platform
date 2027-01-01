@@ -10,6 +10,7 @@ const AI_MODEL_NAME = 'gemini-3.8-flash';
 
 export interface VideoAdOptions {
   enabled?: boolean;
+  videoOnly?: boolean;
   showBadge?: boolean;
   showBrandHeader?: boolean;
   showPrice?: boolean;

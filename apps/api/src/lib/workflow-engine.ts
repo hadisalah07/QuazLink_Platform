@@ -532,8 +532,21 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         }
 
         if (renderedUrl) {
-          // Publish rendered MP4 Reel as primary media attachment
-          mediaUrls.unshift(renderedUrl);
+          if (videoOpts.videoOnly) {
+            // Reels / Video Only mode: strip regular product photos completely
+            mediaUrls.length = 0;
+            mediaUrls.push(renderedUrl);
+          } else {
+            // Publish rendered MP4 Reel as primary media attachment
+            mediaUrls.unshift(renderedUrl);
+          }
+        } else if (videoOpts.videoOnly) {
+          console.warn(`[WorkflowEngine] Reels-only workflow ${workflow.id} skipped: no MP4 rendered.`);
+          return {
+            success: false,
+            error:
+              'تم إيقاف النشر لأن وضع "ريلز/فيديو فقط" مفعّل ولم يتم تصيير الفيديو (تأكد إن الرانر v26.10.28 أونلاين وFFmpeg متاح).',
+          };
         }
       } catch (videoErr: any) {
         console.warn(`[WorkflowEngine] ReelVideoNode skipped: ${videoErr?.message || videoErr}`);

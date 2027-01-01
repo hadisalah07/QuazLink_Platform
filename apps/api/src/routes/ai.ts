@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { type VideoAdOptions } from '../services/videoAdService';
+import { generateVideoAdScript, type VideoAdOptions } from '../services/videoAdService';
 import { reelVideoNode } from '../services/nodes/reel-video-node';
+import { dispatchRenderToLocalRunner, findOnlineRenderRunner } from '../ws/gateway';
 import prisma from '../prisma';
 
 const router = Router();
@@ -767,24 +768,70 @@ router.post('/video-ad', async (req, res) => {
     if (!product || !product.title) {
       return res.status(400).json({ success: false, error: 'product.title is required.' });
     }
+    const userId = (req as any).user?.id as string | undefined;
+    const productInput = {
+      title: String(product.title),
+      description: product.description ? String(product.description) : undefined,
+      price: product.price ?? null,
+      compareAtPrice: product.compareAtPrice ?? null,
+      currency: product.currency || 'EGP',
+      imageUrl:
+        (Array.isArray(product.images) && product.images[0]) ||
+        product.imageUrl ||
+        undefined,
+    };
+    const opts = (videoOptions || {}) as VideoAdOptions;
+    const runnerOnline = Boolean(userId && findOnlineRenderRunner(userId));
+
+    // Local-first: offload rendering directly to the user's online v26.10.28+ Desktop Runner
+    if (userId && runnerOnline) {
+      const startedAt = Date.now();
+      const script = await generateVideoAdScript(productInput, opts);
+      const localRes = await dispatchRenderToLocalRunner(userId, script);
+      if (localRes.rendered && localRes.videoUrl) {
+        return res.json({
+          node: 'reel_video',
+          success: true,
+          rendered: true,
+          renderedOn: 'runner',
+          runnerOnline: true,
+          videoUrl: localRes.videoUrl,
+          filename: localRes.filename,
+          sizeBytes: localRes.sizeBytes,
+          durationSec: 10,
+          elapsedMs: Date.now() - startedAt,
+          script,
+        });
+      }
+      console.warn(`[AI:video-ad] Runner render fallback (${localRes.code || 'UNKNOWN'}): ${localRes.error || ''}`);
+      // Still return AI script + specific error if cloud Remotion isn't available
+      const fallback = await reelVideoNode.execute({
+        product: productInput,
+        options: opts,
+        context: { userId, source: 'api' },
+      });
+      return res.json({
+        ...fallback,
+        renderedOn: fallback.rendered ? 'cloud' : 'none',
+        runnerOnline: true,
+        error: fallback.rendered ? undefined : (localRes.error || fallback.error),
+        code: fallback.rendered ? undefined : (localRes.code || fallback.code),
+      });
+    }
+
     const result = await reelVideoNode.execute({
-      product: {
-        title: String(product.title),
-        description: product.description ? String(product.description) : undefined,
-        price: product.price ?? null,
-        compareAtPrice: product.compareAtPrice ?? null,
-        currency: product.currency || 'EGP',
-        imageUrl:
-          (Array.isArray(product.images) && product.images[0]) ||
-          product.imageUrl ||
-          undefined,
-      },
-      options: (videoOptions || {}) as VideoAdOptions,
+      product: productInput,
+      options: opts,
       context: {
+        userId,
         source: 'api',
       },
     });
-    res.json(result);
+    res.json({
+      ...result,
+      renderedOn: result.rendered ? 'cloud' : 'none',
+      runnerOnline,
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Failed to generate video ad.' });
   }
