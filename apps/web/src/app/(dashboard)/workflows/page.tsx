@@ -1100,11 +1100,26 @@ export default function WorkflowsPage() {
                       {wf.lastProductSnapshot && (
                         <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-2.5 min-w-0">
                           {wf.lastProductSnapshot.imageUrl ? (
-                            <img
-                              src={wf.lastProductSnapshot.imageUrl}
-                              alt={wf.lastProductSnapshot.title || "Last post"}
-                              className="w-11 h-11 rounded-lg object-cover bg-black/50 border border-white/10 shrink-0"
-                            />
+                            /\.mp4($|\?)/i.test(wf.lastProductSnapshot.imageUrl) ? (
+                              <div className="relative w-11 h-11 rounded-lg overflow-hidden bg-black border border-amber-400/40 shrink-0">
+                                <video
+                                  src={`${wf.lastProductSnapshot.imageUrl}#t=0.5`}
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                  className="w-full h-full object-cover"
+                                />
+                                <span className="absolute bottom-0 inset-x-0 bg-black/70 text-[8px] font-bold text-amber-300 text-center leading-tight">
+                                  REEL
+                                </span>
+                              </div>
+                            ) : (
+                              <img
+                                src={wf.lastProductSnapshot.imageUrl}
+                                alt={wf.lastProductSnapshot.title || "Last post"}
+                                className="w-11 h-11 rounded-lg object-cover bg-black/50 border border-white/10 shrink-0"
+                              />
+                            )
                           ) : (
                             <div className="w-11 h-11 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
                               <Package className="w-4 h-4 text-gray-500" />
