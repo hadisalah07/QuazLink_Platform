@@ -211,9 +211,9 @@ router.post('/logos', requireAuth, (req, res) => {
   if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(dataUri)) {
     return res.status(400).json({ success: false, error: 'Logo must be PNG, JPG, or WebP data URI.' });
   }
-  // Rough decoded size limit (~550 KB)
-  if (dataUri.length > 780_000) {
-    return res.status(413).json({ success: false, error: 'Logo exceeds 500 KB limit.' });
+  // Allow up to ~2 MB decoded (base64 expands by ~33%)
+  if (dataUri.length > 2_800_000) {
+    return res.status(413).json({ success: false, error: 'Logo exceeds 2 MB limit.' });
   }
 
   const existing = readUserLogos(userId);
