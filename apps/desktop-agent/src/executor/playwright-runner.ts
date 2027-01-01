@@ -350,7 +350,8 @@ export class PlaywrightRunner {
 
     onProgress(`Initializing isolated node runner for ${normPlatform.toUpperCase()}...`);
 
-    const sessionFile = path.join(this.storageDir, `${socialAccountId}_${normPlatform}_session.json`);
+    const sessionPlatform = normPlatform === 'facebook_reel' ? 'facebook' : normPlatform;
+    const sessionFile = path.join(this.storageDir, `${socialAccountId}_${sessionPlatform}_session.json`);
     const storageState = fs.existsSync(sessionFile) ? sessionFile : undefined;
     const useWarmPool = normPlatform === 'whatsapp' && this.keepSessionReady && Boolean(socialAccountId);
     this.activeTaskAccountKey = accountKey || normPlatform;

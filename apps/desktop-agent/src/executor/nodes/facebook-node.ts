@@ -63,7 +63,10 @@ export class FacebookNode implements IPlatformNode {
       try {
         for (const step of macro.steps) {
           if (step.action === 'done') break;
-          await this.executeActionOnPage(page, step, content, images, onProgress);
+          // Always respect the caller's targetUrl/dest so cached macros never redirect a Page workflow to personal profile
+          const effectiveStep =
+            step.action === 'navigate' && dest ? { ...step, url: dest } : step;
+          await this.executeActionOnPage(page, effectiveStep, content, images, onProgress);
         }
 
         // Multi-step Page Support: Step 2 (Page Post Settings & Skeletons)

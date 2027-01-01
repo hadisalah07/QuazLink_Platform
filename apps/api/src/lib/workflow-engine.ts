@@ -597,17 +597,23 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
         },
       });
 
+      const isFbReelOnly =
+        acc.platform === 'facebook' &&
+        mediaUrls.length === 1 &&
+        /\.mp4($|\?)/i.test(mediaUrls[0]);
+      const dispatchPlatform = isFbReelOnly ? 'facebook_reel' : acc.platform;
+
       const dispatched = await dispatchJobToLocalRunner(workflow.userId, {
         id: job.id,
         postId: post.id,
         content: generated.copy,
         mediaUrls,
         targetUrl,
-        platform: acc.platform,
+        platform: dispatchPlatform,
         socialAccountId: acc.id,
       }).catch(() => false);
 
-      createdJobs.push({ id: job.id, platform: acc.platform, targetUrl, dispatched });
+      createdJobs.push({ id: job.id, platform: dispatchPlatform, targetUrl, dispatched });
     }
 
     // Update workflow telemetry & persist published product dedup record
