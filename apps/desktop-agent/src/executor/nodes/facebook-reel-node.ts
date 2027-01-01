@@ -178,7 +178,83 @@ export class FacebookReelNode implements IPlatformNode {
 
       await page.waitForTimeout(2000);
 
-      // 5. Step through multi-step Reel wizard: Next (step 1: Edit/Crop) -> Next (step 2: Audio/Trim)
+      // 5. Enter caption & hashtags RIGHT HERE on the "Edit" step ("Describe your reel..." sits ABOVE Uploaded media!)
+      //    Facebook's new Create Reel UI places the caption box on Edit BEFORE clicking Next -> Settings.
+      const enterCaption = async (): Promise<boolean> => {
+        if (!content || !content.trim()) return true;
+        const cleanCaption = content.trim();
+        await this.dismissPopups(page, onProgress);
+
+        const captionCandidates = [
+          page.locator('div[role="textbox"][aria-label*="Describe" i]:visible'),
+          page.locator('div[role="textbox"][aria-label*="وصف" i]:visible'),
+          page.locator('[aria-placeholder*="Describe" i]:visible'),
+          page.locator('[aria-placeholder*="وصف" i]:visible'),
+          page.locator('[placeholder*="Describe" i]:visible'),
+          page.locator('[placeholder*="وصف" i]:visible'),
+          page.locator('div[role="textbox"][contenteditable="true"]:visible'),
+          page.locator('[contenteditable="true"]:visible'),
+          page.locator('textarea:visible'),
+        ];
+
+        let targetBox = null as any;
+        for (const loc of captionCandidates) {
+          const count = await loc.count().catch(() => 0);
+          if (count > 0) {
+            const candidate = loc.first();
+            if (await candidate.isVisible({ timeout: 2000 }).catch(() => false)) {
+              targetBox = candidate;
+              break;
+            }
+          }
+        }
+
+        if (!targetBox) return false;
+
+        onProgress(`[FacebookReelNode] Typing caption & hashtags (${cleanCaption.length} chars) into "Describe your reel..."`);
+        await targetBox.scrollIntoViewIfNeeded().catch(() => {});
+        await targetBox.click({ force: true });
+        await targetBox.focus().catch(() => {});
+        await page.waitForTimeout(350);
+
+        try {
+          await page.keyboard.insertText(cleanCaption);
+        } catch {
+          await targetBox.fill(cleanCaption).catch(() => {});
+        }
+        await page.waitForTimeout(700);
+
+        let typedLen = (await targetBox.innerText().catch(() => '')).trim().length;
+        if (typedLen < Math.min(10, cleanCaption.length)) {
+          await page.evaluate((text: string) => {
+            const el = document.activeElement as HTMLElement | null;
+            if (el && (el.isContentEditable || el.getAttribute('role') === 'textbox')) {
+              document.execCommand('insertText', false, text);
+            } else {
+              const boxes = Array.from(
+                document.querySelectorAll('div[role="textbox"][contenteditable="true"], [aria-placeholder*="Describe" i]')
+              ) as HTMLElement[];
+              const vis = boxes.find((b) => b.getBoundingClientRect().width > 80);
+              if (vis) {
+                vis.focus();
+                document.execCommand('insertText', false, text);
+              }
+            }
+          }, cleanCaption);
+          await page.waitForTimeout(700);
+          typedLen = (await targetBox.innerText().catch(() => '')).trim().length;
+        }
+
+        if (typedLen > 0) {
+          onProgress(`✅ [FacebookReelNode] Caption & hashtags verified inside box (${typedLen} chars).`);
+          return true;
+        }
+        return false;
+      };
+
+      let captionEntered = await enterCaption();
+
+      // 6. Step through Reel wizard: Edit -> Settings (clicking Next)
       for (let i = 1; i <= 2; i++) {
         if (abortSignal?.aborted) {
           return { success: false, error: 'Aborted during Facebook Reel wizard steps.' };
@@ -193,77 +269,15 @@ export class FacebookReelNode implements IPlatformNode {
         }
       }
 
-      // Dismiss any "Add WhatsApp button" / upsell modal right after landing on Share step
+      // Dismiss any "Add WhatsApp button" / upsell modal right after landing on Settings step
       await this.dismissPopups(page, onProgress);
 
-      // 6. Enter caption / description (including hashtags & links) into Facebook's REAL visible Lexical box
-      if (content && content.trim()) {
-        const cleanCaption = content.trim();
-        onProgress(`[FacebookReelNode] Entering Reel caption (${cleanCaption.length} chars)...`);
-        await page.waitForTimeout(1500);
-
-        const captionCandidates = [
-          page.locator('div[role="textbox"][aria-label*="Describe" i]:visible'),
-          page.locator('div[role="textbox"][aria-label*="وصف" i]:visible'),
-          page.locator('div[role="textbox"][contenteditable="true"]:visible'),
-          page.locator('[contenteditable="true"]:visible'),
-          page.locator('textarea:visible'),
-        ];
-
-        let targetBox = null as any;
-        for (const loc of captionCandidates) {
-          const count = await loc.count().catch(() => 0);
-          if (count > 0) {
-            targetBox = loc.last();
-            if (await targetBox.isVisible({ timeout: 2500 }).catch(() => false)) {
-              break;
-            }
-          }
-          targetBox = null;
-        }
-
-        if (targetBox) {
-          await targetBox.scrollIntoViewIfNeeded().catch(() => {});
-          await targetBox.click({ force: true });
-          await targetBox.focus().catch(() => {});
-          await page.waitForTimeout(400);
-
-          try {
-            await page.keyboard.insertText(cleanCaption);
-          } catch {
-            await targetBox.fill(cleanCaption).catch(() => {});
-          }
-          await page.waitForTimeout(800);
-
-          let typedLen = (await targetBox.innerText().catch(() => '')).trim().length;
-          if (typedLen < Math.min(10, cleanCaption.length)) {
-            // Lexical fallback via execCommand inside the active focused textbox
-            await page.evaluate((text: string) => {
-              const el = document.activeElement as HTMLElement | null;
-              if (el && (el.isContentEditable || el.getAttribute('role') === 'textbox')) {
-                document.execCommand('insertText', false, text);
-              } else {
-                const boxes = Array.from(
-                  document.querySelectorAll('div[role="textbox"][contenteditable="true"]')
-                ) as HTMLElement[];
-                const vis = boxes.reverse().find((b) => b.getBoundingClientRect().width > 80);
-                if (vis) {
-                  vis.focus();
-                  document.execCommand('insertText', false, text);
-                }
-              }
-            }, cleanCaption);
-            await page.waitForTimeout(800);
-            typedLen = (await targetBox.innerText().catch(() => '')).trim().length;
-          }
-
-          onProgress(
-            typedLen > 0
-              ? `✅ [FacebookReelNode] Caption & hashtags verified in box (${typedLen} chars).`
-              : '⚠️ [FacebookReelNode] Caption box stayed empty after retries!'
-          );
-        } else {
-          onProgress('⚠️ [FacebookReelNode] No visible caption box found on Share step.');
+      // Fallback: if caption box wasn't found on Edit step, try entering it on Settings step
+      if (!captionEntered && content && content.trim()) {
+        onProgress('[FacebookReelNode] Retrying caption entry on Settings step...');
+        captionEntered = await enterCaption();
+        if (!captionEntered) {
+          onProgress('⚠️ [FacebookReelNode] Caption box stayed empty on both Edit & Settings steps!');
         }
       }
 
