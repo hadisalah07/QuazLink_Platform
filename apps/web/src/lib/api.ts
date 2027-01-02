@@ -405,6 +405,78 @@ export async function deleteBrandLogo(id: string): Promise<BrandLogoItem[]> {
   return (data?.logos as BrandLogoItem[]) || [];
 }
 
+// --- Credit Vouchers (WhatsApp Receipts & AI Ad Posts) ---
+
+export interface CreditVoucherItem {
+  code: string;
+  type: "whatsapp_receipts" | "ai_ads";
+  amount: number;
+  priceEgp: number;
+  note?: string;
+  createdBy: string;
+  createdAt: string;
+  redeemedBy?: string;
+  redeemedByEmail?: string;
+  redeemedAt?: string;
+}
+
+export async function listCreditVouchers(): Promise<CreditVoucherItem[]> {
+  const res = await apiFetch(`/api/credits/admin/list`, { cache: "no-store" });
+  const data = await jsonOrThrow(res);
+  return (data?.vouchers as CreditVoucherItem[]) || [];
+}
+
+export async function generateCreditVouchers(input: {
+  presetKey?: string;
+  type?: "whatsapp_receipts" | "ai_ads";
+  amount?: number;
+  priceEgp?: number;
+  quantity?: number;
+  note?: string;
+}): Promise<{ created: CreditVoucherItem[]; vouchers: CreditVoucherItem[] }> {
+  const res = await apiFetch(`/api/credits/admin/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await jsonOrThrow(res);
+  return {
+    created: (data?.created as CreditVoucherItem[]) || [],
+    vouchers: (data?.vouchers as CreditVoucherItem[]) || [],
+  };
+}
+
+export async function deleteCreditVoucher(code: string): Promise<CreditVoucherItem[]> {
+  const res = await apiFetch(`/api/credits/admin/${encodeURIComponent(code)}`, {
+    method: "DELETE",
+  });
+  const data = await jsonOrThrow(res);
+  return (data?.vouchers as CreditVoucherItem[]) || [];
+}
+
+export async function getCreditBalance(): Promise<{
+  whatsappReceipts: number;
+  aiAds: number;
+  history: Array<{ code: string; type: string; amount: number; redeemedAt: string }>;
+}> {
+  const res = await apiFetch(`/api/credits/balance`, { cache: "no-store" });
+  const data = await jsonOrThrow(res);
+  return {
+    whatsappReceipts: Number(data?.whatsappReceipts || 0),
+    aiAds: Number(data?.aiAds || 0),
+    history: Array.isArray(data?.history) ? data.history : [],
+  };
+}
+
+export async function redeemCreditCode(code: string): Promise<any> {
+  const res = await apiFetch(`/api/credits/redeem`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  return jsonOrThrow(res);
+}
+
 export interface AdCopyOptions {
   includePrice?: boolean;
   includeHashtags?: boolean;

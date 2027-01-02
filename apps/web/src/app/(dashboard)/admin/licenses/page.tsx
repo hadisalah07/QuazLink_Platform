@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { generatePosLicense, getMe, type AuthUser } from "@/lib/api";
+import { CreditVoucherGenerator } from "@/components/admin/CreditVoucherGenerator";
 
 type LicenseTier = "lifetime" | "enterprise" | "saas_subscription";
 
@@ -26,6 +27,9 @@ function AdminLicensesContent() {
 
   const [user, setUser] = React.useState<AuthUser | null>(null);
   const [checkingAuth, setCheckingAuth] = React.useState(true);
+  const [activeTab, setActiveTab] = React.useState<"pos" | "credits">(
+    searchParams.get("tab") === "credits" ? "credits" : "pos"
+  );
 
   const [hardwareId, setHardwareId] = React.useState(searchParams.get("hwid") || "");
   const [businessName, setBusinessName] = React.useState(searchParams.get("business") || "");
@@ -139,7 +143,38 @@ function AdminLicensesContent() {
         </div>
       </div>
 
-      {/* Generator Card */}
+      {/* Tab Switcher */}
+      <div className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-black/40 border border-white/10 w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab("pos")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+            activeTab === "pos"
+              ? "bg-emerald-500 text-black"
+              : "text-gray-300 hover:text-white hover:bg-white/5"
+          }`}
+        >
+          <Key className="w-3.5 h-3.5" />
+          <span>{isAr ? "تراخيص POS" : "POS License Keys"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("credits")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+            activeTab === "credits"
+              ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-black"
+              : "text-gray-300 hover:text-white hover:bg-white/5"
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>{isAr ? "أكواد رصيد WhatsApp & AI" : "WhatsApp & AI Credits"}</span>
+        </button>
+      </div>
+
+      {activeTab === "credits" ? (
+        <CreditVoucherGenerator />
+      ) : (
+      /* Generator Card */
       <div className="p-6 sm:p-8 rounded-2xl bg-[#090D18]/90 border border-white/10 shadow-xl space-y-6">
         <form onSubmit={handleGenerate} className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -302,6 +337,7 @@ function AdminLicensesContent() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

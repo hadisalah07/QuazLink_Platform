@@ -17,6 +17,7 @@ import telegramRouter from './telegram';
 import tvRouter from './tv';
 import workflowsRouter from './workflows';
 import reelVideoRouter from './reel-video';
+import creditsRouter from './credits';
 import { requireAuth } from '../middleware/auth';
 import { requireSubscription } from '../middleware/subscription';
 
@@ -45,6 +46,9 @@ router.use('/tv', tvRouter);
 
 // Isolated AI Reel Video Upload Endpoint (HMAC-signed upload tokens, zero cookie/WS-blob coupling)
 router.use('/reel-video', reelVideoRouter);
+
+// Credit Voucher Generator (Admin) & User Redeem/Balance API
+router.use('/credits', creditsRouter);
 
 // Dedicated Admin Control Center (Self-guarded with requireAuth + requireAdmin)
 router.use('/admin', adminRouter);
