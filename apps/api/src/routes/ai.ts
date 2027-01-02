@@ -685,6 +685,15 @@ export async function generateAdCopyForProduct(params: {
   return { copy: fallbackCopy, source: 'smart-fallback', presetKey };
 }
 
+export function generateFallbackAdCopy(
+  product: any,
+  presetKey = 'fb_ig_feed',
+  options?: AdCopyOptions
+): string {
+  const normalizedOpts = normalizeCopyOptions(options);
+  return generateDirectResponseFallback(product, presetKey, normalizedOpts);
+}
+
 // ── POST /api/ai/generate-ad ──────────────────────────────────────────
 router.post('/generate-ad', async (req: Request, res: Response) => {
   try {

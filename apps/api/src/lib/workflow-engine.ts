@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../prisma';
 import { fetchProducts } from './catalog/fetchProducts';
-import { generateAdCopyForProduct, type AdCopyOptions } from '../routes/ai';
+import { generateAdCopyForProduct, generateFallbackAdCopy, type AdCopyOptions } from '../routes/ai';
 import { reelVideoNode } from '../services/nodes/reel-video-node';
 import { generateVideoAdScript } from '../services/videoAdService';
 import { dispatchRenderToLocalRunner, findOnlineRenderRunner } from '../ws/gateway';
@@ -512,7 +512,7 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
     const nextIndex = picked.nextIndex;
     const activeCycle = picked.activeCycle;
 
-    // Generate AI ad copy using the exact same pipeline as /compose (with 18s hang guard!)
+    // Generate AI ad copy using the exact same pipeline as /compose (with 50s hang guard!)
     setWorkflowLiveStatus(workflow.id, 'Writing AI ad copy (Gemini)...', 22);
     const copyOptions = (workflow.copyOptions || {}) as AdCopyOptions;
     let generated: { copy: string; source?: string };
@@ -524,30 +524,21 @@ export async function executeWorkflow(workflowId: string, trigger: 'manual' | 's
           presetKey: workflow.presetKey || 'fb_ig_feed',
           options: copyOptions,
         }),
-        18_000,
+        50_000,
         'Gemini ad copy'
       );
-      setWorkflowLiveStatus(workflow.id, 'AI ad copy ready ✓', 28);
+      setWorkflowLiveStatus(workflow.id, `AI ad copy ready (${generated.source || 'gemini'}) ✓`, 28);
     } catch (copyErr: any) {
       const reason = copyErr?.message || 'timeout';
-      console.warn(`[WorkflowEngine] ${reason} — using instant smart fallback copy.`);
-      setWorkflowLiveStatus(workflow.id, `Gemini slow (${reason}) — using smart fallback copy`, 28);
-      const priceLine =
-        copyOptions.includePrice !== false && selectedProduct.price
-          ? `\n💰 السعر: ${selectedProduct.price} ${selectedProduct.currency || 'EGP'}`
-          : '';
-      const fixedTags = copyOptions.fixedHashtags ? `\n\n${copyOptions.fixedHashtags}` : '';
-      const webLine =
-        copyOptions.includeWebsiteLink && copyOptions.websiteUrl
-          ? `\n🌐 ${copyOptions.websiteUrl}`
-          : '';
-      const waLine =
-        copyOptions.includeWhatsappChannel && copyOptions.whatsappChannelUrl
-          ? `\n📢 ${copyOptions.whatsappChannelUrl}`
-          : '';
+      console.warn(`[WorkflowEngine] ${reason} — using full Egyptian AIDA fallback from ai.ts.`);
+      setWorkflowLiveStatus(workflow.id, `Gemini slow (${reason}) — using full smart fallback copy`, 28);
       generated = {
-        copy: `✨ ${selectedProduct.title || 'منتج مميز'}${selectedProduct.description ? `\n${String(selectedProduct.description).slice(0, 180)}` : ''}${priceLine}${webLine}${waLine}${fixedTags}`,
-        source: 'fallback',
+        copy: generateFallbackAdCopy(
+          selectedProduct,
+          workflow.presetKey || 'fb_ig_feed',
+          copyOptions
+        ),
+        source: 'smart-fallback',
       };
     }
 

@@ -373,8 +373,17 @@ router.post('/:id/run', async (req: Request, res: Response) => {
     if (!existing) {
       return res.status(404).json({ error: 'Workflow not found' });
     }
-    const result = await executeWorkflow(existing.id, 'manual');
-    res.json(result);
+    // Fire asynchronously so 50s Gemini + ~35s Runner Reel render never hit Cloudflare's 100s 524 timeout.
+    // The UI tracks every step live via GET /api/workflows (liveStatus + logs + auto-poll).
+    void executeWorkflow(existing.id, 'manual').catch((err: any) => {
+      console.error(`[Workflows] Manual run failed for ${existing.id}:`, err?.message || err);
+    });
+    res.status(202).json({
+      success: true,
+      started: true,
+      workflowId: existing.id,
+      message: 'Workflow execution started in background.',
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
